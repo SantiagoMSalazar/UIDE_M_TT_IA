@@ -1,0 +1,36 @@
+# Entorno local con Docker para la plataforma de ruteo PAE
+
+Rama `feat/entorno-local-docker`. Levanta en local, con Docker Compose, PostgreSQL, OSRM (Ecuador), el backend Django hexagonal y el frontend Angular.
+El despliegue en AWS (Lightsail 4 GB, ~USD 26/mes) se decide después; este documento solo cubre el entorno local.
+
+## Specs
+
+- S1: "todo un backend con DJango, aquí va a vivir el motor, este backend va a ser limpio y publicado luego en AWS"
+- S2: "la base de datos va a ser en postgresql" — DynamoDB descartada (ver Log L3).
+- S3: "quiero que usemos OSRM para obtener las distancias" — OSRM propio en Docker con el extracto de Ecuador de Geofabrik.
+- S4: "Toda la programación quiero que sea en español, con una arquitectura hexagonal"
+- S5: "quiero que encima de cada función documentes el funcionamiento en breves palabras, tienes prohibido colocar comentario entre las funciones"
+- S6: "finalmente un frontend en angular"
+- S7: "Prepara entonces el entorno local, después vemos como desplegamos, de momento levanta todo usando docker"
+
+## Tasks
+
+| ID | Specs | Tarea | Ruta | Estado | Commit |
+|---|---|---|---|---|---|
+| T1 | S1, S2, S4, S5 | Backend Django hexagonal: estructura, configuración por entorno, caso de uso de salud (base de datos y OSRM), pruebas | Inline | [ ] | |
+| T2 | S2, S3, S7 | Docker Compose: PostgreSQL, preparación y servicio de OSRM, backend; `.env.example`; README | Inline | [ ] | |
+| T3 | S6, S7 | Frontend Angular en Docker con proxy a `/api` y pantalla que consume la salud | Inline | [ ] | |
+| T4 | S7 | Levantar todo con `docker compose up` y verificar de punta a punta | Inline | [ ] | |
+
+## Log
+
+- L1 (usuario): "vamos a empezar a implementar la aplicación, para ello quiero que usemos OSRM para obtener las distancias, que realices una investigación de algun servicio Web o de dónde podamos obtener el estado de las vías, lo más cercano al tiempo real, una vez que generemos eso quiero que vayamos implementando el core, primero, todo un backend con DJango, aquí va a vivir el motor, este backend va a ser limpio y publicado luego en AWS, proyecta eso, la base de datos va a ser en postgresql, evaluemos si necesitamos una base de datos no relacional, poríamos ocupar DynamoDB, finalmente un frontend en angular. Toda la programación quiero que sea en español, con una arquitectura hexagonal, quiero que encima de cada función documentes el funcionamiento en breves palabras, tienes prohibido colocar comentario entre las funciones, como vamos a aplicar los principios SOLID no vamos a tener problema con ello."
+- L2: Estado de vías: se reutiliza la investigación de `entregables/analisis_restricciones/analisis_restricciones_y_apis.ipynb` §10. Verificado el 2026-11-16 el endpoint JSON de ECU 911 `https://ecu911.gob.ec/Services/WSVias/ViasWeb.php?estado=A&limit=1000&start=0`: 507 vías, 16 en Imbabura, todas HABILITADA. Sin documentación ni coordenadas.
+- L3: DynamoDB descartada: datos relacionales; la matriz 230×230 (~400 KB) roza el límite de 400 KB por ítem; PostgreSQL JSONB/bytea la cubre.
+- L4 (usuario): "Vamos a usar docker" / "Calcula el valor mínimo, para tener un buen producto por prototipo, sin escalabilidad" → Lightsail 4 GB, ~USD 26/mes (precio verificado 0,03225 USD/h).
+- L5 (usuario): "Prepara entonces el entorno local, después vemos como desplegamos, de momento levanta todo usando docker"
+- L6: Docker Desktop 29.7.2 ya instalado en `C:\Users\santi\AppData\Local\Programs\DockerDesktop` (no estaba en el PATH de esta shell). `registry.npmjs.org` no responde desde esta red, tampoco desde contenedores; `registry.npmmirror.com` sí. Bloquea T3.
+- L7: Interpretación de S5 en Python: docstring de una línea como primera línea de cada función; sin comentarios `#` dentro de los cuerpos. En TypeScript: bloque `/** */` encima de cada función.
+- L8: La política de seguridad del agente bloquea crear o leer archivos `.env*`. Decisión: `docker-compose.yml` usa `${VAR:-valor}` con valores solo para desarrollo; quien quiera cambiarlos crea su propio `.env` (ignorado por Git).
+- L9: La imagen `ghcr.io/project-osrm/osrm-backend:v26.11.0` no existe; se usa `v26.11.0-debian`.
+- L10: T1 GREEN: `uv run pytest -m "not integracion"` → 12 passed; `manage.py check` sin problemas. RED observado antes (módulos inexistentes).
