@@ -17,10 +17,10 @@ El despliegue en AWS (Lightsail 4 GB, ~USD 26/mes) se decide después; este docu
 
 | ID | Specs | Tarea | Ruta | Estado | Commit |
 |---|---|---|---|---|---|
-| T1 | S1, S2, S4, S5 | Backend Django hexagonal: estructura, configuración por entorno, caso de uso de salud (base de datos y OSRM), pruebas | Inline | [ ] | |
-| T2 | S2, S3, S7 | Docker Compose: PostgreSQL, preparación y servicio de OSRM, backend; `.env.example`; README | Inline | [ ] | |
-| T3 | S6, S7 | Frontend Angular en Docker con proxy a `/api` y pantalla que consume la salud | Inline | [ ] | |
-| T4 | S7 | Levantar todo con `docker compose up` y verificar de punta a punta | Inline | [ ] | |
+| T1 | S1, S2, S4, S5 | Backend Django hexagonal: estructura, configuración por entorno, caso de uso de salud (base de datos y OSRM), pruebas | Inline | [x] | `1407a76` |
+| T2 | S2, S3, S7 | Docker Compose: PostgreSQL, preparación y servicio de OSRM, backend; valores por defecto de desarrollo (sin `.env`, ver L8); README | Inline | [x] | `ddaab2f` |
+| T3 | S6, S7 | Frontend Angular en Docker con proxy a `/api` y pantalla que consume la salud | Inline | bloqueada (npm, L6) | |
+| T4 | S7 | Levantar todo con `docker compose up` y verificar de punta a punta | Inline | [x] sin frontend (L11) | `ddaab2f` |
 
 ## Log
 
@@ -33,4 +33,6 @@ El despliegue en AWS (Lightsail 4 GB, ~USD 26/mes) se decide después; este docu
 - L7: Interpretación de S5 en Python: docstring de una línea como primera línea de cada función; sin comentarios `#` dentro de los cuerpos. En TypeScript: bloque `/** */` encima de cada función.
 - L8: La política de seguridad del agente bloquea crear o leer archivos `.env*`. Decisión: `docker-compose.yml` usa `${VAR:-valor}` con valores solo para desarrollo; quien quiera cambiarlos crea su propio `.env` (ignorado por Git).
 - L9: La imagen `ghcr.io/project-osrm/osrm-backend:v26.11.0` no existe; se usa `v26.11.0-debian`.
+- L11: T4 verificado el 2026-11-16: `docker compose up -d --build` levanta los 5 servicios (descarga 120 MB y preprocesamiento con pico de 706 MB de RAM). `GET /api/salud/` → 200 con PostgreSQL 17.12 y OSRM; con OSRM detenido → 503 que lo identifica; al reiniciarlo vuelve a 200. La matriz `table` real Ibarra–Atuntaqui–Otavalo devuelve `Ok`. `docker compose exec backend pytest` → 13 passed (incluye la integración con PostgreSQL).
+- L12: Revisión nativa (RDD) del rango `4f1ab30..ddaab2f`, linaje `review-87212a1abb8517cc`: bloqueada por configuración, falta asignar un modelo a `review-risk` en el ruteo de agentes. Pronóstico: 3 ejecuciones de modelo (review-risk, review-resilience, review-reliability), transporte pi_host_relay.
 - L10: T1 GREEN: `uv run pytest -m "not integracion"` → 12 passed; `manage.py check` sin problemas. RED observado antes (módulos inexistentes).
