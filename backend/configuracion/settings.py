@@ -46,7 +46,7 @@ DATABASES = {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": environ.get("POSTGRES_DB", "pae_ruteo"),
         "USER": environ.get("POSTGRES_USER", "pae_ruteo"),
-        "PASSWORD": environ.get("POSTGRES_PASSWORD", "pae_ruteo"),
+        "PASSWORD": environ.get("POSTGRES_PASSWORD", "pae_ruteo_local"),
         "HOST": environ.get("POSTGRES_HOST", "localhost"),
         "PORT": environ.get("POSTGRES_PORT", "5432"),
         "OPTIONS": {"connect_timeout": 3},

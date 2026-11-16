@@ -13,7 +13,7 @@ docker compose up -d --build
 | Servicio | Puerto | Qué hace |
 |---|---|---|
 | `basedatos` | 5432 | PostgreSQL 17 |
-| `osrm-descarga` | — | Descarga el extracto de Ecuador de Geofabrik (~126 MB) y termina |
+| `osrm-descarga` | — | Descarga el extracto de Ecuador de Geofabrik (~120 MB) y termina |
 | `osrm-preparacion` | — | Preprocesa la red vial (`osrm-extract`, `osrm-partition`, `osrm-customize`) y termina |
 | `osrm` | 5000 | Servidor de ruteo OSRM (algoritmo MLD, matrices de hasta 500 puntos) |
 | `backend` | 8000 | API Django; aplica las migraciones al iniciar |
