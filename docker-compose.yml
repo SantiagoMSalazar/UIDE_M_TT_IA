@@ -1,0 +1,78 @@
+name: pae-ruteo
+
+x-imagen-osrm: &imagen-osrm ghcr.io/project-osrm/osrm-backend:v26.11.0-debian
+
+x-base-datos: &base-datos
+  POSTGRES_DB: ${POSTGRES_DB:-pae_ruteo}
+  POSTGRES_USER: ${POSTGRES_USER:-pae_ruteo}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pae_ruteo_local}
+
+services:
+  basedatos:
+    image: postgres:17-alpine
+    environment: *base-datos
+    volumes:
+      - datos_postgres:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  osrm-descarga:
+    image: curlimages/curl:8.17.0
+    user: root
+    entrypoint: ["/bin/sh", "/scripts/descargar.sh"]
+    environment:
+      OSRM_URL_EXTRACTO: ${OSRM_URL_EXTRACTO:-https://download.geofabrik.de/south-america/ecuador-latest.osm.pbf}
+    volumes:
+      - ./osrm:/scripts:ro
+      - datos_osrm:/datos
+
+  osrm-preparacion:
+    image: *imagen-osrm
+    entrypoint: ["/bin/sh", "/scripts/preparar.sh"]
+    volumes:
+      - ./osrm:/scripts:ro
+      - datos_osrm:/datos
+    depends_on:
+      osrm-descarga:
+        condition: service_completed_successfully
+
+  osrm:
+    image: *imagen-osrm
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "500", "/datos/ecuador.osrm"]
+    volumes:
+      - datos_osrm:/datos
+    ports:
+      - "5000:5000"
+    depends_on:
+      osrm-preparacion:
+        condition: service_completed_successfully
+
+  backend:
+    build: ./backend
+    environment:
+      <<: *base-datos
+      POSTGRES_HOST: basedatos
+      POSTGRES_PORT: "5432"
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-solo-para-desarrollo-local-no-usar-en-produccion}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
+      OSRM_URL: http://osrm:5000
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"]
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      basedatos:
+        condition: service_healthy
+      osrm:
+        condition: service_started
+
+volumes:
+  datos_postgres:
+  datos_osrm:
