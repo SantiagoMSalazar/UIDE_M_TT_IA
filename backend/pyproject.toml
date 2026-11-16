@@ -1,0 +1,28 @@
+[project]
+name = "pae-ruteo-backend"
+version = "0.1.0"
+description = "Backend de la plataforma de ruteo del Programa de Alimentación Escolar"
+requires-python = ">=3.13"
+dependencies = [
+    "django>=6.1,<6.2",
+    "djangorestframework>=3.18,<4",
+    "psycopg[binary]>=3.3,<4",
+    "httpx>=0.28,<1",
+    "gunicorn>=23",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9,<10",
+    "pytest-django>=4.14,<5",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "configuracion.settings_pruebas"
+pythonpath = ["."]
+testpaths = ["pruebas"]
+python_files = ["prueba_*.py"]
+python_classes = ["Prueba*"]
+python_functions = ["prueba_*"]
+addopts = "--import-mode=importlib --strict-markers"
+markers = ["integracion: requiere los servicios de Docker Compose"]
