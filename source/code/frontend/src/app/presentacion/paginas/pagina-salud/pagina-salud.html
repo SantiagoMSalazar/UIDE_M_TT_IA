@@ -1,0 +1,15 @@
+<main class="pagina-salud">
+  <h1>Salud de la plataforma</h1>
+  @if (fallo()) {
+    <p class="mensaje-error">No se pudo consultar el estado del backend.</p>
+  } @else if (reporte(); as reporte) {
+    <app-indicador-estado [estado]="reporte.estado" />
+    <section class="componentes">
+      @for (componente of reporte.componentes; track componente.nombre) {
+        <app-tarjeta-componente [componente]="componente" />
+      }
+    </section>
+  } @else {
+    <p>Consultando…</p>
+  }
+</main>
