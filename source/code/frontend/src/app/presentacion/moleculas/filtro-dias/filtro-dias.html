@@ -1,0 +1,6 @@
+<div class="filtro-dias">
+  <app-chip [activo]="dia() === null" (elegir)="elegir.emit(null)">Todos</app-chip>
+  @for (opcion of dias(); track opcion) {
+    <app-chip [activo]="dia() === opcion" (elegir)="elegir.emit(opcion)">Día {{ opcion }}</app-chip>
+  }
+</div>

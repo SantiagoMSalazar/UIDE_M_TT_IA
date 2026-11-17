@@ -1,0 +1,14 @@
+<form class="formulario-ejecucion" novalidate (submit)="enviar($event)">
+  <div class="formulario-ejecucion__campos">
+    @for (campo of campos; track campo.nombre) {
+      <app-campo-parametro
+        [etiqueta]="campo.etiqueta"
+        [campo]="formulario[campo.nombre]"
+        [errorServidor]="erroresServidor()[campo.nombre]"
+      />
+    }
+  </div>
+  <button type="submit" class="boton-relleno boton-ejecutar" [disabled]="calculando()">
+    {{ calculando() ? 'Calculando… (unos 30 s)' : 'Ejecutar' }}
+  </button>
+</form>

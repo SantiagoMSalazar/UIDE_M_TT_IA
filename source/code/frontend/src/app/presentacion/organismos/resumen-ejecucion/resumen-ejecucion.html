@@ -1,0 +1,18 @@
+<section class="resumen-ejecucion">
+  <div class="resumen-ejecucion__datos">
+    <app-dato-resumen [valor]="formatear(ejecucion().distancia_total_km) + ' km'" etiqueta="en total" />
+    <app-dato-resumen [valor]="'' + ejecucion().rutas.length" etiqueta="rutas" />
+    <app-dato-resumen [valor]="'' + diasConRutas(ejecucion().rutas).length" etiqueta="días usados" />
+    <app-dato-resumen [valor]="formatear(ejecucion().duracion_s) + ' s'" etiqueta="de cálculo" />
+  </div>
+  @if (ejecucion().factible) {
+    <span class="estado-solucion factible">Factible</span>
+  } @else {
+    <span class="estado-solucion no-factible">No factible</span>
+    <ul class="resumen-ejecucion__incumplimientos">
+      @for (incumplimiento of ejecucion().incumplimientos; track $index) {
+        <li>{{ incumplimiento }}</li>
+      }
+    </ul>
+  }
+</section>

@@ -1,0 +1,8 @@
+<div class="fila-parada">
+  <span class="fila-parada__hora" title="Fin del servicio">{{ parada().fin_servicio }}</span>
+  <app-marcador-parada [numero]="orden()" [color]="color()" />
+  <span class="fila-parada__texto">
+    <strong>{{ parada().nombre }}</strong>
+    <span>AMIE {{ parada().amie }}</span>
+  </span>
+</div>
