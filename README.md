@@ -68,6 +68,12 @@ Consultar una ejecución guardada (mismo JSON que devolvió el `POST`; `404` con
 curl http://localhost:8000/api/ruteo/ejecuciones/1/
 ```
 
+Geometría por calles de cada ruta de una ejecución, para dibujarla en el mapa (servicio `route` de OSRM, depósito → escuelas en orden → depósito; no se guarda). Responde `200` con `[{"numero": 1, "coordenadas": [[lat, lon], ...]}, ...]` en el orden de `numero`, `404` con `{"detalle": "no existe la ejecución <id>"}` y `503` con `{"detalle": "<mensaje>"}` si OSRM falla:
+
+```bash
+curl http://localhost:8000/api/ruteo/ejecuciones/1/geometrias/
+```
+
 Comparar ACO con Clarke-Wright + 2-opt sobre la misma matriz (unos 30 s por semilla; no guarda ejecuciones). La comparación de la tesis usa 30 corridas (semillas 0 a 29, unos 15 minutos) y guarda el CSV en `source/code/backend/resultados/`, que está en `.gitignore`:
 
 ```bash

@@ -103,6 +103,27 @@
       ]
     },
     {
+      "name": "Geometrías de la ejecución",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/ejecuciones/{{ejecucionId}}/geometrias/" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con numero y coordenadas por ruta', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.response.json().forEach((ruta) => {",
+              "    pm.expect(ruta).to.have.property('numero');",
+              "    pm.expect(ruta.coordenadas).to.be.an('array').that.is.not.empty;",
+              "  });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Consultar ejecución inexistente (404)",
       "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/ejecuciones/999999/" },
       "event": [

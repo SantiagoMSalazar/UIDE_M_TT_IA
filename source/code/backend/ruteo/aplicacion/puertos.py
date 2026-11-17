@@ -62,6 +62,12 @@ class FuenteMatriz(ABC):
         """Devuelve las matrices de distancias en metros y tiempos en segundos entre los puntos, en su orden."""
 
 
+class FuenteGeometria(ABC):
+    @abstractmethod
+    def trazar(self, puntos: Sequence[Punto]) -> list[tuple[float, float]]:
+        """Devuelve la polilínea por calles que recorre los puntos en orden, como pares (latitud, longitud)."""
+
+
 class RepositorioEjecuciones(ABC):
     @abstractmethod
     def guardar(self, ejecucion: Ejecucion) -> int:
