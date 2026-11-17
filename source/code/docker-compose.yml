@@ -62,9 +62,13 @@ services:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-solo-para-desarrollo-local-no-usar-en-produccion}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
       OSRM_URL: http://osrm:5000
+      RUTEO_DEPOSITO_LATITUD: ${RUTEO_DEPOSITO_LATITUD:-0.3517}
+      RUTEO_DEPOSITO_LONGITUD: ${RUTEO_DEPOSITO_LONGITUD:--78.1222}
+      DIRECTORIO_BD: /bd
     command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"]
     volumes:
       - ./backend:/app
+      - ../BD:/bd:ro
     ports:
       - "8000:8000"
     depends_on:

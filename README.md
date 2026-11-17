@@ -42,6 +42,32 @@ curl http://localhost:8000/api/salud/
 
 Responde `200` con `"estado": "disponible"` cuando PostgreSQL y OSRM funcionan, o `503` indicando el componente caído.
 
+### Motor de ruteo (ACO)
+
+Para probarlo a mano hay una colección de Postman con sus pruebas en `source/docs/postman/pae-ruteo.postman_collection.json`.
+
+Importar las 229 escuelas PAE de Imbabura (se puede repetir; actualiza por AMIE):
+
+```bash
+docker compose exec backend python manage.py importar_instituciones /bd/datos/instituciones_educativas_imbabura.xlsx
+```
+
+En Git Bash, anteponer `MSYS_NO_PATHCONV=1` para que no convierta la ruta `/bd/...`.
+
+Ejecutar ACO (síncrono, unos 30 s con los valores por defecto):
+
+```bash
+curl -X POST http://localhost:8000/api/ruteo/ejecuciones/ -H "Content-Type: application/json" -d '{"semilla": 0}'
+```
+
+Campos opcionales: `vehiculos` (3), `dias_habiles` (10), `max_escuelas_por_ruta` (12), `hormigas` (20, máx. 100), `iteraciones` (150, máx. 1000) y `semilla` (0). Guarda la ejecución en PostgreSQL y responde `201`, con la cabecera `Location: /api/ruteo/ejecuciones/<id>/` y un JSON con `id`, `factible`, `incumplimientos`, `distancia_total_km`, `duracion_s`, `parametros` y cada ruta con `numero`, `dia`, `vehiculo`, `distancia_km` y sus `paradas` (`amie`, `nombre`, `latitud`, `longitud`, `fin_servicio`); `400` si un parámetro es inválido, `409` si no hay escuelas importadas y `503` si OSRM no entrega la matriz. La matriz se guarda en PostgreSQL y se reutiliza.
+
+Consultar una ejecución guardada (mismo JSON que devolvió el `POST`; `404` con `{"detalle": "no existe la ejecución <id>"}` si no existe):
+
+```bash
+curl http://localhost:8000/api/ruteo/ejecuciones/1/
+```
+
 ### Variables de entorno
 
 `docker-compose.yml` trae valores por defecto **solo para desarrollo**. Para cambiarlos, crea un archivo `.env` en `source/code` (está en `.gitignore`):
@@ -54,6 +80,7 @@ Responde `200` con `"estado": "disponible"` cuando PostgreSQL y OSRM funcionan, 
 | `DJANGO_SECRET_KEY` | clave de desarrollo; obligatoria si `DJANGO_DEBUG=false` |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1,backend` |
 | `OSRM_URL_EXTRACTO` | extracto de Ecuador en Geofabrik |
+| `RUTEO_DEPOSITO_LATITUD` / `RUTEO_DEPOSITO_LONGITUD` | `0.3517` / `-78.1222` (bodega hipotética en Ibarra) |
 
 ## Pruebas del backend
 
