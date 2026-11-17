@@ -24,6 +24,13 @@ def prueba_escenario_base_por_defecto() -> None:
     assert escenario.max_rutas == 30
 
 
+@pytest.mark.parametrize("campo", ["vehiculos", "dias_habiles", "max_escuelas_por_ruta"])
+def prueba_escenario_rechaza_valores_menores_a_uno(campo: str) -> None:
+    """K, D y Q deben ser al menos 1."""
+    with pytest.raises(ValueError, match=f"{campo} debe ser al menos 1"):
+        Escenario(**{campo: 0})
+
+
 def prueba_instancia_rechaza_matriz_de_tamano_incorrecto() -> None:
     """Las matrices deben cubrir el depósito y cada escuela."""
     instancia = crear_instancia()

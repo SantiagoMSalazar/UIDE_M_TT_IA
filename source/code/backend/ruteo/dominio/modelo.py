@@ -28,6 +28,12 @@ class Escenario:
     hora_salida_s: int = 7 * 3600
     hora_limite_servicio_s: int = 16 * 3600
 
+    def __post_init__(self) -> None:
+        """Valida que haya al menos un vehículo, un día hábil y una escuela por ruta."""
+        for campo in ("vehiculos", "dias_habiles", "max_escuelas_por_ruta"):
+            if getattr(self, campo) < 1:
+                raise ValueError(f"{campo} debe ser al menos 1")
+
     @property
     def max_rutas(self) -> int:
         """Rutas disponibles en el horizonte: una por vehículo y día hábil."""
