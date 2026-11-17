@@ -1,0 +1,147 @@
+{
+  "info": {
+    "name": "PAE Ruteo - API local",
+    "description": "Pruebas manuales del backend local (docker compose up). Antes de ejecutar: importar las escuelas con `docker compose exec backend python manage.py importar_instituciones /bd/datos/instituciones_educativas_imbabura.xlsx`. La ejecución de ACO tarda unos 30 s.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000" },
+    { "key": "ejecucionId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Salud",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/salud/" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200: PostgreSQL y OSRM disponibles', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ejecutar ACO (valores por defecto)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 con id y Location', () => {",
+              "  pm.response.to.have.status(201);",
+              "  pm.expect(pm.response.headers.get('Location')).to.include('/api/ruteo/ejecuciones/');",
+              "});",
+              "const datos = pm.response.json();",
+              "pm.collectionVariables.set('ejecucionId', datos.id);",
+              "pm.test('Solución factible que visita cada escuela una vez', () => {",
+              "  pm.expect(datos.factible).to.be.true;",
+              "  pm.expect(datos.incumplimientos).to.eql([]);",
+              "  const amies = datos.rutas.flatMap(r => r.paradas.map(p => p.amie));",
+              "  pm.expect(new Set(amies).size).to.eql(amies.length);",
+              "});",
+              "console.log(`id ${datos.id}: ${datos.distancia_total_km} km, ${datos.rutas.length} rutas, ${datos.duracion_s} s`);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ejecutar ACO (parámetros propios)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"vehiculos\": 4,\n  \"dias_habiles\": 10,\n  \"max_escuelas_por_ruta\": 10,\n  \"hormigas\": 10,\n  \"iteraciones\": 50,\n  \"semilla\": 7\n}"
+        },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 y respeta los parámetros enviados', () => {",
+              "  pm.response.to.have.status(201);",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos.parametros).to.eql({ vehiculos: 4, dias_habiles: 10, max_escuelas_por_ruta: 10, hormigas: 10, iteraciones: 50, semilla: 7 });",
+              "  datos.rutas.forEach(r => pm.expect(r.paradas.length).to.be.at.most(10));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Consultar ejecución",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/ejecuciones/{{ejecucionId}}/" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con la ejecución guardada', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get('ejecucionId')));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Consultar ejecución inexistente (404)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/ejecuciones/999999/" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('404 con mensaje', () => {",
+              "  pm.response.to.have.status(404);",
+              "  pm.expect(pm.response.json()).to.eql({ detalle: 'no existe la ejecución 999999' });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Parámetros inválidos (400)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"vehiculos\": 0,\n  \"iteraciones\": 5000\n}" },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 que señala vehiculos e iteraciones', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(Object.keys(pm.response.json()).sort()).to.eql(['iteraciones', 'vehiculos']);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

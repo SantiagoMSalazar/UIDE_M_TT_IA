@@ -44,6 +44,8 @@ Responde `200` con `"estado": "disponible"` cuando PostgreSQL y OSRM funcionan, 
 
 ### Motor de ruteo (ACO)
 
+Para probarlo a mano hay una colección de Postman con sus pruebas en `source/docs/postman/pae-ruteo.postman_collection.json`.
+
 Importar las 229 escuelas PAE de Imbabura (se puede repetir; actualiza por AMIE):
 
 ```bash
