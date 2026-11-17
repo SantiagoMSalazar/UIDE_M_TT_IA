@@ -6,10 +6,11 @@ from django.conf import settings
 
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.importar_instituciones import ImportarInstituciones
-from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEscuelas
+from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEjecuciones, RepositorioEscuelas
 from ruteo.dominio.modelo import Punto
 from ruteo.infraestructura.cache_matriz import CacheMatrizPostgres
 from ruteo.infraestructura.fuente_matriz_osrm import FuenteMatrizOsrm
+from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
 from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
 
 
@@ -24,6 +25,11 @@ def construir_repositorio_escuelas() -> RepositorioEscuelas:
     return RepositorioEscuelasPostgres()
 
 
+def construir_repositorio_ejecuciones() -> RepositorioEjecuciones:
+    """Arma el repositorio de ejecuciones sobre PostgreSQL."""
+    return RepositorioEjecucionesPostgres()
+
+
 def construir_fuente_matriz() -> FuenteMatriz:
     """Arma la fuente de matrices de OSRM con caché en PostgreSQL."""
     return FuenteMatrizOsrm(cliente_osrm(), CacheMatrizPostgres(), max_puntos=settings.OSRM_MAX_PUNTOS_TABLA)
@@ -35,6 +41,8 @@ def construir_importar_instituciones() -> ImportarInstituciones:
 
 
 def construir_ejecutar_ruteo() -> EjecutarRuteo:
-    """Arma el caso de uso de ruteo con PostgreSQL, OSRM y el depósito configurado."""
+    """Arma el caso de uso de ruteo con PostgreSQL, OSRM, el guardado de ejecuciones y el depósito configurado."""
     deposito = Punto(settings.RUTEO_DEPOSITO_LATITUD, settings.RUTEO_DEPOSITO_LONGITUD)
-    return EjecutarRuteo(construir_repositorio_escuelas(), construir_fuente_matriz(), deposito)
+    return EjecutarRuteo(
+        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_repositorio_ejecuciones(), deposito
+    )

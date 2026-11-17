@@ -58,7 +58,13 @@ Ejecutar ACO (síncrono, unos 30 s con los valores por defecto):
 curl -X POST http://localhost:8000/api/ruteo/ejecuciones/ -H "Content-Type: application/json" -d '{"semilla": 0}'
 ```
 
-Campos opcionales: `vehiculos` (3), `dias_habiles` (10), `max_escuelas_por_ruta` (12), `hormigas` (20, máx. 100), `iteraciones` (150, máx. 1000) y `semilla` (0). Responde `200` con `factible`, `incumplimientos`, `distancia_total_km`, `duracion_s`, `parametros` y cada ruta con `numero`, `dia`, `vehiculo`, `distancia_km` y sus `paradas` (`amie`, `nombre`, `latitud`, `longitud`, `fin_servicio`); `400` si un parámetro es inválido, `409` si no hay escuelas importadas y `503` si OSRM no entrega la matriz. La matriz se guarda en PostgreSQL y se reutiliza.
+Campos opcionales: `vehiculos` (3), `dias_habiles` (10), `max_escuelas_por_ruta` (12), `hormigas` (20, máx. 100), `iteraciones` (150, máx. 1000) y `semilla` (0). Guarda la ejecución en PostgreSQL y responde `201`, con la cabecera `Location: /api/ruteo/ejecuciones/<id>/` y un JSON con `id`, `factible`, `incumplimientos`, `distancia_total_km`, `duracion_s`, `parametros` y cada ruta con `numero`, `dia`, `vehiculo`, `distancia_km` y sus `paradas` (`amie`, `nombre`, `latitud`, `longitud`, `fin_servicio`); `400` si un parámetro es inválido, `409` si no hay escuelas importadas y `503` si OSRM no entrega la matriz. La matriz se guarda en PostgreSQL y se reutiliza.
+
+Consultar una ejecución guardada (mismo JSON que devolvió el `POST`; `404` con `{"detalle": "no existe la ejecución <id>"}` si no existe):
+
+```bash
+curl http://localhost:8000/api/ruteo/ejecuciones/1/
+```
 
 ### Variables de entorno
 

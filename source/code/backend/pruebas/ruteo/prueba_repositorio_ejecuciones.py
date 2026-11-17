@@ -1,0 +1,52 @@
+"""Pruebas de integración del repositorio de ejecuciones sobre PostgreSQL."""
+from dataclasses import replace
+
+import pytest
+
+from ruteo.aplicacion.puertos import Ejecucion, Institucion, Parada, RutaProgramada
+from ruteo.dominio.aco import ParametrosAco
+from ruteo.dominio.modelo import Escenario, Escuela, Punto
+from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
+from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
+
+pytestmark = [pytest.mark.integracion, pytest.mark.django_db]
+
+UNO, DOS = Escuela("10H1", "Escuela Uno", Punto(0.351, -78.121)), Escuela("10H2", "Escuela Dos", Punto(0.3243, -78.2132))
+EJECUCION = Ejecucion(
+    Escenario(2, 5, 3),
+    ParametrosAco(hormigas=4, iteraciones=6, semilla=9),
+    False,
+    12345.678,
+    1.25,
+    ("ruta 2: termina el servicio a las 16:10, después de las 16:00", "faltan escuelas"),
+    (
+        RutaProgramada(1, 1, 1, 8000.5, (Parada(DOS, 27000), Parada(UNO, 28800))),
+        RutaProgramada(2, 1, 2, 4345.178, (Parada(UNO, 58200),)),
+    ),
+)
+
+
+@pytest.fixture
+def repositorio() -> RepositorioEjecucionesPostgres:
+    """Registra las escuelas de las paradas y devuelve el repositorio de ejecuciones."""
+    escuelas = RepositorioEscuelasPostgres()
+    for escuela in (UNO, DOS):
+        escuelas.registrar(Institucion(escuela, "IBARRA", "SAGRARIO", "Fiscal"))
+    return RepositorioEjecucionesPostgres()
+
+
+def prueba_guarda_y_lee_la_ejecucion_completa(repositorio: RepositorioEjecucionesPostgres) -> None:
+    """Lo guardado se lee igual, con su id, rutas, paradas en orden e incumplimientos."""
+    identificador = repositorio.guardar(EJECUCION)
+
+    assert repositorio.obtener(identificador) == replace(EJECUCION, id=identificador)
+
+
+def prueba_cada_guardado_tiene_su_id_y_uno_desconocido_devuelve_none(repositorio) -> None:
+    """Dos guardados dan ids distintos; un id inexistente devuelve None."""
+    primero = repositorio.guardar(replace(EJECUCION, factible=True, incumplimientos=()))
+    segundo = repositorio.guardar(EJECUCION)
+
+    assert primero != segundo
+    assert repositorio.obtener(primero).incumplimientos == ()
+    assert repositorio.obtener(segundo + 1000) is None
