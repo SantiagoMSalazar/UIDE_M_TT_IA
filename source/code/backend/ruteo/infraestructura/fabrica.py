@@ -4,8 +4,10 @@ from functools import cache
 import httpx
 from django.conf import settings
 
+from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.importar_instituciones import ImportarInstituciones
 from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEscuelas
+from ruteo.dominio.modelo import Punto
 from ruteo.infraestructura.cache_matriz import CacheMatrizPostgres
 from ruteo.infraestructura.fuente_matriz_osrm import FuenteMatrizOsrm
 from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
@@ -30,3 +32,9 @@ def construir_fuente_matriz() -> FuenteMatriz:
 def construir_importar_instituciones() -> ImportarInstituciones:
     """Arma el caso de uso de importación con el repositorio real."""
     return ImportarInstituciones(construir_repositorio_escuelas())
+
+
+def construir_ejecutar_ruteo() -> EjecutarRuteo:
+    """Arma el caso de uso de ruteo con PostgreSQL, OSRM y el depósito configurado."""
+    deposito = Punto(settings.RUTEO_DEPOSITO_LATITUD, settings.RUTEO_DEPOSITO_LONGITUD)
+    return EjecutarRuteo(construir_repositorio_escuelas(), construir_fuente_matriz(), deposito)
