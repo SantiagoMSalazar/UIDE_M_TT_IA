@@ -38,3 +38,4 @@ El despliegue en AWS (Lightsail 4 GB, ~USD 26/mes) se decide después; este docu
 - L10: T1 GREEN: `uv run pytest -m "not integracion"` → 12 passed; `manage.py check` sin problemas. RED observado antes (módulos inexistentes).
 - L13 (usuario): "Crea una carpeta source, en esa carpeta quiero tener una carpeta BD para los scripts de creación de la base y los SPs, docs,para documentación, diagramas etc y code para el proeycto en geeral de backed, frontend, etc". Movidos backend/, osrm/ y docker-compose.yml a source/code/, DIRECTRICES.md a source/docs/; creado source/BD/. Verificado: salud 200, 13 pruebas en Docker, 12 sin Docker, OSRM reutiliza el volumen.
 - L14 (usuario): "aprobado" — excepción al límite de 400 líneas para `763faf0` en `main` (borra routing_engine/, 3.259 líneas).
+- L15 (usuario): "a" — excepción al límite de 400 líneas aprobada para `1407a76` (559 líneas sin uv.lock).
