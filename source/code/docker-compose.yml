@@ -73,6 +73,19 @@ services:
       osrm:
         condition: service_started
 
+  frontend:
+    image: node:24-alpine
+    working_dir: /app
+    command: ["sh", "-c", "npm ci && npx ng serve --host 0.0.0.0 --poll 1000"]
+    volumes:
+      - ./frontend:/app
+      - modulos_frontend:/app/node_modules
+    ports:
+      - "4200:4200"
+    depends_on:
+      - backend
+
 volumes:
   datos_postgres:
   datos_osrm:
+  modulos_frontend:

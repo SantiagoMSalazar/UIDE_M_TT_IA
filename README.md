@@ -8,7 +8,7 @@ Optimización de rutas de entrega del Programa de Alimentación Escolar en Imbab
 source/
   BD/     scripts de creación de la base de datos y procedimientos almacenados
   docs/   documentación y diagramas (incluye DIRECTRICES.md)
-  code/   proyecto: backend, osrm, docker-compose.yml (y el frontend)
+  code/   proyecto: backend, frontend, osrm, docker-compose.yml
 ```
 
 Antes de contribuir, lee [`source/docs/DIRECTRICES.md`](source/docs/DIRECTRICES.md).
@@ -29,6 +29,7 @@ docker compose up -d --build
 | `osrm-preparacion` | — | Preprocesa la red vial (`osrm-extract`, `osrm-partition`, `osrm-customize`) y termina |
 | `osrm` | 5000 | Servidor de ruteo OSRM (algoritmo MLD, matrices de hasta 500 puntos) |
 | `backend` | 8000 | API Django; aplica las migraciones al iniciar |
+| `frontend` | 4200 | Angular (`ng serve`); reenvía `/api` al backend. Abre http://localhost:4200 |
 
 El primer arranque tarda varios minutos por la descarga y el preprocesamiento. Los siguientes reutilizan el volumen `datos_osrm`.
 Para actualizar el mapa: `docker compose down` y `docker volume rm pae-ruteo_datos_osrm`.
@@ -67,6 +68,34 @@ Sin Docker, solo las unitarias (requiere [uv](https://docs.astral.sh/uv/)):
 ```bash
 cd source/code/backend
 uv run pytest -m "not integracion"
+```
+
+## Pruebas del frontend
+
+Dentro de Docker:
+
+```bash
+docker compose exec frontend npx ng test --watch=false
+```
+
+Sin Docker (requiere Node 24):
+
+```bash
+cd source/code/frontend
+npm ci
+npx ng test --watch=false
+```
+
+## Arquitectura del frontend
+
+Arquitectura limpia con atomic design; cada componente tiene un `.html` y un `.ts`, y los estilos van en `src/styles.css`:
+
+```
+source/code/frontend/src/app/
+  dominio/            modelos de la vista
+  aplicacion/         puertos
+  infraestructura/    adaptadores HTTP
+  presentacion/       atomos/, moleculas/, paginas/
 ```
 
 ## Arquitectura del backend
