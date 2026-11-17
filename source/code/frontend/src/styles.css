@@ -1,0 +1,53 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: #1f2933;
+  background: #f5f7fa;
+}
+
+.pagina-salud {
+  max-width: 48rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+.componentes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.tarjeta-componente {
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
+}
+
+.tarjeta-componente h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.indicador-estado {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.indicador-estado.disponible {
+  color: #0b6b2e;
+  background: #d3f5df;
+}
+
+.indicador-estado.no_disponible {
+  color: #8a1c1c;
+  background: #fbdada;
+}
+
+.mensaje-error {
+  color: #8a1c1c;
+}
