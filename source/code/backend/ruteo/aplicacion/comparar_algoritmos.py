@@ -1,8 +1,10 @@
 """Caso de uso: compara Clarke-Wright con ACO en varias semillas sobre la misma instancia, sin guardar ejecuciones."""
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from statistics import fmean
+from statistics import fmean, median, quantiles, stdev
 from time import perf_counter
+
+from scipy.stats import wilcoxon
 
 from ruteo.aplicacion.ejecutar_ruteo import armar_instancia
 from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEscuelas
@@ -28,19 +30,46 @@ class Comparacion:
     clarke_wright: Resultado
     aco: tuple[Resultado, ...]
 
-    @property
-    def mejor_aco_m(self) -> float:
-        """Menor distancia de ACO entre las semillas."""
-        return min(resultado.distancia_m for resultado in self.aco)
+
+@dataclass(frozen=True, slots=True)
+class Wilcoxon:
+    estadistico: float
+    p: float
 
     @property
-    def media_aco_m(self) -> float:
-        """Distancia media de ACO entre las semillas."""
-        return fmean(resultado.distancia_m for resultado in self.aco)
+    def significativa(self) -> bool:
+        """ACO es significativamente menor que Clarke-Wright con α = 0,05."""
+        return self.p < 0.05
 
-    def brecha_pct(self, distancia_m: float) -> float:
-        """Brecha porcentual de una distancia frente a Clarke-Wright."""
-        return (distancia_m - self.clarke_wright.distancia_m) / self.clarke_wright.distancia_m * 100
+
+@dataclass(frozen=True, slots=True)
+class Estadisticas:
+    mejor_m: float
+    media_m: float
+    mediana_m: float
+    desviacion_m: float
+    iqr_m: float
+    peor_m: float
+    media_s: float
+    brecha_mejor_pct: float
+    brecha_media_pct: float
+    brecha_mediana_pct: float
+    wilcoxon: Wilcoxon | None
+
+
+def resumir(comparacion: Comparacion) -> Estadisticas:
+    """Resume las corridas de ACO frente a Clarke-Wright con brechas y Wilcoxon de una muestra (ACO < CW)."""
+    referencia = comparacion.clarke_wright.distancia_m
+    distancias = [resultado.distancia_m for resultado in comparacion.aco]
+    primero, _, tercero = quantiles(distancias, n=4, method="inclusive")
+    mejor, media, mediana = min(distancias), fmean(distancias), median(distancias)
+    prueba = None if all(d == referencia for d in distancias) else wilcoxon([d - referencia for d in distancias], alternative="less")
+    return Estadisticas(
+        mejor, media, mediana, stdev(distancias) if len(distancias) > 1 else 0.0, tercero - primero, max(distancias),
+        fmean(resultado.duracion_s for resultado in comparacion.aco),
+        *((valor - referencia) / referencia * 100 for valor in (mejor, media, mediana)),
+        prueba and Wilcoxon(float(prueba.statistic), float(prueba.pvalue)),
+    )
 
 
 class CompararAlgoritmos:
