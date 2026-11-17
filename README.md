@@ -29,7 +29,7 @@ docker compose up -d --build
 | `osrm-preparacion` | — | Preprocesa la red vial (`osrm-extract`, `osrm-partition`, `osrm-customize`) y termina |
 | `osrm` | 5000 | Servidor de ruteo OSRM (algoritmo MLD, matrices de hasta 500 puntos) |
 | `backend` | 8000 | API Django; aplica las migraciones al iniciar |
-| `frontend` | 4200 | Angular (`ng serve`); reenvía `/api` al backend. Abre http://localhost:4200 |
+| `frontend` | 4200 | Angular (`ng serve`); reenvía `/api` al backend. http://localhost:4200 abre la planificación de rutas (`/rutas`); la salud está en `/salud` |
 
 El primer arranque tarda varios minutos por la descarga y el preprocesamiento. Los siguientes reutilizan el volumen `datos_osrm`.
 Para actualizar el mapa: `docker compose down` y `docker volume rm pae-ruteo_datos_osrm`.
@@ -138,7 +138,7 @@ source/code/frontend/src/app/
   dominio/            modelos de la vista
   aplicacion/         puertos
   infraestructura/    adaptadores HTTP
-  presentacion/       atomos/, moleculas/, paginas/
+  presentacion/       atomos/, moleculas/, organismos/, plantillas/, paginas/
 ```
 
 ## Arquitectura del backend
