@@ -56,7 +56,7 @@ The thesis claims that ACO beats the baseline, but no algorithm has been impleme
 
 | ID | Task | Route | Status |
 |---|---|---|---|
-| T1 | Scaffold, data loading, OSRM matrix with cache, instance model, feasibility evaluator, tests | Delegated writer (2+ non-trivial files) | [ ] |
+| T1 | Scaffold, data loading, OSRM matrix with cache, instance model, feasibility evaluator, tests | Delegated writer (2+ non-trivial files) | [x] `4f1ab30` |
 | T2 | Clarke-Wright + 2-opt + day assignment (cronograma), tests | Delegated writer | [ ] |
 | T3 | ACO (MMAS + 2-opt), tests | Delegated writer | [ ] |
 | T4 | GWO (random keys + Split + 2-opt), tests | Delegated writer | [ ] |
@@ -85,7 +85,13 @@ The thesis claims that ACO beats the baseline, but no algorithm has been impleme
 ## Progress
 
 - 2026-11-08: Document created. Distance source chosen by the user: OSRM public demo.
+- 2026-11-08: T1 done (`4f1ab30`). Evidence: `uv run pytest -q` gives 75 passed (parent re-ran it). Real instance: 229 schools (212 Fiscal, 15 Fiscomisional, 2 Municipal), 0 unreachable pairs, 0 schools infeasible as a single stop. OSRM returned one -0.5 m entry (two schools snap to the same point), which is clamped to 0 and recorded. Data flags for the thesis: the 6 García Moreno (Llurimagua) schools are 258–263 km by road from Ibarra, and two of them carry the Esmeraldas AMIE prefix `08H`. Five schools snap 2.4–4.7 km from the road network.
+- Review: `gentle-ai review assess` returned risk medium with `slice_budget_reached`. The preflight then required an intended-untracked selection whose JSON schema is undocumented, and it rejected the attempt with `invalid_request`. The user chose to leave this feature's commits without automatic review. Verification relies on the tests and the shared evaluator.
+
+- 2026-11-08: **Paused by the user.** The user clarified that the engine should not be built yet. What they want now is an analysis notebook covering the data each algorithm needs for the constraints and the real-time road-status APIs, with costs and reliability. T2 finished before the pause: 114 tests passed and Clarke-Wright with 2-opt gave 3,474 km, 21 routes, 7 days, feasible. It is left uncommitted in `routing_engine/`, and T3–T6 were not started.
+
+- 2026-11-08: **Cancelled by the user.** The user chose to delete the engine code. `routing_engine/` was removed from the working tree: the uncommitted T2 files are gone for good. The deletion is not committed. T1 can still be restored with `git checkout 4f1ab30 -- routing_engine`. The analysis notebook in `entregables/analisis_restricciones/` does not depend on the engine.
 
 ## Next step
 
-T1.
+None. If the engine work comes back, start a new feature document.
