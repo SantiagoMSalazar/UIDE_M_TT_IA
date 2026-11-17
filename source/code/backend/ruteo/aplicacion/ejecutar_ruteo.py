@@ -12,6 +12,19 @@ class SinEscuelasRegistradas(Exception):
     pass
 
 
+def armar_instancia(
+    repositorio: RepositorioEscuelas, fuente: FuenteMatriz, deposito: Punto, escenario: Escenario
+) -> Instancia:
+    """Arma la instancia con las escuelas registradas y la matriz que empieza en el depósito."""
+    escuelas = repositorio.listar()
+    if not escuelas:
+        raise SinEscuelasRegistradas(
+            "no hay escuelas PAE registradas; impórtelas con manage.py importar_instituciones"
+        )
+    distancias, tiempos = fuente.obtener([deposito, *(escuela.ubicacion for escuela in escuelas)])
+    return Instancia(deposito, escuelas, distancias, tiempos, escenario)
+
+
 class EjecutarRuteo:
     def __init__(
         self, repositorio: RepositorioEscuelas, fuente: FuenteMatriz, ejecuciones: RepositorioEjecuciones, deposito: Punto
@@ -25,13 +38,8 @@ class EjecutarRuteo:
     def ejecutar(self, escenario: Escenario, parametros: ParametrosAco) -> Ejecucion:
         """Resuelve el escenario con ACO, guarda la solución evaluada con su cronograma y la devuelve con su id."""
         inicio = perf_counter()
-        escuelas = self._repositorio.listar()
-        if not escuelas:
-            raise SinEscuelasRegistradas(
-                "no hay escuelas PAE registradas; impórtelas con manage.py importar_instituciones"
-            )
-        distancias, tiempos = self._fuente.obtener([self._deposito, *(escuela.ubicacion for escuela in escuelas)])
-        instancia = Instancia(self._deposito, escuelas, distancias, tiempos, escenario)
+        instancia = armar_instancia(self._repositorio, self._fuente, self._deposito, escenario)
+        escuelas = instancia.escuelas
         evaluacion = evaluar(instancia, resolver_aco(instancia, parametros))
         rutas = tuple(
             RutaProgramada(

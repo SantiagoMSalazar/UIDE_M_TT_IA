@@ -7,3 +7,4 @@ __pycache__/
 node_modules/
 source/code/frontend/.angular/
 source/code/frontend/dist/
+source/code/backend/resultados/

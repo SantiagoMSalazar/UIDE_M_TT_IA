@@ -68,6 +68,16 @@ Consultar una ejecución guardada (mismo JSON que devolvió el `POST`; `404` con
 curl http://localhost:8000/api/ruteo/ejecuciones/1/
 ```
 
+Comparar ACO con Clarke-Wright + 2-opt sobre la misma matriz (unos 30 s por semilla; no guarda ejecuciones). La comparación de la tesis usa 30 corridas (semillas 0 a 29, unos 15 minutos) y guarda el CSV en `source/code/backend/resultados/`, que está en `.gitignore`:
+
+```bash
+docker compose exec backend python manage.py comparar_algoritmos --corridas 30 --csv /app/resultados/comparacion.csv
+```
+
+Imprime, por algoritmo y semilla, la distancia (km), las rutas, los días, la factibilidad y los segundos; después, de ACO, la mejor, la media y la mediana con su brecha frente a Clarke-Wright, `(aco − cw) / cw × 100`, la peor, la desviación estándar muestral, el IQR (Q3 − Q1) y el tiempo medio, y la prueba de Wilcoxon de una muestra (ACO < Clarke-Wright, α = 0,05) con su estadístico, su p y la conclusión. Si todas las corridas igualan a Clarke-Wright, indica que la prueba no aplica.
+
+Opciones: `--semillas 0 1 2` elige las semillas (por defecto 0 a 4); `--corridas N` corre las semillas 0 a N − 1 y no se combina con `--semillas`; `--csv <ruta>` escribe en UTF-8 una fila por corrida con `algoritmo,semilla,distancia_km,rutas,dias,factible,segundos` (sin `--csv` no escribe nada).
+
 ### Variables de entorno
 
 `docker-compose.yml` trae valores por defecto **solo para desarrollo**. Para cambiarlos, crea un archivo `.env` en `source/code` (está en `.gitignore`):

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ruteo.dominio.busqueda_local import mejorar_entre_rutas
-from ruteo.dominio.evaluacion import distancia_ruta_m, fines_de_servicio_s
+from ruteo.dominio.dos_opt import dos_opt
 from ruteo.dominio.modelo import Instancia, Ruta
 
 
@@ -37,7 +37,7 @@ def resolver_aco(instancia: Instancia, parametros: ParametrosAco = ParametrosAco
         pesos = feromona ** parametros.alfa * heuristica
         soluciones = [_construir(pesos, tiempos, servibles, holgura, instancia, azar) for _ in range(parametros.hormigas)]
         rutas = min(soluciones, key=lambda solucion: _distancia(distancias, solucion))
-        rutas = tuple(_dos_opt(instancia, ruta) for ruta in rutas)
+        rutas = tuple(dos_opt(instancia, ruta) for ruta in rutas)
         if parametros.busqueda_local:
             rutas = mejorar_entre_rutas(distancias, tiempos, escenario, rutas)
         distancia = _distancia(distancias, rutas)
@@ -52,7 +52,7 @@ def resolver_aco(instancia: Instancia, parametros: ParametrosAco = ParametrosAco
             feromona[nodos[:-1], nodos[1:]] += 1.0 / distancia
         np.clip(feromona, tau_min, tau_max, out=feromona)
     if parametros.busqueda_local:
-        mejor = mejorar_entre_rutas(distancias, tiempos, escenario, tuple(_dos_opt(instancia, ruta) for ruta in mejor))
+        mejor = mejorar_entre_rutas(distancias, tiempos, escenario, tuple(dos_opt(instancia, ruta) for ruta in mejor))
     return mejor + solas
 
 
@@ -75,21 +75,6 @@ def _construir(pesos, tiempos, servibles, holgura, instancia: Instancia, azar) -
         pendientes[siguiente] = False
         actual = siguiente
     return tuple(rutas + [tuple(ruta)] if ruta else rutas)
-
-
-def _dos_opt(instancia: Instancia, ruta: Ruta) -> Ruta:
-    """Invierte tramos de la ruta mientras acorten la distancia y el servicio siga dentro de la hora límite."""
-    limite, mejorada = instancia.escenario.hora_limite_servicio_s, True
-    mejor_distancia = distancia_ruta_m(instancia, ruta)
-    while mejorada:
-        mejorada = False
-        for i in range(len(ruta) - 1):
-            for k in range(i + 1, len(ruta)):
-                candidata = ruta[:i] + ruta[i : k + 1][::-1] + ruta[k + 1 :]
-                distancia = distancia_ruta_m(instancia, candidata)
-                if distancia < mejor_distancia - 1e-9 and max(fines_de_servicio_s(instancia, candidata)) <= limite:
-                    ruta, mejor_distancia, mejorada = candidata, distancia, True
-    return ruta
 
 
 def _distancia(distancias: np.ndarray, rutas: tuple[Ruta, ...]) -> float:

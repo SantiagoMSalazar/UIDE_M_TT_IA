@@ -4,6 +4,7 @@ from functools import cache
 import httpx
 from django.conf import settings
 
+from ruteo.aplicacion.comparar_algoritmos import CompararAlgoritmos
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.importar_instituciones import ImportarInstituciones
 from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEjecuciones, RepositorioEscuelas
@@ -40,9 +41,18 @@ def construir_importar_instituciones() -> ImportarInstituciones:
     return ImportarInstituciones(construir_repositorio_escuelas())
 
 
+def deposito() -> Punto:
+    """Ubicación del depósito configurada en settings."""
+    return Punto(settings.RUTEO_DEPOSITO_LATITUD, settings.RUTEO_DEPOSITO_LONGITUD)
+
+
 def construir_ejecutar_ruteo() -> EjecutarRuteo:
     """Arma el caso de uso de ruteo con PostgreSQL, OSRM, el guardado de ejecuciones y el depósito configurado."""
-    deposito = Punto(settings.RUTEO_DEPOSITO_LATITUD, settings.RUTEO_DEPOSITO_LONGITUD)
     return EjecutarRuteo(
-        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_repositorio_ejecuciones(), deposito
+        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_repositorio_ejecuciones(), deposito()
     )
+
+
+def construir_comparar_algoritmos() -> CompararAlgoritmos:
+    """Arma la comparación de algoritmos con PostgreSQL, OSRM con caché y el depósito configurado."""
+    return CompararAlgoritmos(construir_repositorio_escuelas(), construir_fuente_matriz(), deposito())
