@@ -1,8 +1,9 @@
-"""ACO MAX-MIN Ant System con 2-opt intra-ruta para minimizar la distancia total por carretera."""
+"""ACO MAX-MIN Ant System con 2-opt intra-ruta y búsqueda local entre rutas para minimizar la distancia por carretera."""
 from dataclasses import dataclass
 
 import numpy as np
 
+from ruteo.dominio.busqueda_local import mejorar_entre_rutas
 from ruteo.dominio.evaluacion import distancia_ruta_m, fines_de_servicio_s
 from ruteo.dominio.modelo import Instancia, Ruta
 
@@ -16,6 +17,7 @@ class ParametrosAco:
     rho: float = 0.05
     p_mejor: float = 0.05
     semilla: int = 0
+    busqueda_local: bool = True
 
 
 def resolver_aco(instancia: Instancia, parametros: ParametrosAco = ParametrosAco()) -> tuple[Ruta, ...]:
@@ -30,15 +32,17 @@ def resolver_aco(instancia: Instancia, parametros: ParametrosAco = ParametrosAco
     azar = np.random.default_rng(parametros.semilla)
     heuristica = (1.0 / np.maximum(distancias, 1.0)) ** parametros.beta
     feromona = np.ones_like(distancias)
-    mejor, mejor_distancia = solas, np.inf
+    mejor, mejor_distancia = (), np.inf
     for _ in range(parametros.iteraciones):
         pesos = feromona ** parametros.alfa * heuristica
         soluciones = [_construir(pesos, tiempos, servibles, holgura, instancia, azar) for _ in range(parametros.hormigas)]
         rutas = min(soluciones, key=lambda solucion: _distancia(distancias, solucion))
         rutas = tuple(_dos_opt(instancia, ruta) for ruta in rutas)
+        if parametros.busqueda_local:
+            rutas = mejorar_entre_rutas(distancias, tiempos, escenario, rutas)
         distancia = _distancia(distancias, rutas)
         if distancia < mejor_distancia:
-            mejor, mejor_distancia = rutas + solas, distancia
+            mejor, mejor_distancia = rutas, distancia
         tau_max = 1.0 / (parametros.rho * mejor_distancia)
         raiz = parametros.p_mejor ** (1.0 / max(n, 1))
         tau_min = tau_max * (1 - raiz) / (max(n / 2 - 1, 1) * raiz)
@@ -47,7 +51,9 @@ def resolver_aco(instancia: Instancia, parametros: ParametrosAco = ParametrosAco
             nodos = (0, *ruta, 0)
             feromona[nodos[:-1], nodos[1:]] += 1.0 / distancia
         np.clip(feromona, tau_min, tau_max, out=feromona)
-    return mejor
+    if parametros.busqueda_local:
+        mejor = mejorar_entre_rutas(distancias, tiempos, escenario, tuple(_dos_opt(instancia, ruta) for ruta in mejor))
+    return mejor + solas
 
 
 def _construir(pesos, tiempos, servibles, holgura, instancia: Instancia, azar) -> tuple[Ruta, ...]:
