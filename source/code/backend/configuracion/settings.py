@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "django.contrib.auth",
     "rest_framework",
     "monitoreo",
+    "ruteo",
 ]
 
 MIDDLEWARE = [
@@ -69,3 +70,7 @@ REST_FRAMEWORK = {
 
 OSRM_URL = environ.get("OSRM_URL", "http://localhost:5000")
 OSRM_TIEMPO_ESPERA_SEGUNDOS = float(environ.get("OSRM_TIEMPO_ESPERA_SEGUNDOS", "3"))
+OSRM_TIEMPO_ESPERA_TABLA_SEGUNDOS = float(environ.get("OSRM_TIEMPO_ESPERA_TABLA_SEGUNDOS", "60"))
+OSRM_MAX_PUNTOS_TABLA = int(environ.get("OSRM_MAX_PUNTOS_TABLA", "500"))
+
+DIRECTORIO_BD = Path(environ.get("DIRECTORIO_BD", DIRECTORIO_BASE.parent.parent / "BD"))
