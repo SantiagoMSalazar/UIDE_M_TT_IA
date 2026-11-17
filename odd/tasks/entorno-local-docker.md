@@ -12,6 +12,7 @@ El despliegue en AWS (Lightsail 4 GB, ~USD 26/mes) se decide después; este docu
 - S5: "quiero que encima de cada función documentes el funcionamiento en breves palabras, tienes prohibido colocar comentario entre las funciones"
 - S6: "finalmente un frontend en angular"
 - S7: "Prepara entonces el entorno local, después vemos como desplegamos, de momento levanta todo usando docker"
+- S8: "para el front quiero que tengas una hora html, una ts y las specs cuando se necesite, igual quiero que sea una arquitectura limpia con atomic design" y "recuerda que menos código es mejor, más limpio y más claro de analizar" (ver source/docs/DIRECTRICES.md, sección Frontend).
 
 ## Tasks
 
@@ -19,7 +20,7 @@ El despliegue en AWS (Lightsail 4 GB, ~USD 26/mes) se decide después; este docu
 |---|---|---|---|---|---|
 | T1 | S1, S2, S4, S5 | Backend Django hexagonal: estructura, configuración por entorno, caso de uso de salud (base de datos y OSRM), pruebas | Inline | [x] | `1407a76` |
 | T2 | S2, S3, S7 | Docker Compose: PostgreSQL, preparación y servicio de OSRM, backend; valores por defecto de desarrollo (sin `.env`, ver L8); README | Inline | [x] | `ddaab2f` |
-| T3 | S6, S7 | Frontend Angular en Docker con proxy a `/api` y pantalla que consume la salud | Inline | bloqueada (npm, L6) | |
+| T3 | S6, S7, S8 | Frontend Angular en Docker con proxy a `/api` y pantalla que consume la salud | gentle-ai-worker (context backstop) | [x] | `0c720f0`, `97d36e5`, `7b581cd` |
 | T4 | S7 | Levantar todo con `docker compose up` y verificar de punta a punta | Inline | [x] sin frontend (L11) | `ddaab2f` |
 
 ## Log
@@ -39,3 +40,5 @@ El despliegue en AWS (Lightsail 4 GB, ~USD 26/mes) se decide después; este docu
 - L13 (usuario): "Crea una carpeta source, en esa carpeta quiero tener una carpeta BD para los scripts de creación de la base y los SPs, docs,para documentación, diagramas etc y code para el proeycto en geeral de backed, frontend, etc". Movidos backend/, osrm/ y docker-compose.yml a source/code/, DIRECTRICES.md a source/docs/; creado source/BD/. Verificado: salud 200, 13 pruebas en Docker, 12 sin Docker, OSRM reutiliza el volumen.
 - L14 (usuario): "aprobado" — excepción al límite de 400 líneas para `763faf0` en `main` (borra routing_engine/, 3.259 líneas).
 - L15 (usuario): "a" — excepción al límite de 400 líneas aprobada para `1407a76` (559 líneas sin uv.lock).
+- L16 (usuario): "b" — el frontend se agrega en esta misma rama antes del merge. registry.npmjs.org vuelve a responder (200 desde Windows y Docker).
+- L17: T3 hecho por gentle-ai-worker; el padre borró app.css, el README y .vscode generados por la CLI. Angular 22.2.7, Vitest: 8 pruebas pasan (adaptador 200/503/red/503 sin reporte; página: consultando, disponible, 503 como reporte, error). ng build OK. Docker: http://localhost:4200 → 200; /api/salud/ por el proxy → 200 con el JSON del backend; backend 13 pruebas. Commits de 290, 313 y 50 líneas (sin package-lock). Nombres en inglés que se conservan por ser de Angular: app.ts/App, app.config.ts, app.routes.ts, prefijo app-.
