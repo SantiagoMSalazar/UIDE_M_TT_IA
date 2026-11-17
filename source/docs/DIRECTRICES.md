@@ -2,6 +2,14 @@
 
 Aplican a todo el código de la plataforma de ruteo PAE. Si algo no encaja, se discute antes de escribir código.
 
+## Estructura del repositorio
+
+| Carpeta | Contenido |
+|---|---|
+| `source/BD/` | Scripts de creación de la base de datos y procedimientos almacenados |
+| `source/docs/` | Documentación, diagramas y estas directrices |
+| `source/code/` | Proyecto: backend, frontend, OSRM y Docker Compose |
+
 ## Principios
 
 - **Menos código es mejor.** Nada especulativo: ni capas vacías, ni abstracciones sin un segundo uso, ni dependencias innecesarias.
@@ -19,15 +27,15 @@ Aplican a todo el código de la plataforma de ruteo PAE. Si algo no encaja, se d
 ## Base de datos
 
 - **PostgreSQL** es la única base de datos.
-- **Esquema relacional claro y normalizado** (tercera forma normal): claves primarias, foráneas, restricciones `UNIQUE`, `CHECK` y `NOT NULL` explícitas, y nombres en español y en `snake_case`. El diagrama entidad-relación se mantiene en `docs/esquema.md`.
-- **Acceso a datos mediante procedimientos y funciones almacenadas**, versionados como migraciones. Los repositorios, que son los adaptadores, los invocan.
+- **Esquema relacional claro y normalizado** (tercera forma normal): claves primarias, foráneas, restricciones `UNIQUE`, `CHECK` y `NOT NULL` explícitas, y nombres en español y en `snake_case`. El diagrama entidad-relación se mantiene en `source/docs/esquema.md`.
+- **Acceso a datos mediante procedimientos y funciones almacenadas.** Sus scripts y los de creación del esquema viven en `source/BD/`, numerados en orden de aplicación. Los repositorios, que son los adaptadores, los invocan.
 - **Los procedimientos solo acceden a datos.** Las reglas de negocio quedan en el dominio, en Python.
 - **El ORM de Django se puede usar como apoyo:** para declarar el esquema, generar las migraciones y la autenticación.
 
 ## Backend (Django)
 
 ```
-backend/<modulo>/
+source/code/backend/<modulo>/
   dominio/          entidades y reglas puras, sin Django
   aplicacion/       casos de uso y puertos
   infraestructura/  adaptadores (repositorios, OSRM, ECU 911) y raíz de composición
@@ -35,14 +43,14 @@ backend/<modulo>/
 ```
 
 - Un módulo por capacidad de negocio (arquitectura que "grita" el dominio).
-- Las pruebas van en `backend/pruebas/<modulo>/prueba_*.py`. Las que necesitan servicios reales se marcan `@pytest.mark.integracion`.
+- Las pruebas van en `source/code/backend/pruebas/<modulo>/prueba_*.py`. Las que necesitan servicios reales se marcan `@pytest.mark.integracion`.
 
 ## Frontend (Angular)
 
 - **Arquitectura limpia con atomic design:**
 
 ```
-frontend/src/app/
+source/code/frontend/src/app/
   dominio/          modelos y reglas de la vista
   aplicacion/       casos de uso y puertos
   infraestructura/  clientes HTTP (adaptadores)

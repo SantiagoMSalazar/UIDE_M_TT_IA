@@ -2,11 +2,23 @@
 
 Optimización de rutas de entrega del Programa de Alimentación Escolar en Imbabura.
 
+## Estructura
+
+```
+source/
+  BD/     scripts de creación de la base de datos y procedimientos almacenados
+  docs/   documentación y diagramas (incluye DIRECTRICES.md)
+  code/   proyecto: backend, osrm, docker-compose.yml (y el frontend)
+```
+
+Antes de contribuir, lee [`source/docs/DIRECTRICES.md`](source/docs/DIRECTRICES.md).
+
 ## Entorno local con Docker
 
-Requisito: Docker Desktop.
+Requisito: Docker Desktop. Todos los comandos se ejecutan desde `source/code`:
 
 ```bash
+cd source/code
 docker compose up -d --build
 ```
 
@@ -31,7 +43,7 @@ Responde `200` con `"estado": "disponible"` cuando PostgreSQL y OSRM funcionan, 
 
 ### Variables de entorno
 
-`docker-compose.yml` trae valores por defecto **solo para desarrollo**. Para cambiarlos, crea un archivo `.env` en la raíz (está en `.gitignore`):
+`docker-compose.yml` trae valores por defecto **solo para desarrollo**. Para cambiarlos, crea un archivo `.env` en `source/code` (está en `.gitignore`):
 
 | Variable | Valor por defecto |
 |---|---|
@@ -53,7 +65,7 @@ docker compose exec backend pytest
 Sin Docker, solo las unitarias (requiere [uv](https://docs.astral.sh/uv/)):
 
 ```bash
-cd backend
+cd source/code/backend
 uv run pytest -m "not integracion"
 ```
 
@@ -62,7 +74,7 @@ uv run pytest -m "not integracion"
 Hexagonal, organizada por módulo de negocio:
 
 ```
-backend/
+source/code/backend/
   configuracion/        configuración de Django
   monitoreo/
     dominio/            entidades puras, sin Django

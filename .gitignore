@@ -3,7 +3,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-backend/.venv/
-frontend/node_modules/
-frontend/.angular/
-frontend/dist/
+.venv/
+node_modules/
+source/code/frontend/.angular/
+source/code/frontend/dist/
