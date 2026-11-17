@@ -1,0 +1,70 @@
+export interface ParametrosEjecucion {
+  vehiculos: number;
+  dias_habiles: number;
+  max_escuelas_por_ruta: number;
+  hormigas: number;
+  iteraciones: number;
+  semilla: number;
+}
+
+export interface Parada {
+  amie: string;
+  nombre: string;
+  latitud: number;
+  longitud: number;
+  fin_servicio: string;
+}
+
+export interface Ruta {
+  numero: number;
+  dia: number;
+  vehiculo: number;
+  distancia_km: number;
+  paradas: Parada[];
+}
+
+export interface Ejecucion {
+  id: number;
+  factible: boolean;
+  incumplimientos: string[];
+  distancia_total_km: number;
+  duracion_s: number;
+  parametros: ParametrosEjecucion;
+  rutas: Ruta[];
+}
+
+export interface GeometriaRuta {
+  numero: number;
+  coordenadas: [number, number][];
+}
+
+export interface ErrorRuteo {
+  mensaje: string;
+  campos: Partial<Record<keyof ParametrosEjecucion, string>>;
+}
+
+export const PARAMETROS_POR_DEFECTO: ParametrosEjecucion = {
+  vehiculos: 3,
+  dias_habiles: 10,
+  max_escuelas_por_ruta: 12,
+  hormigas: 20,
+  iteraciones: 150,
+  semilla: 0,
+};
+
+const COLORES_VEHICULO = ['#1A73E8', '#E8710A', '#9334E6', '#188038', '#D93025', '#00838F'];
+
+/** Color con el que se dibujan las rutas del vehículo indicado. */
+export function colorVehiculo(vehiculo: number): string {
+  return COLORES_VEHICULO[(vehiculo - 1) % COLORES_VEHICULO.length];
+}
+
+/** Días que tienen al menos una ruta, en orden. */
+export function diasConRutas(rutas: Ruta[]): number[] {
+  return [...new Set(rutas.map((ruta) => ruta.dia))].sort((a, b) => a - b);
+}
+
+/** Número con formato de Ecuador y como máximo un decimal. */
+export function formatear(valor: number): string {
+  return valor.toLocaleString('es-EC', { maximumFractionDigits: 1 });
+}
