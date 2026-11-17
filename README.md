@@ -68,6 +68,14 @@ Consultar una ejecución guardada (mismo JSON que devolvió el `POST`; `404` con
 curl http://localhost:8000/api/ruteo/ejecuciones/1/
 ```
 
+Comparar ACO con Clarke-Wright + 2-opt sobre la misma matriz (unos 30 s por semilla; no guarda ejecuciones):
+
+```bash
+docker compose exec backend python manage.py comparar_algoritmos --semillas 0 1 2 3 4
+```
+
+Imprime, por algoritmo y semilla, la distancia (km), las rutas, los días, la factibilidad y los segundos, y al final la mejor y la media de ACO con su brecha frente a Clarke-Wright, `(aco − cw) / cw × 100`. `--semillas` es opcional (por defecto 0 a 4).
+
 ### Variables de entorno
 
 `docker-compose.yml` trae valores por defecto **solo para desarrollo**. Para cambiarlos, crea un archivo `.env` en `source/code` (está en `.gitignore`):

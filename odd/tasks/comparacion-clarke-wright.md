@@ -1,0 +1,23 @@
+# Comparación ACO contra Clarke-Wright en la misma matriz
+
+Rama `feat/comparacion-clarke-wright`. Agrega Clarke-Wright + 2-opt al dominio de `ruteo` como línea base y un comando que corre ambos algoritmos sobre la misma instancia (229 escuelas, matriz del OSRM local guardada en PostgreSQL).
+Fuera de alcance: GWO, OR-Tools, pruebas estadísticas y cambios en la API REST.
+
+## Specs
+
+- S1: "Mergemos y luego comparamos" — comparar ACO con Clarke-Wright sobre la misma matriz local, porque la cifra anterior de 3.474 km salió del OSRM público.
+- S2: Clarke-Wright paralelo con ahorros s(i,j) = d(0,i) + d(j,0) − d(i,j) para la matriz asimétrica, desempate determinista por AMIE, seguido de 2-opt intra-ruta. Respeta las mismas restricciones de S6 de `odd/tasks/motor-ruteo-aco.md` (Q, hora límite, cada escuela una vez; el regreso no cuenta) y lo valida el mismo `evaluar`.
+- S3: Comando `python manage.py comparar_algoritmos` que imprime, para Clarke-Wright y para ACO con varias semillas (por defecto 0 a 4), distancia (km), rutas, días, factibilidad y tiempo, más la mejor y la media de ACO y la brecha porcentual de ACO contra Clarke-Wright.
+- S4: Mismo estilo que el resto del backend: hexagonal, español y docstring de una línea encima de cada función sin comentarios dentro (DIRECTRICES).
+
+## Tasks
+
+| ID | Specs | Tarea | Ruta | Estado | Commit |
+|---|---|---|---|---|---|
+| T1 | S2, S4 | Clarke-Wright + 2-opt en `ruteo/dominio`, con pruebas | gentle-ai-worker (context backstop) | [x] | ver L2 |
+| T2 | S1, S3, S4 | Comando `comparar_algoritmos` y corrida real | mismo worker | [x] | ver L2 |
+
+## Log
+
+- L1 (usuario): "Mergemos y luego comparamos" — `feat/motor-ruteo-aco` mergeada en `main` (`f314980`); 56 pruebas sin Docker y 66 en el contenedor pasan tras el merge.
+- L2: T1 y T2 por gentle-ai-worker. RED por módulos inexistentes; GREEN 66 sin Docker y 76 en el contenedor. 2-opt movido sin cambios a `dos_opt.py` (hash de ACO con semilla fija idéntico antes y después); `armar_instancia()` compartida por `EjecutarRuteo` y `CompararAlgoritmos`. Clarke-Wright solo une con ahorro > 0. Corrida real (matriz local): Clarke-Wright 3.672,850 km, 21 rutas, 7 días, 0,07 s; ACO semillas 0–4: 3.521,486 / 3.521,202 / 3.534,375 / 3.531,335 / 3.551,793 km, 21 rutas, 7 días, 27–31 s, todas factibles. ACO mejor −4,13 % y media −3,83 % frente a Clarke-Wright. La cifra previa de 3.474 km de Clarke-Wright salió de otra implementación y del OSRM público, así que no es comparable.
