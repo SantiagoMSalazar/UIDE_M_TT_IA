@@ -763,7 +763,274 @@ body {
   background: var(--gm-bg);
 }
 
+.panel-flotante__descripcion {
+  margin: -8px 0 20px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--gm-ink-2);
+}
+
+.aviso-rol {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--gm-tonal-ink);
+  background: var(--gm-blue-soft);
+}
+
+.mensaje-error .enlace {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+app-pagina-bodegas .panel-flotante {
+  bottom: auto;
+  max-height: calc(100% - 32px);
+}
+
+.indicador-pasos {
+  position: absolute;
+  z-index: 1000;
+  top: 16px;
+  left: 50%;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+  padding: 10px 20px;
+  border-radius: 28px;
+  list-style: none;
+  background: var(--gm-surface);
+  box-shadow: var(--gm-sombra);
+  transform: translateX(-50%);
+}
+
+.indicador-pasos__paso {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 16px;
+  color: var(--gm-ink-2);
+}
+
+.indicador-pasos__paso.activo {
+  font-weight: 500;
+  color: var(--gm-ink);
+}
+
+.indicador-pasos__numero {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gm-ink-2);
+  background: #e8eaed;
+}
+
+.indicador-pasos__paso.activo .indicador-pasos__numero {
+  color: #fff;
+  background: var(--gm-blue);
+}
+
+.indicador-pasos__separador {
+  width: 40px;
+  height: 1px;
+  background: var(--gm-line);
+}
+
+.formulario-bodega {
+  display: grid;
+  gap: 18px;
+}
+
+.formulario-bodega__coordenadas {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 0 4px;
+  font-size: 16px;
+}
+
+.formulario-bodega__coordenadas > svg {
+  flex: none;
+  color: var(--gm-blue);
+}
+
+.formulario-bodega__coordenadas > span:first-of-type {
+  flex: 1;
+}
+
+.formulario-bodega__copiado {
+  font-size: 12px;
+  color: var(--gm-green);
+}
+
+.formulario-bodega__acciones,
+.pagina-bodegas__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.formulario-bodega__acciones .boton-relleno,
+.boton-contorno {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  height: 48px;
+  border-radius: 24px;
+  font-size: 15px;
+}
+
+.boton-contorno {
+  padding: 0 20px;
+  border: 1px solid var(--gm-line);
+  font: 500 15px var(--gm-font-body);
+  color: var(--gm-blue);
+  background: var(--gm-surface);
+  cursor: pointer;
+}
+
+.boton-contorno:hover {
+  background: var(--gm-blue-soft);
+}
+
+.boton-plano {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--gm-ink-2);
+  background: none;
+  cursor: pointer;
+}
+
+.boton-plano:hover {
+  background: var(--gm-bg);
+}
+
+.aviso-verificacion {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--gm-ink-2);
+  background: var(--gm-bg);
+}
+
+.aviso-verificacion svg {
+  flex: none;
+}
+
+.aviso-verificacion.valida {
+  color: var(--gm-green);
+  background: var(--gm-green-soft);
+}
+
+.aviso-verificacion.invalida {
+  color: var(--gm-red);
+  background: var(--gm-red-soft);
+}
+
+.lista-bodegas {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.fila-bodega {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 12px;
+  border-radius: 12px;
+}
+
+.fila-bodega.principal {
+  background: var(--gm-blue-soft);
+}
+
+.fila-bodega__datos {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--gm-ink-2);
+}
+
+.fila-bodega__datos strong {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font: 500 16px var(--gm-font-body);
+  color: var(--gm-ink);
+}
+
+.fila-bodega__principal {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gm-tonal-ink);
+  background: var(--gm-tonal);
+}
+
+.fila-bodega__acciones,
+.fila-bodega__confirmacion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.fila-bodega__acciones .enlace,
+.fila-bodega__confirmacion .enlace {
+  font-size: 14px;
+}
+
+.fila-bodega__confirmacion {
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: var(--gm-red);
+  background: var(--gm-red-soft);
+}
+
+.enlace--peligro {
+  color: var(--gm-red);
+}
+
+.marcador-bodega--guardada {
+  opacity: 0.55;
+}
+
+.marcador-bodega--fila {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 4px 4px 0;
+}
+
 @media (max-width: 900px) {
+  .indicador-pasos {
+    display: none;
+  }
+
   .plantilla-ingreso {
     grid-template-columns: 1fr;
   }
