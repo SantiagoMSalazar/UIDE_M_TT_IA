@@ -1,11 +1,13 @@
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withInterceptors, withXsrfConfiguration } from '@angular/common/http';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { RepositorioBodegas } from './aplicacion/repositorio-bodegas';
 import { RepositorioEjecuciones } from './aplicacion/repositorio-ejecuciones';
 import { RepositorioSalud } from './aplicacion/repositorio-salud';
 import { RepositorioSesion } from './aplicacion/repositorio-sesion';
 import { RepositorioVias } from './aplicacion/repositorio-vias';
 import { interceptorSesion } from './infraestructura/interceptor-sesion';
+import { RepositorioBodegasHttp } from './infraestructura/repositorio-bodegas-http';
 import { RepositorioEjecucionesHttp } from './infraestructura/repositorio-ejecuciones-http';
 import { RepositorioSaludHttp } from './infraestructura/repositorio-salud-http';
 import { RepositorioSesionHttp } from './infraestructura/repositorio-sesion-http';
@@ -24,5 +26,6 @@ export const appConfig: ApplicationConfig = {
     { provide: RepositorioEjecuciones, useClass: RepositorioEjecucionesHttp },
     { provide: RepositorioVias, useClass: RepositorioViasHttp },
     { provide: RepositorioSesion, useClass: RepositorioSesionHttp },
+    { provide: RepositorioBodegas, useClass: RepositorioBodegasHttp },
   ],
 };
