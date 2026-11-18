@@ -1,7 +1,8 @@
 """Traducción entre JSON y los objetos del motor de ruteo."""
 from rest_framework import serializers
 
-from ruteo.aplicacion.puertos import Ejecucion
+from ruteo.aplicacion.puertos import CorredorVial, Ejecucion
+from ruteo.aplicacion.vias import EstadoVias
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario
 
@@ -15,6 +16,30 @@ class SerializadorPeticion(serializers.Serializer):
     hormigas = serializers.IntegerField(min_value=1, max_value=100, default=ACO.hormigas)
     iteraciones = serializers.IntegerField(min_value=1, max_value=1000, default=ACO.iteraciones)
     semilla = serializers.IntegerField(min_value=0, default=ACO.semilla)
+
+
+def serializar_corredor(corredor: CorredorVial) -> dict:
+    """Convierte el corredor en JSON con sus estados, la fecha ISO de la consulta y su geometría [[lat, lon], ...]."""
+    return {
+        "id": corredor.id_ecu911,
+        "descripcion": corredor.descripcion,
+        "estado_oficial": corredor.estado_oficial,
+        "estado_forzado": corredor.estado_forzado,
+        "estado_efectivo": corredor.estado_efectivo,
+        "observaciones": corredor.observaciones,
+        "consultado_en": corredor.consultado_en and corredor.consultado_en.isoformat(),
+        "geometria": [list(c) for c in corredor.geometria],
+    }
+
+
+def serializar_estado_vias(estado: EstadoVias) -> dict:
+    """Convierte el estado de vías en JSON con su vigencia, aviso, antigüedad y corredores."""
+    return {
+        "actualizado": estado.actualizado,
+        "aviso": estado.aviso,
+        "antiguedad_s": estado.antiguedad_s,
+        "corredores": [serializar_corredor(c) for c in estado.corredores],
+    }
 
 
 def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
