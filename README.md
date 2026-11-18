@@ -74,15 +74,15 @@ Geometría por calles de cada ruta de una ejecución, para dibujarla en el mapa 
 curl http://localhost:8000/api/ruteo/ejecuciones/1/geometrias/
 ```
 
-Comparar ACO con Clarke-Wright + 2-opt sobre la misma matriz (unos 30 s por semilla; no guarda ejecuciones). La comparación de la tesis usa 30 corridas (semillas 0 a 29, unos 15 minutos) y guarda el CSV en `source/code/backend/resultados/`, que está en `.gitignore`:
+Comparar ACO y GWO con Clarke-Wright + 2-opt y con OR-Tools sobre la misma matriz (no guarda ejecuciones). Clarke-Wright y OR-Tools corren una vez (OR-Tools primero, con su límite de `ORTOOLS_LIMITE_SEGUNDOS`, 60 s por defecto); ACO (unos 30 s) y GWO (unos 35 s) corren una vez por semilla, así que la corrida por defecto de 5 semillas tarda unos 6 minutos. La comparación de la tesis usa 30 corridas (semillas 0 a 29, unos 35 minutos) y guarda el CSV en `source/code/backend/resultados/`, que está en `.gitignore`:
 
 ```bash
-docker compose exec backend python manage.py comparar_algoritmos --corridas 30 --csv /app/resultados/comparacion.csv
+docker compose exec backend python manage.py comparar_algoritmos --corridas 30 --csv /app/resultados/comparacion_completa.csv
 ```
 
-Imprime, por algoritmo y semilla, la distancia (km), las rutas, los días, la factibilidad y los segundos; después, de ACO, la mejor, la media y la mediana con su brecha frente a Clarke-Wright, `(aco − cw) / cw × 100`, la peor, la desviación estándar muestral, el IQR (Q3 − Q1) y el tiempo medio, y la prueba de Wilcoxon de una muestra (ACO < Clarke-Wright, α = 0,05) con su estadístico, su p y la conclusión. Si todas las corridas igualan a Clarke-Wright, indica que la prueba no aplica.
+Imprime, por algoritmo y semilla, la distancia (km), las rutas, los días, la factibilidad y los segundos; después, de ACO y de GWO, la mejor, la media y la mediana con su brecha frente a Clarke-Wright y frente a OR-Tools, `(algoritmo − referencia) / referencia × 100`, la peor, la desviación estándar muestral, el IQR (Q3 − Q1) y el tiempo medio. Luego, con α = 0,05: la prueba de Wilcoxon de una muestra de ACO contra el valor de Clarke-Wright y contra el de OR-Tools (alternativa: ACO menor), con su estadístico, su p y la conclusión; y la U de Mann-Whitney bilateral de ACO frente a GWO con su p, la conclusión y la A12 de Vargha-Delaney, la probabilidad de que una corrida de ACO sea más corta que una de GWO (los empates cuentan la mitad; 0,5 es empate). Wilcoxon no aplica si todas las corridas de ACO igualan a la referencia y Mann-Whitney no aplica si todas las corridas de ACO y GWO tienen la misma distancia. Si OR-Tools no encuentra solución, el comando termina con ese error.
 
-Opciones: `--semillas 0 1 2` elige las semillas (por defecto 0 a 4); `--corridas N` corre las semillas 0 a N − 1 y no se combina con `--semillas`; `--csv <ruta>` escribe en UTF-8 una fila por corrida con `algoritmo,semilla,distancia_km,rutas,dias,factible,segundos` (sin `--csv` no escribe nada).
+Opciones: `--semillas 0 1 2` elige las semillas de ACO y GWO (por defecto 0 a 4); `--corridas N` corre las semillas 0 a N − 1 y no se combina con `--semillas`; `--csv <ruta>` escribe en UTF-8 una fila por corrida de los cuatro algoritmos con `algoritmo,semilla,distancia_km,rutas,dias,factible,segundos` (sin `--csv` no escribe nada).
 
 ### Variables de entorno
 
@@ -97,6 +97,7 @@ Opciones: `--semillas 0 1 2` elige las semillas (por defecto 0 a 4); `--corridas
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1,backend` |
 | `OSRM_URL_EXTRACTO` | extracto de Ecuador en Geofabrik |
 | `RUTEO_DEPOSITO_LATITUD` / `RUTEO_DEPOSITO_LONGITUD` | `0.3517` / `-78.1222` (bodega hipotética en Ibarra) |
+| `ORTOOLS_LIMITE_SEGUNDOS` | `60` (tiempo de búsqueda de OR-Tools en `comparar_algoritmos`) |
 
 ## Pruebas del backend
 

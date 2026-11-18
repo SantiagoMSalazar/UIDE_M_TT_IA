@@ -67,5 +67,7 @@ def construir_trazar_geometrias() -> TrazarGeometrias:
 
 
 def construir_comparar_algoritmos() -> CompararAlgoritmos:
-    """Arma la comparación de algoritmos con PostgreSQL, OSRM con caché y el depósito configurado."""
-    return CompararAlgoritmos(construir_repositorio_escuelas(), construir_fuente_matriz(), deposito())
+    """Arma la comparación de algoritmos con PostgreSQL, OSRM con caché, OR-Tools como referencia y el depósito configurado."""
+    return CompararAlgoritmos(
+        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_resolvedor_referencia(), deposito()
+    )

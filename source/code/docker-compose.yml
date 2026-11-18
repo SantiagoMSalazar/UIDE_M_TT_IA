@@ -64,6 +64,7 @@ services:
       OSRM_URL: http://osrm:5000
       RUTEO_DEPOSITO_LATITUD: ${RUTEO_DEPOSITO_LATITUD:-0.3517}
       RUTEO_DEPOSITO_LONGITUD: ${RUTEO_DEPOSITO_LONGITUD:--78.1222}
+      ORTOOLS_LIMITE_SEGUNDOS: ${ORTOOLS_LIMITE_SEGUNDOS:-60}
       DIRECTORIO_BD: /bd
     command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"]
     volumes:
