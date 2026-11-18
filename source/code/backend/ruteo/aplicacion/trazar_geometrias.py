@@ -1,13 +1,21 @@
 """Caso de uso: traza por calles cada ruta de una ejecución guardada con sus velocidades de vías, sin guardar el resultado."""
 from dataclasses import dataclass
 
-from ruteo.aplicacion.puertos import FuenteGeometria, RepositorioEjecuciones
+from ruteo.aplicacion.puertos import Ejecucion, FuenteGeometria, RepositorioEjecuciones
 from ruteo.aplicacion.vias import AplicarVelocidades
 from ruteo.dominio.modelo import Punto
 
 
 class EjecucionInexistente(Exception):
     pass
+
+
+def obtener_visible(ejecuciones: RepositorioEjecuciones, identificador: int, dueno: int | None) -> Ejecucion:
+    """Devuelve la ejecución si existe y es del dueño dado (con None, de cualquiera) o lanza EjecucionInexistente."""
+    ejecucion = ejecuciones.obtener(identificador)
+    if ejecucion is None or dueno is not None and ejecucion.usuario_id != dueno:
+        raise EjecucionInexistente(f"no existe la ejecución {identificador}")
+    return ejecucion
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,13 +34,12 @@ class TrazarGeometrias:
         self._deposito = deposito
         self._velocidades = velocidades
 
-    def ejecutar(self, identificador: int) -> tuple[Geometria, ...]:
-        """Con las velocidades del estado de vías de la ejecución aplicadas, devuelve en orden de número la polilínea depósito → paradas → depósito de cada ruta."""
-        ejecucion = self._ejecuciones.obtener(identificador)
-        if ejecucion is None:
-            raise EjecucionInexistente(f"no existe la ejecución {identificador}")
+    def ejecutar(self, identificador: int, dueno: int | None = None) -> tuple[Geometria, ...]:
+        """Con las velocidades del estado de vías de la ejecución del dueño aplicadas, devuelve en orden de número la polilínea bodega guardada (o depósito) → paradas → bodega de cada ruta."""
+        ejecucion = obtener_visible(self._ejecuciones, identificador, dueno)
+        deposito = self._deposito if ejecucion.bodega is None else ejecucion.bodega.ubicacion
         with self._velocidades.aplicadas({via.id_ecu911: via.estado for via in ejecucion.vias}):
             return tuple(
-                Geometria(ruta.numero, self._fuente.trazar([self._deposito, *(p.escuela.ubicacion for p in ruta.paradas), self._deposito]))
+                Geometria(ruta.numero, self._fuente.trazar([deposito, *(p.escuela.ubicacion for p in ruta.paradas), deposito]))
                 for ruta in sorted(ejecucion.rutas, key=lambda ruta: ruta.numero)
             )

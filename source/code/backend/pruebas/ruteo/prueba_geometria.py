@@ -4,7 +4,9 @@ import pytest
 from django.urls import resolve
 from rest_framework.test import APIRequestFactory
 
+from cuentas.dominio.perfiles import Perfil
 from pruebas.cuentas.apoyo import autenticar
+from pruebas.ruteo.prueba_bodegas import OTAVALO
 from pruebas.ruteo.prueba_ejecutar_ruteo import DEPOSITO, ESCUELAS, RepositorioEjecucionesMemoria, velocidades
 from pruebas.ruteo.prueba_vias import A, B, RepositorioViasMemoria
 from ruteo.aplicacion.puertos import (
@@ -12,6 +14,7 @@ from ruteo.aplicacion.puertos import (
 )
 from ruteo.aplicacion.trazar_geometrias import EjecucionInexistente, Geometria, TrazarGeometrias
 from ruteo.dominio.aco import ParametrosAco
+from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.modelo import Escenario, Punto
 from ruteo.dominio.vias import version_velocidades
 from ruteo.infraestructura.fuente_geometria_osrm import FuenteGeometriaOsrm
@@ -94,14 +97,14 @@ class FuenteCaida(FuenteGeometria):
         raise ErrorFuenteMatriz("OSRM no responde")
 
 
-def guardar_ejecucion(vias: tuple[ViaEjecucion, ...] = ()) -> RepositorioEjecucionesMemoria:
-    """Guarda una ejecución con dos rutas en desorden, la 2 con una escuela y la 1 con dos, y el estado de vías dado."""
+def guardar_ejecucion(vias: tuple[ViaEjecucion, ...] = (), bodega: Bodega | None = None) -> RepositorioEjecucionesMemoria:
+    """Guarda una ejecución del usuario 1 con dos rutas en desorden, la 2 con una escuela y la 1 con dos, y el estado de vías y la bodega dados."""
     rutas = (
         RutaProgramada(2, 1, 2, 5000.0, (Parada(ESCUELAS[2], 27000),)),
         RutaProgramada(1, 1, 1, 9000.0, (Parada(ESCUELAS[1], 27000), Parada(ESCUELAS[0], 28800))),
     )
     ejecuciones = RepositorioEjecucionesMemoria()
-    ejecuciones.guardar(Ejecucion(Escenario(), ParametrosAco(), True, 14000.0, 1.0, (), rutas, vias=vias))
+    ejecuciones.guardar(Ejecucion(Escenario(), ParametrosAco(), True, 14000.0, 1.0, (), rutas, vias=vias, usuario_id=1, bodega=bodega))
     return ejecuciones
 
 
@@ -116,6 +119,15 @@ def prueba_traza_cada_ruta_del_deposito_a_sus_escuelas_y_de_vuelta_en_orden_de_n
     assert [g.numero for g in geometrias] == [1, 2]
     assert sorted(fuente.trazados, key=len, reverse=True) == [uno, dos]
     assert geometrias[0] == Geometria(1, [(p.latitud, p.longitud) for p in uno])
+
+
+def prueba_traza_desde_la_bodega_guardada_y_no_desde_el_deposito() -> None:
+    """Una ejecución con bodega va y vuelve a la bodega guardada; sin bodega (anterior a este corte) usa el depósito configurado."""
+    fuente = FuenteRecta()
+
+    TrazarGeometrias(guardar_ejecucion(bodega=Bodega(5, "Sur", OTAVALO, 6 * 3600)), fuente, DEPOSITO, velocidades()).ejecutar(1)
+
+    assert {(t[0], t[-1]) for t in fuente.trazados} == {(OTAVALO, OTAVALO)}
 
 
 def prueba_falla_si_la_ejecucion_no_existe() -> None:
@@ -146,10 +158,21 @@ def prueba_una_ejecucion_sin_estado_de_vias_traza_con_las_velocidades_base() -> 
     assert eventos == [("aplicar", (), ""), "trazar", "trazar", "liberar"]
 
 
-def consultar(identificador: int, ejecuciones, fuente):
-    """Invoca la vista de geometrías con adaptadores falsos y devuelve la respuesta."""
+def consultar(identificador: int, ejecuciones, fuente, perfil=Perfil.PROVEEDOR, usuario_id: int = 1):
+    """Invoca la vista de geometrías con adaptadores falsos y el usuario dado y devuelve la respuesta."""
     vista = VistaGeometrias.as_view(fabrica_caso_uso=lambda: TrazarGeometrias(ejecuciones, fuente, DEPOSITO, velocidades()))
-    return vista(autenticar(APIRequestFactory().get(f"/api/ruteo/ejecuciones/{identificador}/geometrias/")), ejecucion_id=identificador)
+    peticion = autenticar(APIRequestFactory().get(f"/api/ruteo/ejecuciones/{identificador}/geometrias/"), perfil, usuario_id)
+    return vista(peticion, ejecucion_id=identificador)
+
+
+def prueba_get_de_otro_proveedor_responde_404_sin_trazar_y_el_especialista_ti_la_ve() -> None:
+    """Otro proveedor recibe 404 sin consultar OSRM; el especialista TI recibe las geometrías."""
+    fuente = FuenteRecta()
+
+    otro = consultar(1, guardar_ejecucion(), fuente, usuario_id=2)
+
+    assert (otro.status_code, otro.data, fuente.trazados) == (404, {"detalle": "no existe la ejecución 1"}, [])
+    assert consultar(1, guardar_ejecucion(), fuente, Perfil.ESPECIALISTA_TI, usuario_id=3).status_code == 200
 
 
 def prueba_la_ruta_de_geometrias_apunta_a_su_vista() -> None:

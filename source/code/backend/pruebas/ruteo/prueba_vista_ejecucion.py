@@ -1,8 +1,12 @@
 """Pruebas de los endpoints POST /api/ruteo/ejecuciones/ y GET /api/ruteo/ejecuciones/<id>/."""
+from dataclasses import replace
+
 from django.urls import resolve
 from rest_framework.test import APIRequestFactory
 
+from cuentas.dominio.perfiles import Perfil
 from pruebas.cuentas.apoyo import autenticar
+from pruebas.ruteo.prueba_bodegas import OTAVALO, con_bodegas, gestor
 from pruebas.ruteo.prueba_ejecutar_ruteo import (
     DEPOSITO, ESCUELAS, FuenteFija, RepositorioEjecucionesMemoria, RepositorioFijo, velocidades,
 )
@@ -18,20 +22,28 @@ class FuenteCaida(FuenteFija):
         raise ErrorFuenteMatriz("OSRM no responde")
 
 
-def ejecutar(cuerpo: dict, escuelas=ESCUELAS, fuente=None, ejecuciones=None, vias=None):
-    """Invoca la vista con adaptadores falsos y devuelve la respuesta."""
+BODEGA_IBARRA = {"id": 1, "nombre": "Bodega Ibarra", "latitud": DEPOSITO.latitud, "longitud": DEPOSITO.longitud, "hora_salida": "07:00"}
+
+
+def ejecutar(
+    cuerpo: dict, escuelas=ESCUELAS, fuente=None, ejecuciones=None, vias=None, bodegas=None, perfil=Perfil.PROVEEDOR,
+    usuario_id: int = 1,
+):
+    """Invoca la vista con adaptadores falsos y, si no se dan bodegas, la Bodega Ibarra del usuario 1 a las 07:00."""
     caso = EjecutarRuteo(
         RepositorioFijo(escuelas), fuente or FuenteFija(), ejecuciones or RepositorioEjecucionesMemoria(), DEPOSITO,
         velocidades(vias),
     )
-    vista = VistaEjecuciones.as_view(fabrica_caso_uso=lambda: caso)
-    return vista(autenticar(APIRequestFactory().post("/api/ruteo/ejecuciones/", cuerpo, format="json")))
+    repositorio = con_bodegas((1, "Bodega Ibarra", DEPOSITO, 7 * 3600)) if bodegas is None else bodegas
+    vista = VistaEjecuciones.as_view(fabrica_caso_uso=lambda: caso, fabrica_bodegas=lambda: gestor(repositorio))
+    peticion = APIRequestFactory().post("/api/ruteo/ejecuciones/", cuerpo, format="json")
+    return vista(autenticar(peticion, perfil, usuario_id))
 
 
-def consultar(identificador: int, ejecuciones):
-    """Invoca la vista de consulta con el repositorio dado y devuelve la respuesta."""
+def consultar(identificador: int, ejecuciones, perfil=Perfil.PROVEEDOR, usuario_id: int = 1):
+    """Invoca la vista de consulta con el repositorio y el usuario dados y devuelve la respuesta."""
     vista = VistaEjecucion.as_view(fabrica_repositorio=lambda: ejecuciones)
-    peticion = autenticar(APIRequestFactory().get(f"/api/ruteo/ejecuciones/{identificador}/"))
+    peticion = autenticar(APIRequestFactory().get(f"/api/ruteo/ejecuciones/{identificador}/"), perfil, usuario_id)
     return vista(peticion, ejecucion_id=identificador)
 
 
@@ -148,10 +160,84 @@ def prueba_get_incluye_la_version_de_velocidades_y_el_estado_de_cada_corredor() 
 
     assert set(datos) == {
         "id", "factible", "incumplimientos", "distancia_total_km", "duracion_s", "parametros", "rutas",
-        "version_velocidades", "vias",
+        "version_velocidades", "vias", "bodega",
     }
     assert datos["version_velocidades"] == ejecuciones.obtener(1).version_velocidades != ""
     assert datos["vias"] == [
         {"id": "id-a", "descripcion": "corredor id-a", "estado": "CERRADA"},
         {"id": "id-b", "descripcion": "corredor id-b", "estado": None},
     ]
+
+
+def prueba_post_del_especialista_ti_responde_403_sin_ejecutar() -> None:
+    """Solo el proveedor ejecuta: otro perfil recibe 403 y no se guarda nada."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+
+    respuesta = ejecutar({}, ejecuciones=ejecuciones, perfil=Perfil.ESPECIALISTA_TI)
+
+    assert (respuesta.status_code, respuesta.data) == (403, {"detalle": "Tu perfil no tiene acceso a esta sección."})
+    assert ejecuciones.ejecuciones == {}
+
+
+def prueba_post_sin_bodegas_responde_409_sin_ejecutar() -> None:
+    """Un proveedor sin bodegas recibe 409 con el detalle exacto, tenga o no bodegas otro proveedor."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+
+    respuesta = ejecutar({}, ejecuciones=ejecuciones, bodegas=con_bodegas((2, "Ajena", DEPOSITO, 7 * 3600)))
+
+    assert (respuesta.status_code, respuesta.data) == (409, {"detalle": "Registra tu bodega antes de ejecutar."})
+    assert ejecuciones.ejecuciones == {}
+
+
+def prueba_post_con_bodega_ajena_o_inexistente_responde_400_por_campo() -> None:
+    """La bodega 1 es de otro proveedor y la 9 no existe: 400 en el campo bodega y no se guarda nada."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+    bodegas = con_bodegas((2, "Ajena", DEPOSITO, 7 * 3600), (1, "Propia", DEPOSITO, 7 * 3600))
+
+    for identificador in (1, 9):
+        respuesta = ejecutar({"bodega": identificador}, ejecuciones=ejecuciones, bodegas=bodegas)
+        assert (respuesta.status_code, respuesta.data) == (400, {"bodega": [f"No existe la bodega {identificador}."]})
+    assert ejecuciones.ejecuciones == {}
+
+
+def prueba_post_sale_de_la_principal_o_de_la_bodega_indicada_a_su_hora() -> None:
+    """Sin bodega usa la principal; con bodega, esa: la matriz parte de ella, las paradas siguen su hora y la respuesta la informa."""
+    fuente, ejecuciones = FuenteFija(), RepositorioEjecucionesMemoria()
+    bodegas = con_bodegas((1, "Bodega Ibarra", DEPOSITO, 7 * 3600), (1, "Bodega Otavalo", OTAVALO, 6 * 3600))
+    cuerpo = {"max_escuelas_por_ruta": 3, "hormigas": 2, "iteraciones": 3, "semilla": 7}
+
+    principal = ejecutar(cuerpo, ejecuciones=ejecuciones, bodegas=bodegas)
+    indicada = ejecutar({**cuerpo, "bodega": 2}, fuente=fuente, ejecuciones=ejecuciones, bodegas=bodegas)
+
+    assert (principal.status_code, principal.data["bodega"]) == (201, BODEGA_IBARRA)
+    assert indicada.status_code == 201
+    assert indicada.data["bodega"] == {
+        "id": 2, "nombre": "Bodega Otavalo", "latitud": OTAVALO.latitud, "longitud": OTAVALO.longitud, "hora_salida": "06:00",
+    }
+    assert fuente.puntos[0] == OTAVALO
+    assert [p["fin_servicio"] for p in indicada.data["rutas"][0]["paradas"]] == ["06:30", "07:00", "07:30"]
+    assert ejecuciones.obtener(2).usuario_id == 1
+
+
+def prueba_get_de_otro_proveedor_responde_404_y_el_especialista_ti_la_ve() -> None:
+    """La ejecución es de su dueño: otro proveedor recibe 404 y el especialista TI la consulta."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+    creada = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones)
+
+    otro = consultar(1, ejecuciones, usuario_id=2)
+    especialista = consultar(1, ejecuciones, Perfil.ESPECIALISTA_TI, usuario_id=3)
+
+    assert (otro.status_code, otro.data) == (404, {"detalle": "no existe la ejecución 1"})
+    assert (especialista.status_code, especialista.data) == (200, creada.data)
+
+
+def prueba_una_ejecucion_anterior_sin_bodega_responde_bodega_null() -> None:
+    """Las ejecuciones previas no tienen dueño ni bodega: el especialista TI las ve con bodega null y un proveedor recibe 404."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+    creada = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones)
+    ejecuciones.ejecuciones[1] = replace(ejecuciones.obtener(1), usuario_id=None, bodega=None)
+
+    especialista = consultar(1, ejecuciones, Perfil.ESPECIALISTA_TI)
+
+    assert (especialista.status_code, especialista.data) == (200, {**creada.data, "bodega": None})
+    assert consultar(1, ejecuciones).status_code == 404

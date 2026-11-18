@@ -4,6 +4,7 @@ from rest_framework import serializers
 from ruteo.aplicacion.puertos import CorredorVial, Ejecucion, EscuelasSinAcceso
 from ruteo.aplicacion.vias import EstadoVias
 from ruteo.dominio.aco import ParametrosAco
+from ruteo.dominio.bodegas import Bodega, Verificacion
 from ruteo.dominio.modelo import Escenario
 
 ESCENARIO, ACO = Escenario(), ParametrosAco()
@@ -16,6 +17,42 @@ class SerializadorPeticion(serializers.Serializer):
     hormigas = serializers.IntegerField(min_value=1, max_value=100, default=ACO.hormigas)
     iteraciones = serializers.IntegerField(min_value=1, max_value=1000, default=ACO.iteraciones)
     semilla = serializers.IntegerField(min_value=0, default=ACO.semilla)
+    bodega = serializers.IntegerField(required=False)
+
+
+class SerializadorPunto(serializers.Serializer):
+    latitud = serializers.FloatField(min_value=-90, max_value=90)
+    longitud = serializers.FloatField(min_value=-180, max_value=180)
+
+
+class SerializadorBodega(SerializadorPunto):
+    nombre = serializers.CharField(max_length=80)
+    hora_salida = serializers.TimeField(input_formats=["%H:%M"])
+
+
+def hora(segundos: int) -> str:
+    """Convierte segundos desde las 00:00 en HH:MM."""
+    return f"{segundos // 3600:02d}:{segundos % 3600 // 60:02d}"
+
+
+def serializar_bodega(bodega: Bodega | None, con_principal: bool = True) -> dict | None:
+    """Convierte la bodega en JSON con id, nombre, coordenadas, hora HH:MM y, si se pide, la marca de principal."""
+    if bodega is None:
+        return None
+    datos = {
+        "id": bodega.id, "nombre": bodega.nombre, "latitud": bodega.ubicacion.latitud,
+        "longitud": bodega.ubicacion.longitud, "hora_salida": hora(bodega.hora_salida_s),
+    }
+    return datos | {"principal": bodega.principal} if con_principal else datos
+
+
+def serializar_verificacion(verificacion: Verificacion) -> dict:
+    """Convierte la verificación de un punto en JSON con la distancia a la red redondeada a decímetros."""
+    return {
+        "dentro_imbabura": verificacion.dentro_imbabura,
+        "distancia_red_m": round(verificacion.distancia_red_m, 1),
+        "conectada": verificacion.conectada,
+    }
 
 
 def serializar_corredor(corredor: CorredorVial) -> dict:
@@ -52,7 +89,7 @@ def serializar_sin_acceso(error: EscuelasSinAcceso) -> dict:
 
 
 def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
-    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM, cada ruta con su día y vehículo y el estado de vías usado."""
+    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM, cada ruta con su día y vehículo, el estado de vías y la bodega usados."""
     escenario, parametros = ejecucion.escenario, ejecucion.parametros
     return {
         "id": ejecucion.id,
@@ -80,7 +117,7 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
                         "nombre": parada.escuela.nombre,
                         "latitud": parada.escuela.ubicacion.latitud,
                         "longitud": parada.escuela.ubicacion.longitud,
-                        "fin_servicio": f"{parada.fin_servicio_s // 3600:02d}:{parada.fin_servicio_s % 3600 // 60:02d}",
+                        "fin_servicio": hora(parada.fin_servicio_s),
                     }
                     for parada in ruta.paradas
                 ],
@@ -89,4 +126,5 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
         ],
         "version_velocidades": ejecucion.version_velocidades,
         "vias": [{"id": v.id_ecu911, "descripcion": v.descripcion, "estado": v.estado} for v in ejecucion.vias],
+        "bodega": serializar_bodega(ejecucion.bodega, con_principal=False),
     }
