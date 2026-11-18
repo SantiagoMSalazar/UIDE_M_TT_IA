@@ -7,7 +7,7 @@ from django.conf import settings
 from ruteo.aplicacion.comparar_algoritmos import CompararAlgoritmos
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.importar_instituciones import ImportarInstituciones
-from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEjecuciones, RepositorioEscuelas
+from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEjecuciones, RepositorioEscuelas, ResolvedorReferencia
 from ruteo.aplicacion.trazar_geometrias import TrazarGeometrias
 from ruteo.dominio.modelo import Punto
 from ruteo.infraestructura.cache_matriz import CacheMatrizPostgres
@@ -15,6 +15,7 @@ from ruteo.infraestructura.fuente_geometria_osrm import FuenteGeometriaOsrm
 from ruteo.infraestructura.fuente_matriz_osrm import FuenteMatrizOsrm
 from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
 from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
+from ruteo.infraestructura.resolvedor_ortools import ResolvedorOrTools
 
 
 @cache
@@ -36,6 +37,11 @@ def construir_repositorio_ejecuciones() -> RepositorioEjecuciones:
 def construir_fuente_matriz() -> FuenteMatriz:
     """Arma la fuente de matrices de OSRM con caché en PostgreSQL."""
     return FuenteMatrizOsrm(cliente_osrm(), CacheMatrizPostgres(), max_puntos=settings.OSRM_MAX_PUNTOS_TABLA)
+
+
+def construir_resolvedor_referencia() -> ResolvedorReferencia:
+    """Arma el resolvedor de referencia OR-Tools con el límite de tiempo configurado."""
+    return ResolvedorOrTools(settings.ORTOOLS_LIMITE_SEGUNDOS)
 
 
 def construir_importar_instituciones() -> ImportarInstituciones:
@@ -61,5 +67,7 @@ def construir_trazar_geometrias() -> TrazarGeometrias:
 
 
 def construir_comparar_algoritmos() -> CompararAlgoritmos:
-    """Arma la comparación de algoritmos con PostgreSQL, OSRM con caché y el depósito configurado."""
-    return CompararAlgoritmos(construir_repositorio_escuelas(), construir_fuente_matriz(), deposito())
+    """Arma la comparación de algoritmos con PostgreSQL, OSRM con caché, OR-Tools como referencia y el depósito configurado."""
+    return CompararAlgoritmos(
+        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_resolvedor_referencia(), deposito()
+    )

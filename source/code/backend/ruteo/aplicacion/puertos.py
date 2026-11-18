@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ruteo.dominio.aco import ParametrosAco
-from ruteo.dominio.modelo import Escenario, Escuela, Punto
+from ruteo.dominio.modelo import Escenario, Escuela, Instancia, Punto, Ruta
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +46,10 @@ class ErrorFuenteMatriz(Exception):
     pass
 
 
+class ErrorResolvedorReferencia(Exception):
+    pass
+
+
 class RepositorioEscuelas(ABC):
     @abstractmethod
     def registrar(self, institucion: Institucion) -> None:
@@ -66,6 +70,12 @@ class FuenteGeometria(ABC):
     @abstractmethod
     def trazar(self, puntos: Sequence[Punto]) -> list[tuple[float, float]]:
         """Devuelve la polilínea por calles que recorre los puntos en orden, como pares (latitud, longitud)."""
+
+
+class ResolvedorReferencia(ABC):
+    @abstractmethod
+    def resolver(self, instancia: Instancia) -> tuple[Ruta, ...]:
+        """Devuelve las rutas no vacías de la solución de referencia como tuplas de nodos de escuela."""
 
 
 class RepositorioEjecuciones(ABC):
