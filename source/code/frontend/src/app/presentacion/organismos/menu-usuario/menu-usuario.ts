@@ -26,6 +26,12 @@ export class MenuUsuario {
     this.abierto.update((abierto) => !abierto);
   }
 
+  /** Cierra el menú y lleva a la página indicada. */
+  protected irA(pagina: string): void {
+    this.abierto.set(false);
+    this.router.navigateByUrl(pagina);
+  }
+
   /** Cierra la sesión en el backend y lleva a /ingresar. */
   protected cerrarSesion(): void {
     this.sesion.salir().subscribe(() => this.router.navigateByUrl('/ingresar'));

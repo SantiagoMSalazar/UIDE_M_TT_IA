@@ -2,7 +2,9 @@ import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
+import { RepositorioBodegas } from '../../../aplicacion/repositorio-bodegas';
 import { RepositorioSesion } from '../../../aplicacion/repositorio-sesion';
+import { Bodega } from '../../../dominio/bodega';
 import { ServicioSesion } from '../../../aplicacion/servicio-sesion';
 import { Credenciales, Usuario } from '../../../dominio/sesion';
 import { MapaDecorativo } from '../../organismos/mapa-decorativo/mapa-decorativo';
@@ -15,12 +17,21 @@ const usuario: Usuario = { identificador: 'logistica@alimentosandinos.ec', nombr
 
 const MENSAJE = 'Contacta al especialista TI de la Coordinación Zonal 1 para recuperar o solicitar tu cuenta.';
 
-/** Renderiza la página con un backend que responde el inicio de sesión con la respuesta indicada. */
-async function renderizar(ingresar: (credenciales: Credenciales) => Observable<Usuario> = () => of(usuario)) {
+const bodega: Bodega = { id: 1, nombre: 'Bodega Central', latitud: 0.35, longitud: -78.12, hora_salida: '07:00', principal: true };
+
+/** Renderiza la página con un backend que responde el inicio de sesión y las bodegas del proveedor. */
+async function renderizar(
+  ingresar: (credenciales: Credenciales) => Observable<Usuario> = () => of(usuario),
+  bodegas: Bodega[] = [bodega],
+) {
   const repositorio = { consultar: vi.fn(() => of(null)), ingresar: vi.fn(ingresar), salir: vi.fn() };
   TestBed.configureTestingModule({
     imports: [PaginaIngreso],
-    providers: [provideRouter([]), { provide: RepositorioSesion, useValue: repositorio }],
+    providers: [
+      provideRouter([]),
+      { provide: RepositorioSesion, useValue: repositorio },
+      { provide: RepositorioBodegas, useValue: { listar: () => of(bodegas) } },
+    ],
   });
   TestBed.overrideComponent(PaginaIngreso, { remove: { imports: [MapaDecorativo] }, add: { imports: [MapaFalso] } });
   const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -79,6 +90,12 @@ describe('PaginaIngreso', () => {
     });
     expect(navegar).toHaveBeenCalledWith('/rutas');
     expect(TestBed.inject(ServicioSesion).usuario()).toEqual(usuario);
+  });
+
+  it('lleva al proveedor sin bodegas a /bodegas al ingresar', async () => {
+    const { fixture, navegar } = await renderizar(undefined, []);
+    await ingresar(fixture);
+    expect(navegar).toHaveBeenCalledWith('/bodegas');
   });
 
   it('envía recordar en false si se desmarca "Mantener la sesión iniciada"', async () => {

@@ -36,8 +36,3 @@ export function iniciales(usuario: Usuario): string {
   const letras = palabras.length ? palabras.slice(0, 2).map((palabra) => palabra[0]) : [usuario.identificador[0] ?? ''];
   return letras.join('').toUpperCase();
 }
-
-/** Página a la que entra el usuario al iniciar sesión o al abrir /ingresar con la sesión vigente; hoy ambos perfiles entran a /rutas. */
-export function paginaInicial(_usuario: Usuario): string {
-  return '/rutas';
-}

@@ -16,6 +16,9 @@
           <span>{{ usuario.identificador }}</span>
           <span class="menu-usuario__rol">{{ rol() }}</span>
         </div>
+        @if (usuario.rol === 'proveedor') {
+          <button type="button" role="menuitem" class="menu-usuario__opcion" (click)="irA('/bodegas')">Mis bodegas</button>
+        }
         <button type="button" role="menuitem" class="menu-usuario__opcion" (click)="cerrarSesion()">Cerrar sesión</button>
       </div>
     }
