@@ -2,6 +2,7 @@
 from django.urls import resolve
 from rest_framework.test import APIRequestFactory
 
+from pruebas.cuentas.apoyo import autenticar
 from pruebas.ruteo.prueba_ejecutar_ruteo import (
     DEPOSITO, ESCUELAS, FuenteFija, RepositorioEjecucionesMemoria, RepositorioFijo, velocidades,
 )
@@ -24,13 +25,13 @@ def ejecutar(cuerpo: dict, escuelas=ESCUELAS, fuente=None, ejecuciones=None, via
         velocidades(vias),
     )
     vista = VistaEjecuciones.as_view(fabrica_caso_uso=lambda: caso)
-    return vista(APIRequestFactory().post("/api/ruteo/ejecuciones/", cuerpo, format="json"))
+    return vista(autenticar(APIRequestFactory().post("/api/ruteo/ejecuciones/", cuerpo, format="json")))
 
 
 def consultar(identificador: int, ejecuciones):
     """Invoca la vista de consulta con el repositorio dado y devuelve la respuesta."""
     vista = VistaEjecucion.as_view(fabrica_repositorio=lambda: ejecuciones)
-    peticion = APIRequestFactory().get(f"/api/ruteo/ejecuciones/{identificador}/")
+    peticion = autenticar(APIRequestFactory().get(f"/api/ruteo/ejecuciones/{identificador}/"))
     return vista(peticion, ejecucion_id=identificador)
 
 

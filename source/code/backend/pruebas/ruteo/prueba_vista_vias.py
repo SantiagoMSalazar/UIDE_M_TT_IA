@@ -2,6 +2,7 @@
 from django.urls import resolve
 from rest_framework.test import APIRequestFactory
 
+from pruebas.cuentas.apoyo import autenticar
 from pruebas.ruteo.prueba_vias import AHORA, A, B, ESTADOS, FuenteFija, RepositorioViasMemoria
 from ruteo.aplicacion.vias import ConsultarVias, ForzarEstadoVia
 from ruteo.presentacion.vistas import VistaForzadoVia, VistaVias
@@ -10,13 +11,15 @@ from ruteo.presentacion.vistas import VistaForzadoVia, VistaVias
 def listar_vias(repositorio, fuente):
     """Invoca GET /api/ruteo/vias/ con adaptadores falsos."""
     caso = ConsultarVias(fuente, repositorio, lambda: AHORA)
-    return VistaVias.as_view(fabrica_caso_uso=lambda: caso)(APIRequestFactory().get("/api/ruteo/vias/"))
+    return VistaVias.as_view(fabrica_caso_uso=lambda: caso)(autenticar(APIRequestFactory().get("/api/ruteo/vias/")))
 
 
 def forzado(metodo: str, identificador: str, repositorio, cuerpo=None):
     """Invoca PUT o DELETE /api/ruteo/vias/<id>/forzado/ con el repositorio dado."""
     vista = VistaForzadoVia.as_view(fabrica_caso_uso=lambda: ForzarEstadoVia(repositorio))
-    peticion = getattr(APIRequestFactory(), metodo)(f"/api/ruteo/vias/{identificador}/forzado/", cuerpo, format="json")
+    peticion = autenticar(
+        getattr(APIRequestFactory(), metodo)(f"/api/ruteo/vias/{identificador}/forzado/", cuerpo, format="json")
+    )
     return vista(peticion, id_ecu911=identificador)
 
 

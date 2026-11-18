@@ -4,6 +4,7 @@ import pytest
 from django.urls import resolve
 from rest_framework.test import APIRequestFactory
 
+from pruebas.cuentas.apoyo import autenticar
 from pruebas.ruteo.prueba_ejecutar_ruteo import DEPOSITO, ESCUELAS, RepositorioEjecucionesMemoria, velocidades
 from pruebas.ruteo.prueba_vias import A, B, RepositorioViasMemoria
 from ruteo.aplicacion.puertos import (
@@ -148,7 +149,7 @@ def prueba_una_ejecucion_sin_estado_de_vias_traza_con_las_velocidades_base() -> 
 def consultar(identificador: int, ejecuciones, fuente):
     """Invoca la vista de geometrías con adaptadores falsos y devuelve la respuesta."""
     vista = VistaGeometrias.as_view(fabrica_caso_uso=lambda: TrazarGeometrias(ejecuciones, fuente, DEPOSITO, velocidades()))
-    return vista(APIRequestFactory().get(f"/api/ruteo/ejecuciones/{identificador}/geometrias/"), ejecucion_id=identificador)
+    return vista(autenticar(APIRequestFactory().get(f"/api/ruteo/ejecuciones/{identificador}/geometrias/")), ejecucion_id=identificador)
 
 
 def prueba_la_ruta_de_geometrias_apunta_a_su_vista() -> None:
