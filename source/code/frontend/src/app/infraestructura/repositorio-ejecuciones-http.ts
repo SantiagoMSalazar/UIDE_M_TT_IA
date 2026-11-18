@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 import { RepositorioEjecuciones } from '../aplicacion/repositorio-ejecuciones';
-import { ErrorRuteo, Ejecucion, GeometriaRuta, ParametrosEjecucion } from '../dominio/ejecucion';
+import { ErrorRuteo, Ejecucion, GeometriaRuta, SolicitudEjecucion } from '../dominio/ejecucion';
 
 const URL = '/api/ruteo/ejecuciones/';
 
@@ -33,9 +33,9 @@ export function traducirErrores<T>(peticion: Observable<T>): Observable<T> {
 export class RepositorioEjecucionesHttp extends RepositorioEjecuciones {
   private readonly http = inject(HttpClient);
 
-  /** Ejecuta ACO con POST /api/ruteo/ejecuciones/. */
-  ejecutar(parametros: ParametrosEjecucion): Observable<Ejecucion> {
-    return traducirErrores(this.http.post<Ejecucion>(URL, parametros));
+  /** Ejecuta ACO con POST /api/ruteo/ejecuciones/; sin bodega el backend usa la principal. */
+  ejecutar(solicitud: SolicitudEjecucion): Observable<Ejecucion> {
+    return traducirErrores(this.http.post<Ejecucion>(URL, solicitud));
   }
 
   /** Consulta GET /api/ruteo/ejecuciones/<id>/. */

@@ -25,6 +25,7 @@ const ejecucion: Ejecucion = {
   ],
   version_velocidades: '',
   vias: [],
+  bodega: { id: 3, nombre: 'Bodega Central Ibarra', latitud: 0.3517, longitud: -78.1222, hora_salida: '07:00' },
 };
 
 const geometrias: GeometriaRuta[] = [
@@ -59,6 +60,24 @@ describe('RepositorioEjecucionesHttp', () => {
     expect(peticion.request.body).toEqual(PARAMETROS_POR_DEFECTO);
     peticion.flush(ejecucion, { status: 201, statusText: 'Created' });
     expect(await respuesta).toEqual(ejecucion);
+  });
+
+  it('ejecuta desde la bodega elegida enviando bodega', async () => {
+    const respuesta = firstValueFrom(repositorio.ejecutar({ ...PARAMETROS_POR_DEFECTO, bodega: 3 }));
+    const peticion = http.expectOne('/api/ruteo/ejecuciones/');
+    expect(peticion.request.body).toEqual({ ...PARAMETROS_POR_DEFECTO, bodega: 3 });
+    peticion.flush(ejecucion, { status: 201, statusText: 'Created' });
+    expect((await respuesta).bodega?.nombre).toBe('Bodega Central Ibarra');
+  });
+
+  it('muestra el 409 del proveedor sin bodegas', async () => {
+    const error = await errorDe(
+      repositorio.ejecutar(PARAMETROS_POR_DEFECTO),
+      '/api/ruteo/ejecuciones/',
+      { detalle: 'Registra tu bodega antes de ejecutar.' },
+      409,
+    );
+    expect(error).toEqual({ mensaje: 'Registra tu bodega antes de ejecutar.', campos: {} });
   });
 
   it('obtiene una ejecución guardada con GET', async () => {

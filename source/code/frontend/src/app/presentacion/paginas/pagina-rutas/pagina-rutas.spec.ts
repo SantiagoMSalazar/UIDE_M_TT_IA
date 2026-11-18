@@ -3,7 +3,9 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
+import { RepositorioBodegas } from '../../../aplicacion/repositorio-bodegas';
 import { RepositorioEjecuciones } from '../../../aplicacion/repositorio-ejecuciones';
+import { Bodega, BodegaEjecucion } from '../../../dominio/bodega';
 import { RepositorioSesion } from '../../../aplicacion/repositorio-sesion';
 import { ServicioSesion } from '../../../aplicacion/servicio-sesion';
 import { Usuario } from '../../../dominio/sesion';
@@ -19,6 +21,7 @@ class MapaFalso {
   readonly geometrias = input<GeometriaRuta[]>([]);
   readonly seleccionada = input<number | null>(null);
   readonly corredores = input<Corredor[]>([]);
+  readonly bodega = input<BodegaEjecucion | null>(null);
 }
 
 /** Crea una ruta de prueba con una parada por escuela indicada. */
@@ -55,6 +58,7 @@ const ejecucion: Ejecucion = {
     { id: 'a', descripcion: 'IBARRA - IMBAYA - URCUQUI', estado: 'HABILITADA' },
     { id: 'b', descripcion: 'QUIROGA -OTAVALO', estado: 'CERRADA' },
   ],
+  bodega: null,
 };
 
 /** Crea un corredor de prueba con su estado oficial y, si se da, el forzado. */
@@ -80,6 +84,13 @@ const vias: EstadoVias = {
 
 const usuario: Usuario = { identificador: 'logistica@alimentosandinos.ec', nombre: 'Alimentos Andinos', rol: 'proveedor' };
 
+const especialista: Usuario = { identificador: 'ti@educacion.gob.ec', nombre: 'Ana Pérez', rol: 'especialista_ti' };
+
+const bodegas: Bodega[] = [
+  { id: 4, nombre: 'Bodega Norte', latitud: 0.4, longitud: -78.15, hora_salida: '06:30', principal: false },
+  { id: 3, nombre: 'Bodega Central Ibarra', latitud: 0.3517, longitud: -78.1222, hora_salida: '07:00', principal: true },
+];
+
 const geometrias: GeometriaRuta[] = [{ numero: 1, coordenadas: [[0.3517, -78.1222], [0.3, -78.1]] }];
 
 interface Repositorio {
@@ -91,8 +102,12 @@ interface Repositorio {
   quitarForzado: (id: string) => Observable<Corredor>;
 }
 
-/** Renderiza la página con el repositorio indicado y, si se da, el id de la ruta. */
-async function renderizar(repositorio: Partial<Repositorio>, id?: string) {
+/** Renderiza la página con el repositorio indicado, el id de la ruta, el usuario y sus bodegas. */
+async function renderizar(
+  repositorio: Partial<Repositorio>,
+  id?: string,
+  sesionActual: { usuario?: Usuario; bodegas?: Bodega[] } = {},
+) {
   const completo: Repositorio = {
     ejecutar: vi.fn(() => of(ejecucion)),
     obtener: vi.fn(() => of(ejecucion)),
@@ -102,7 +117,8 @@ async function renderizar(repositorio: Partial<Repositorio>, id?: string) {
     quitarForzado: vi.fn(() => of(vias.corredores[1])),
     ...repositorio,
   };
-  const sesion = { consultar: vi.fn(() => of(usuario)), salir: vi.fn(() => of(undefined)) };
+  const sesion = { consultar: vi.fn(() => of(sesionActual.usuario ?? usuario)), salir: vi.fn(() => of(undefined)) };
+  const listarBodegas = vi.fn(() => of(sesionActual.bodegas ?? []));
   TestBed.configureTestingModule({
     imports: [PaginaRutas],
     providers: [
@@ -110,6 +126,7 @@ async function renderizar(repositorio: Partial<Repositorio>, id?: string) {
       { provide: RepositorioEjecuciones, useValue: completo },
       { provide: RepositorioVias, useValue: completo },
       { provide: RepositorioSesion, useValue: sesion },
+      { provide: RepositorioBodegas, useValue: { listar: listarBodegas } },
     ],
   });
   TestBed.overrideComponent(PaginaRutas, {
@@ -122,7 +139,15 @@ async function renderizar(repositorio: Partial<Repositorio>, id?: string) {
   const fixture = TestBed.createComponent(PaginaRutas);
   if (id) fixture.componentRef.setInput('id', id);
   await fixture.whenStable();
-  return { fixture, pagina: fixture.nativeElement as HTMLElement, repositorio: completo, navegar, navegarA, sesion };
+  return { fixture, pagina: fixture.nativeElement as HTMLElement, repositorio: completo, navegar, navegarA, sesion, listarBodegas };
+}
+
+/** Abre el menú del avatar y entrega los textos de sus opciones. */
+async function opcionesMenu(fixture: ComponentFixture<PaginaRutas>): Promise<HTMLButtonElement[]> {
+  const pagina = fixture.nativeElement as HTMLElement;
+  pagina.querySelector<HTMLButtonElement>('.menu-usuario__avatar')!.click();
+  await fixture.whenStable();
+  return [...pagina.querySelectorAll<HTMLButtonElement>('.menu-usuario__lista button')];
 }
 
 /** Escribe un valor en el campo numérico indicado. */
@@ -392,6 +417,57 @@ describe('PaginaRutas', () => {
     expect(menu).toContain('logistica@alimentosandinos.ec');
     expect(menu).toContain('Proveedor');
     expect(menu).toContain('Cerrar sesión');
+  });
+
+  it('el proveedor elige la bodega de salida con la principal preseleccionada', async () => {
+    const { fixture, pagina, repositorio } = await renderizar({}, undefined, { bodegas });
+    const selector = pagina.querySelector<HTMLSelectElement>('select[name="bodega"]')!;
+    expect(textos(pagina, 'select[name="bodega"] option')).toEqual([
+      'Bodega Norte · sale 06:30',
+      'Bodega Central Ibarra · sale 07:00 (principal)',
+    ]);
+    expect(selector.value).toBe('3');
+    await enviar(fixture);
+    expect(repositorio.ejecutar).toHaveBeenCalledWith({ ...PARAMETROS_POR_DEFECTO, bodega: 3 });
+    selector.value = '4';
+    selector.dispatchEvent(new Event('change'));
+    await enviar(fixture);
+    expect(repositorio.ejecutar).toHaveBeenLastCalledWith({ ...PARAMETROS_POR_DEFECTO, bodega: 4 });
+  });
+
+  it('muestra el 409 sin bodegas con un enlace a /bodegas', async () => {
+    const { fixture, pagina } = await renderizar({
+      ejecutar: vi.fn(() => throwError(() => ({ mensaje: 'Registra tu bodega antes de ejecutar.', campos: {} }))),
+    });
+    await enviar(fixture);
+    const error = pagina.querySelector('.mensaje-error')!;
+    expect(error.textContent).toContain('Registra tu bodega antes de ejecutar.');
+    expect(error.querySelector('a')?.getAttribute('href')).toBe('/bodegas');
+  });
+
+  it('no deja ejecutar al especialista TI y explica por qué', async () => {
+    const { pagina, listarBodegas } = await renderizar({}, undefined, { usuario: especialista });
+    expect(pagina.querySelector('form.formulario-ejecucion')).toBeNull();
+    expect(pagina.querySelector('.aviso-rol')?.textContent).toContain('Solo el proveedor ejecuta rutas.');
+    expect(listarBodegas).not.toHaveBeenCalled();
+  });
+
+  it('muestra en el mapa la bodega guardada en la ejecución', async () => {
+    const guardada = { id: 3, nombre: 'Bodega Central Ibarra', latitud: 0.3517, longitud: -78.1222, hora_salida: '07:00' };
+    const { fixture } = await renderizar({ obtener: () => of({ ...ejecucion, bodega: guardada }) }, '7');
+    expect(mapa(fixture).bodega()).toEqual(guardada);
+  });
+
+  it('ofrece "Mis bodegas" al proveedor y lleva a /bodegas', async () => {
+    const { fixture, navegarA } = await renderizar({});
+    const opcion = (await opcionesMenu(fixture)).find((boton) => boton.textContent!.trim() === 'Mis bodegas')!;
+    opcion.click();
+    expect(navegarA).toHaveBeenCalledWith('/bodegas');
+  });
+
+  it('no ofrece "Mis bodegas" al especialista TI', async () => {
+    const { fixture } = await renderizar({}, undefined, { usuario: especialista });
+    expect((await opcionesMenu(fixture)).map((boton) => boton.textContent!.trim())).toEqual(['Cerrar sesión']);
   });
 
   it('cierra la sesión y lleva a /ingresar', async () => {

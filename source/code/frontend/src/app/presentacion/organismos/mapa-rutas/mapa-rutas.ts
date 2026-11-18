@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ElementRef, afterRenderEffect, inject, input, viewChild } from '@angular/core';
 import * as L from 'leaflet';
-import { GeometriaRuta, Parada, Ruta, colorVehiculo } from '../../../dominio/ejecucion';
+import { GeometriaRuta, Parada, Ruta, colorVehiculo, puntoBodega } from '../../../dominio/ejecucion';
+import { BodegaEjecucion } from '../../../dominio/bodega';
 import { Corredor, claseEstadoVia } from '../../../dominio/via';
 
 const ESTILO_VIA: Record<ReturnType<typeof claseEstadoVia>, L.PolylineOptions> = {
@@ -54,6 +55,7 @@ export class MapaRutas {
   readonly geometrias = input<GeometriaRuta[]>([]);
   readonly seleccionada = input<number | null>(null);
   readonly corredores = input<Corredor[]>([]);
+  readonly bodega = input<BodegaEjecucion | null>(null);
   private readonly contenedor = viewChild.required<ElementRef<HTMLElement>>('contenedor');
   private readonly capas = L.layerGroup();
   private readonly capaVias = L.layerGroup();
@@ -61,7 +63,7 @@ export class MapaRutas {
 
   /** Redibuja las rutas cuando cambian sus datos o la elegida, y los corredores cuando cambia su estado. */
   constructor() {
-    afterRenderEffect(() => this.dibujar(this.rutas(), this.geometrias(), this.seleccionada()));
+    afterRenderEffect(() => this.dibujar(this.rutas(), this.geometrias(), this.seleccionada(), this.bodega()));
     afterRenderEffect(() => this.dibujarVias(this.corredores()));
     inject(DestroyRef).onDestroy(() => this.mapa?.remove());
   }
@@ -89,7 +91,7 @@ export class MapaRutas {
   }
 
   /** Dibuja la bodega, las paradas y cada ruta con el color de su vehículo, resalta la elegida y encuadra. */
-  private dibujar(rutas: Ruta[], geometrias: GeometriaRuta[], seleccionada: number | null): void {
+  private dibujar(rutas: Ruta[], geometrias: GeometriaRuta[], seleccionada: number | null, guardada: BodegaEjecucion | null): void {
     const mapa = (this.mapa ??= this.crearMapa());
     const calles = new Map(geometrias.map((geometria) => [geometria.numero, geometria.coordenadas]));
     const encuadre = L.latLngBounds([]);
@@ -108,8 +110,9 @@ export class MapaRutas {
       if (elegida) linea.bringToFront();
       if (!atenuada) encuadre.extend(linea.getBounds());
     }
-    const bodega = geometrias[0]?.coordenadas[0];
-    if (bodega) L.marker(bodega, { icon: ICONO_BODEGA, zIndexOffset: 1000 }).bindTooltip('Bodega').addTo(this.capas);
+    const bodega = puntoBodega(guardada, geometrias);
+    const nombre = guardada ? `${guardada.nombre} · sale ${guardada.hora_salida}` : 'Bodega';
+    if (bodega) L.marker(bodega, { icon: ICONO_BODEGA, zIndexOffset: 1000 }).bindTooltip(texto(nombre)).addTo(this.capas);
     if (encuadre.isValid()) mapa.fitBounds(encuadre, { paddingTopLeft: [440, 40], paddingBottomRight: [40, 40] });
   }
 }
