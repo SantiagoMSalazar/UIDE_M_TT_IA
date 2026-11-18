@@ -23,6 +23,8 @@ const ejecucion: Ejecucion = {
       ],
     },
   ],
+  version_velocidades: '',
+  vias: [],
 };
 
 const geometrias: GeometriaRuta[] = [
@@ -98,6 +100,23 @@ describe('RepositorioEjecucionesHttp', () => {
     expect(error).toEqual({
       mensaje: 'No hay escuelas PAE registradas; impórtelas con manage.py importar_instituciones',
       campos: {},
+    });
+  });
+
+  it('entrega las escuelas sin acceso y los corredores cerrados del 409', async () => {
+    const escuelas_sin_acceso = [{ amie: '10H00046', nombre: 'UE Intag' }];
+    const corredores_cerrados = [{ id: 'abc', descripcion: 'COTACACHI- APUELA-GARCIA MORENO' }];
+    const error = await errorDe(
+      repositorio.ejecutar(PARAMETROS_POR_DEFECTO),
+      '/api/ruteo/ejecuciones/',
+      { detalle: 'las vías cerradas dejan sin acceso por carretera a 1 escuela(s)', escuelas_sin_acceso, corredores_cerrados },
+      409,
+    );
+    expect(error).toEqual({
+      mensaje: 'Las vías cerradas dejan sin acceso por carretera a 1 escuela(s)',
+      campos: {},
+      escuelas_sin_acceso,
+      corredores_cerrados,
     });
   });
 

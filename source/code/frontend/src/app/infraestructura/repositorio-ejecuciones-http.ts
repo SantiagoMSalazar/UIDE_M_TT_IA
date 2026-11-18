@@ -6,20 +6,27 @@ import { ErrorRuteo, Ejecucion, GeometriaRuta, ParametrosEjecucion } from '../do
 
 const URL = '/api/ruteo/ejecuciones/';
 
-/** Traduce un error HTTP del backend en un mensaje en español y los errores de cada campo. */
+/** Traduce un error HTTP del backend en un mensaje en español, los errores de cada campo y las listas del 409. */
 function traducir(error: HttpErrorResponse): ErrorRuteo {
   const cuerpo = error.error;
+  const detalle: unknown = cuerpo?.detalle;
   if (error.status === 0) return { mensaje: 'No se pudo conectar con el servidor.', campos: {} };
+  if (typeof detalle === 'string' && detalle) {
+    const { escuelas_sin_acceso, corredores_cerrados } = cuerpo;
+    return { mensaje: detalle[0].toUpperCase() + detalle.slice(1), campos: {}, escuelas_sin_acceso, corredores_cerrados };
+  }
   if (error.status === 400 && cuerpo && typeof cuerpo === 'object') {
     const campos = Object.fromEntries(
       Object.entries(cuerpo).map(([campo, mensajes]) => [campo, ([] as string[]).concat(mensajes as string).join(' ')]),
     );
     return { mensaje: 'Revise los parámetros marcados.', campos };
   }
-  const detalle: unknown = cuerpo?.detalle;
-  return typeof detalle === 'string' && detalle
-    ? { mensaje: detalle[0].toUpperCase() + detalle.slice(1), campos: {} }
-    : { mensaje: `Error inesperado del servidor (${error.status}).`, campos: {} };
+  return { mensaje: `Error inesperado del servidor (${error.status}).`, campos: {} };
+}
+
+/** Convierte los errores HTTP de una petición en errores de ruteo. */
+export function traducirErrores<T>(peticion: Observable<T>): Observable<T> {
+  return peticion.pipe(catchError((error: HttpErrorResponse) => throwError(() => traducir(error))));
 }
 
 @Injectable()
@@ -28,21 +35,16 @@ export class RepositorioEjecucionesHttp extends RepositorioEjecuciones {
 
   /** Ejecuta ACO con POST /api/ruteo/ejecuciones/. */
   ejecutar(parametros: ParametrosEjecucion): Observable<Ejecucion> {
-    return this.traducirErrores(this.http.post<Ejecucion>(URL, parametros));
+    return traducirErrores(this.http.post<Ejecucion>(URL, parametros));
   }
 
   /** Consulta GET /api/ruteo/ejecuciones/<id>/. */
   obtener(id: number): Observable<Ejecucion> {
-    return this.traducirErrores(this.http.get<Ejecucion>(`${URL}${id}/`));
+    return traducirErrores(this.http.get<Ejecucion>(`${URL}${id}/`));
   }
 
   /** Consulta GET /api/ruteo/ejecuciones/<id>/geometrias/. */
   geometrias(id: number): Observable<GeometriaRuta[]> {
-    return this.traducirErrores(this.http.get<GeometriaRuta[]>(`${URL}${id}/geometrias/`));
-  }
-
-  /** Convierte los errores HTTP de la petición en errores de ruteo. */
-  private traducirErrores<T>(peticion: Observable<T>): Observable<T> {
-    return peticion.pipe(catchError((error: HttpErrorResponse) => throwError(() => traducir(error))));
+    return traducirErrores(this.http.get<GeometriaRuta[]>(`${URL}${id}/geometrias/`));
   }
 }
