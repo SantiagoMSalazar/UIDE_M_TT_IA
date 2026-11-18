@@ -1,11 +1,14 @@
 """Adaptador del repositorio de bodegas sobre las funciones almacenadas de PostgreSQL."""
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 
-from django.db import connections
+from django.db import IntegrityError, connections, transaction
 
 from ruteo.aplicacion.puertos import RepositorioBodegas
-from ruteo.dominio.bodegas import Bodega
+from ruteo.dominio.bodegas import NOMBRE_REPETIDO, Bodega, BodegaInvalida
 from ruteo.dominio.modelo import Punto
+
+RESTRICCION_NOMBRE = "bodega_usuario_id_nombre_key"
 
 
 class RepositorioBodegasPostgres(RepositorioBodegas):
@@ -19,6 +22,22 @@ class RepositorioBodegasPostgres(RepositorioBodegas):
             cursor.execute(sql, parametros)
             return cursor.fetchall()
 
+    def _guardar(self, sql: str, parametros: Sequence) -> list[tuple]:
+        """Ejecuta un alta o un cambio y traduce el nombre repetido del proveedor a BodegaInvalida en nombre."""
+        try:
+            return self._consultar(sql, parametros)
+        except IntegrityError as error:
+            if getattr(getattr(error.__cause__, "diag", None), "constraint_name", None) == RESTRICCION_NOMBRE:
+                raise BodegaInvalida(NOMBRE_REPETIDO, "nombre") from error
+            raise
+
+    @contextmanager
+    def en_exclusiva(self, usuario_id: int) -> Iterator[None]:
+        """Abre una transacción con el cerrojo de las bodegas del usuario (fn_bloquear_bodegas_usuario): sus cambios simultáneos esperan turno."""
+        with transaction.atomic(using=self._alias):
+            self._consultar("SELECT fn_bloquear_bodegas_usuario(%s)", [usuario_id])
+            yield
+
     def listar(self, usuario_id: int) -> tuple[Bodega, ...]:
         """Lee las bodegas del usuario con fn_listar_bodegas."""
         return tuple(
@@ -28,13 +47,13 @@ class RepositorioBodegasPostgres(RepositorioBodegas):
 
     def crear(self, usuario_id: int, bodega: Bodega) -> int:
         """Invoca fn_crear_bodega y devuelve el id."""
-        return self._consultar("SELECT fn_crear_bodega(%s, %s, %s, %s, %s, %s)", [
+        return self._guardar("SELECT fn_crear_bodega(%s, %s, %s, %s, %s, %s)", [
             usuario_id, bodega.nombre, bodega.ubicacion.latitud, bodega.ubicacion.longitud, bodega.hora_salida_s, bodega.principal,
         ])[0][0]
 
     def actualizar(self, usuario_id: int, bodega: Bodega) -> None:
         """Invoca fn_actualizar_bodega."""
-        self._consultar("SELECT fn_actualizar_bodega(%s, %s, %s, %s, %s, %s)", [
+        self._guardar("SELECT fn_actualizar_bodega(%s, %s, %s, %s, %s, %s)", [
             usuario_id, bodega.id, bodega.nombre, bodega.ubicacion.latitud, bodega.ubicacion.longitud, bodega.hora_salida_s,
         ])
 

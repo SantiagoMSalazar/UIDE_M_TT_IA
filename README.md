@@ -63,7 +63,7 @@ docker compose exec backend python manage.py crear_usuario ti@educacion.gob.ec -
 `/api/cuentas/sesion/`:
 
 - `GET` → `200` con `{"identificador", "nombre", "rol"}` o `401`; siempre deja la cookie `csrftoken`.
-- `POST` con `{"identificador", "contrasena", "recordar"}` → `200` con el usuario. `recordar` (opcional, `false` por defecto) mantiene la sesión 14 días; sin él vence al cerrar el navegador. Credenciales inválidas o usuario inactivo → `400` con `{"detalle": "Correo, RUC o contraseña incorrectos."}`; campos faltantes → `400` por campo; sin CSRF → `403`; más de 10 intentos por minuto desde la misma IP → `429`.
+- `POST` con `{"identificador", "contrasena", "recordar"}` → `200` con el usuario. `recordar` (opcional, `false` por defecto) mantiene la sesión 14 días; sin él vence al cerrar el navegador. Credenciales inválidas o usuario inactivo → `400` con `{"detalle": "Correo, RUC o contraseña incorrectos."}`; campos faltantes → `400` por campo; sin CSRF → `403`; más de 10 intentos por minuto desde la misma IP → `429` (la IP es la del socket; `X-Forwarded-For` solo cuenta con `DJANGO_NUM_PROXIES`).
 - `DELETE` → `204` y la sesión deja de valer.
 
 Con curl, guardando las cookies en `cookies.txt` (el token CSRF cambia al iniciar sesión, por eso se vuelve a leer):
@@ -80,7 +80,7 @@ Los ejemplos de `/api/ruteo/` de las secciones siguientes necesitan esa sesión:
 
 ### Bodegas del proveedor
 
-Cada proveedor registra una o varias bodegas, de donde salen sus ejecuciones. Solo el perfil `proveedor` usa `/api/ruteo/bodegas/` (otro perfil → `403`) y siempre sobre sus propias bodegas: una ajena o inexistente responde `404` con `{"detalle": "No existe la bodega <id>."}`. Cada bodega es `{"id", "nombre", "latitud", "longitud", "hora_salida", "principal"}`: nombre de 1 a 80 caracteres y único por proveedor (si no, `400` con `{"nombre": ["Ya tienes una bodega con ese nombre."]}`), hora de salida `HH:MM` anterior a las 16:00 (si no, `400` con `{"hora_salida": ["La hora de salida debe ser anterior a las 16:00."]}`) y exactamente una principal por proveedor con bodegas: la primera lo es y, si se borra la principal, pasa a serlo la más antigua que quede.
+Cada proveedor registra una o varias bodegas, de donde salen sus ejecuciones. Solo el perfil `proveedor` usa `/api/ruteo/bodegas/` (otro perfil → `403`) y siempre sobre sus propias bodegas: una ajena o inexistente responde `404` con `{"detalle": "No existe la bodega <id>."}`. Cada bodega es `{"id", "nombre", "latitud", "longitud", "hora_salida", "principal"}`: nombre de 1 a 80 caracteres y único por proveedor (si no, `400` con `{"nombre": ["Ya tienes una bodega con ese nombre."]}`), hora de salida `HH:MM` con dos dígitos (`06:00`, no `6:00`) y anterior a las 16:00 (si no, `400` con `{"hora_salida": ["La hora de salida debe ser anterior a las 16:00."]}`) y exactamente una principal por proveedor con bodegas: la primera lo es y, si se borra la principal, pasa a serlo la más antigua que quede.
 
 Al crear o mover una bodega se valida su ubicación: fuera de Imbabura responde `400` con `{"detalle": "La bodega debe estar dentro de Imbabura."}` y a más de 500 m de la red vial (servicio `nearest` de OSRM), `400` con `{"detalle": "El punto está a más de 500 m de una vía. Acércalo a una calle."}`; si OSRM no responde, `503`. "Dentro de Imbabura" es un rectángulo envolvente de la provincia (latitud 0,05 a 0,95; longitud −79,30 a −77,75, que cubre las 229 escuelas PAE, de González Suárez a Lita y de García Moreno a Pimampiro, con margen); como rectángulo incluye bordes de Carchi, Esmeraldas, Pichincha y Sucumbíos.
 
@@ -178,6 +178,7 @@ Opciones: `--semillas 0 1 2` elige las semillas de ACO y GWO (por defecto 0 a 4)
 | `DJANGO_SECRET_KEY` | clave de desarrollo; obligatoria si `DJANGO_DEBUG=false` |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1,backend` |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost:4200,http://127.0.0.1:4200` (orígenes del frontend aceptados en peticiones con CSRF) |
+| `DJANGO_NUM_PROXIES` | `0` (el límite de intentos de inicio de sesión cuenta por la IP del socket e ignora `X-Forwarded-For`; súbelo solo detrás de ese número de proxies de confianza que reescriban la cabecera) |
 | `OSRM_URL_EXTRACTO` | extracto de Ecuador en Geofabrik |
 | `RUTEO_DEPOSITO_LATITUD` / `RUTEO_DEPOSITO_LONGITUD` | `0.3517` / `-78.1222` (bodega hipotética en Ibarra; la usan `comparar_algoritmos` y las geometrías de las ejecuciones sin bodega) |
 | `RUTEO_IMBABURA_LATITUD_MIN` / `_MAX` | `0.05` / `0.95` (rectángulo de Imbabura para validar las bodegas) |

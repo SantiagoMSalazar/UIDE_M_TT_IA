@@ -1,6 +1,6 @@
 # Esquema de la base de datos
 
-Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py` y `0006_bodegas.py` con `python manage.py migrate`.
+Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py` y `0007_cerrojo_bodegas.py` con `python manage.py migrate`.
 
 Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega` y `ejecucion_ruteo` la referencian.
 
@@ -193,5 +193,6 @@ Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ej
 | `fn_actualizar_bodega(usuario_id, id, nombre, latitud, longitud, hora_salida_s)` | Cambia una bodega del usuario sin tocar su marca de principal |
 | `fn_eliminar_bodega(usuario_id, id)` | Borra una bodega del usuario |
 | `fn_marcar_bodega_principal(usuario_id, id)` | Deja esa bodega del usuario como su única principal |
+| `fn_bloquear_bodegas_usuario(usuario_id)` | Toma hasta el fin de la transacción el cerrojo consultivo de las bodegas del usuario (`pg_advisory_xact_lock`); cada alta, cambio, baja o marca de principal lo toma primero para que dos peticiones simultáneas del mismo proveedor no se crucen |
 | `fn_guardar_ejecucion_ruteo_bodega(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_vias`, su `usuario_id` y, si trae `bodega`, su copia; devuelve su id |
 | `fn_obtener_ejecucion_ruteo_bodega(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_vias` con `usuario_id` y `bodega` (NULL si no tiene), o NULL si no existe |

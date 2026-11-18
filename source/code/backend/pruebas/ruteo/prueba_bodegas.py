@@ -81,6 +81,17 @@ def prueba_para_ejecutar_usa_la_principal_o_la_indicada() -> None:
     assert gestor(repositorio).para_ejecutar(1, 2) == Bodega(2, "Sur", OTAVALO, 6 * 3600, False)
 
 
+def prueba_para_ejecutar_sin_principal_usa_la_mas_antigua() -> None:
+    """Si ninguna bodega del proveedor es principal, sin id devuelve la de menor id."""
+    repositorio = RepositorioBodegasMemoria()
+    repositorio.bodegas = {
+        5: (1, Bodega(5, "Sur", OTAVALO, 6 * 3600)), 3: (1, Bodega(3, "Norte", IBARRA, 7 * 3600)),
+        1: (2, Bodega(1, "Ajena", IBARRA, 7 * 3600, True)),
+    }
+
+    assert gestor(repositorio).para_ejecutar(1) == Bodega(3, "Norte", IBARRA, 7 * 3600)
+
+
 def prueba_para_ejecutar_falla_sin_bodegas_o_con_una_ajena() -> None:
     """Sin bodegas pide registrarla; una bodega ajena o inexistente no existe para el proveedor."""
     repositorio = con_bodegas((2, "Ajena", IBARRA, 7 * 3600), (1, "Propia", IBARRA, 7 * 3600))

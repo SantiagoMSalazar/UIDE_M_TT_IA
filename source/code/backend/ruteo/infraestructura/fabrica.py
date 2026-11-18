@@ -97,13 +97,15 @@ def construir_trazar_geometrias() -> TrazarGeometrias:
 
 
 def construir_gestionar_bodegas() -> GestionarBodegas:
-    """Arma las bodegas sobre PostgreSQL con el servicio nearest de OSRM, el rectángulo de Imbabura y la distancia máxima configurados."""
+    """Arma las bodegas sobre PostgreSQL, con cada cambio en una transacción exclusiva por proveedor, el servicio nearest de OSRM, el rectángulo de Imbabura y la distancia máxima configurados."""
     imbabura = Rectangulo(
         settings.RUTEO_IMBABURA_LATITUD_MIN, settings.RUTEO_IMBABURA_LATITUD_MAX,
         settings.RUTEO_IMBABURA_LONGITUD_MIN, settings.RUTEO_IMBABURA_LONGITUD_MAX,
     )
+    repositorio = RepositorioBodegasPostgres()
     return GestionarBodegas(
-        RepositorioBodegasPostgres(), RedVialOsrm(cliente_osrm()), imbabura, settings.RUTEO_BODEGA_DISTANCIA_MAXIMA_RED_M
+        repositorio, RedVialOsrm(cliente_osrm()), imbabura, settings.RUTEO_BODEGA_DISTANCIA_MAXIMA_RED_M,
+        repositorio.en_exclusiva,
     )
 
 

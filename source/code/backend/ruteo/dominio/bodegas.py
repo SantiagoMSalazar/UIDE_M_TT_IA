@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from ruteo.dominio.modelo import Escenario, Punto
 
 LIMITE_SALIDA_S = Escenario().hora_limite_servicio_s
+NOMBRE_REPETIDO = "Ya tienes una bodega con ese nombre."
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +52,7 @@ def validar_datos(nombre: str, hora_salida_s: int, otros_nombres: set[str]) -> N
     if hora_salida_s >= LIMITE_SALIDA_S:
         raise BodegaInvalida("La hora de salida debe ser anterior a las 16:00.", "hora_salida")
     if nombre in otros_nombres:
-        raise BodegaInvalida("Ya tienes una bodega con ese nombre.", "nombre")
+        raise BodegaInvalida(NOMBRE_REPETIDO, "nombre")
 
 
 def validar_ubicacion(verificacion: Verificacion, maximo_m: float) -> None:

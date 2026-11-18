@@ -1,4 +1,6 @@
 """Traducción entre JSON y los objetos del motor de ruteo."""
+import re
+
 from rest_framework import serializers
 
 from ruteo.aplicacion.puertos import CorredorVial, Ejecucion, EscuelasSinAcceso
@@ -25,9 +27,17 @@ class SerializadorPunto(serializers.Serializer):
     longitud = serializers.FloatField(min_value=-180, max_value=180)
 
 
+class HoraEstricta(serializers.TimeField):
+    def to_internal_value(self, valor):
+        """Acepta solo HH:MM con dos dígitos de hora y dos de minutos; si no, 400 con el mensaje de formato de DRF."""
+        if not isinstance(valor, str) or not re.fullmatch(r"[0-9]{2}:[0-9]{2}", valor):
+            self.fail("invalid", format="hh:mm")
+        return super().to_internal_value(valor)
+
+
 class SerializadorBodega(SerializadorPunto):
     nombre = serializers.CharField(max_length=80)
-    hora_salida = serializers.TimeField(input_formats=["%H:%M"])
+    hora_salida = HoraEstricta(input_formats=["%H:%M"])
 
 
 def hora(segundos: int) -> str:

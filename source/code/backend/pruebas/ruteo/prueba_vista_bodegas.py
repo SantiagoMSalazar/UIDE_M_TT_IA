@@ -102,6 +102,26 @@ def prueba_datos_invalidos_responden_400_por_campo_sin_guardar(cambios: dict, ca
     assert repositorio.bodegas == {}
 
 
+@pytest.mark.parametrize("hora", ["6:0", "6:00", "06:0", "24:00", "06:00:00"])
+def prueba_la_hora_de_salida_exige_dos_digitos_de_hora_y_de_minutos(hora: str) -> None:
+    """Una hora que no es HH:MM estricta responde 400 en hora_salida sin guardar."""
+    repositorio = con_bodegas()
+
+    respuesta = llamar("post", RUTAS[0], repositorio, {**CUERPO, "hora_salida": hora})
+
+    assert (respuesta.status_code, list(respuesta.data)) == (400, ["hora_salida"])
+    assert repositorio.bodegas == {}
+
+
+def prueba_la_hora_de_salida_06_00_se_acepta() -> None:
+    """06:00 con dos dígitos se guarda tal cual."""
+    repositorio = con_bodegas()
+
+    respuesta = llamar("post", RUTAS[0], repositorio, {**CUERPO, "hora_salida": "06:00"})
+
+    assert (respuesta.status_code, respuesta.data) == (201, json_bodega(1, True, hora_salida="06:00"))
+
+
 def prueba_la_hora_de_salida_debe_ser_anterior_a_las_16() -> None:
     """16:00 responde 400 con el mensaje exacto; 15:59 y un nombre de 80 caracteres se aceptan."""
     repositorio = con_bodegas()
