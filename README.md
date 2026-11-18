@@ -74,6 +74,27 @@ Geometría por calles de cada ruta de una ejecución, para dibujarla en el mapa 
 curl http://localhost:8000/api/ruteo/ejecuciones/1/geometrias/
 ```
 
+Estado de vías del ECU 911. Los 16 corredores de Imbabura están en `source/BD/datos/corredores_imbabura.json`, cada uno con sus lugares en orden (parroquia → centro de sus escuelas PAE, o coordenadas marcadas `manual`; `nota` explica cada decisión). Trazarlos una vez con OSRM (se puede repetir; guarda la geometría y los pares de nodos OSM de cada corredor):
+
+```bash
+docker compose exec backend python manage.py trazar_corredores
+```
+
+Consultar el estado (consulta el ECU 911 en cada llamada y guarda la consulta; si el servicio falla responde con la última guardada, `actualizado: false`, el `aviso` y su `antiguedad_s`):
+
+```bash
+curl http://localhost:8000/api/ruteo/vias/
+```
+
+Responde `200` con `actualizado`, `aviso`, `antiguedad_s` y `corredores`, cada uno con `id` (del ECU 911), `descripcion`, `estado_oficial`, `estado_forzado`, `estado_efectivo` (el forzado si existe; si no, el oficial), `observaciones`, `consultado_en` y `geometria` (`[[lat, lon], ...]`). Forzar un estado para pruebas o demostraciones (`CERRADA`, `PARCIALMENTE HABILITADA`, `HABILITADA CON RESTRICCIÓN VEHICULAR` o `HABILITADA`) y quitarlo; ambos responden `200` con el corredor, `400` si el estado es inválido y `404` si el corredor no existe, con `{"detalle": "..."}`:
+
+```bash
+curl -X PUT http://localhost:8000/api/ruteo/vias/<id>/forzado/ -H "Content-Type: application/json" -d '{"estado": "CERRADA"}'
+curl -X DELETE http://localhost:8000/api/ruteo/vias/<id>/forzado/
+```
+
+Para OSRM, `CERRADA` vale 0 km/h en los tramos del corredor, `PARCIALMENTE HABILITADA` y `HABILITADA CON RESTRICCIÓN VEHICULAR` valen `RUTEO_VELOCIDAD_PARCIAL_KMH` (10 por defecto) y `HABILITADA` no cambia nada. Variables del backend: `ECU911_URL` (`https://ecu911.gob.ec`), `ECU911_TIEMPO_ESPERA_SEGUNDOS` (`10`) y `RUTEO_VELOCIDAD_PARCIAL_KMH` (`10`).
+
 Comparar ACO y GWO con Clarke-Wright + 2-opt y con OR-Tools sobre la misma matriz (no guarda ejecuciones). Clarke-Wright y OR-Tools corren una vez (OR-Tools primero, con su límite de `ORTOOLS_LIMITE_SEGUNDOS`, 60 s por defecto); ACO (unos 30 s) y GWO (unos 35 s) corren una vez por semilla, así que la corrida por defecto de 5 semillas tarda unos 6 minutos. La comparación de la tesis usa 30 corridas (semillas 0 a 29, unos 35 minutos) y guarda el CSV en `source/code/backend/resultados/`, que está en `.gitignore`:
 
 ```bash

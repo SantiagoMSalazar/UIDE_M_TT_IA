@@ -6,7 +6,8 @@
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:8000" },
-    { "key": "ejecucionId", "value": "" }
+    { "key": "ejecucionId", "value": "" },
+    { "key": "corredorId", "value": "" }
   ],
   "item": [
     {
@@ -158,6 +159,136 @@
               "pm.test('400 que señala vehiculos e iteraciones', () => {",
               "  pm.response.to.have.status(400);",
               "  pm.expect(Object.keys(pm.response.json()).sort()).to.eql(['iteraciones', 'vehiculos']);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Estado de vías (ECU 911)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/ruteo/vias/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con los corredores del catálogo y su estado', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const cuerpo = pm.response.json();",
+              "  pm.expect(cuerpo).to.have.keys('actualizado', 'aviso', 'antiguedad_s', 'corredores');",
+              "  pm.expect(cuerpo.corredores).to.have.lengthOf(16);",
+              "  pm.expect(cuerpo.corredores[0]).to.have.keys('id', 'descripcion', 'estado_oficial', 'estado_forzado', 'estado_efectivo', 'observaciones', 'consultado_en', 'geometria');",
+              "  pm.collectionVariables.set('corredorId', cuerpo.corredores[0].id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Forzar corredor cerrado",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"estado\": \"CERRADA\"\n}"
+        },
+        "url": "{{baseUrl}}/api/ruteo/vias/{{corredorId}}/forzado/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con el estado forzado como efectivo', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().estado_forzado).to.eql('CERRADA');",
+              "  pm.expect(pm.response.json().estado_efectivo).to.eql('CERRADA');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Forzar estado inválido (400)",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"estado\": \"ABIERTA\"\n}"
+        },
+        "url": "{{baseUrl}}/api/ruteo/vias/{{corredorId}}/forzado/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 con los estados válidos', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().detalle).to.eql('estado inválido: ABIERTA; use CERRADA, PARCIALMENTE HABILITADA, HABILITADA CON RESTRICCIÓN VEHICULAR o HABILITADA');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Quitar estado forzado",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/ruteo/vias/{{corredorId}}/forzado/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 sin estado forzado', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().estado_forzado).to.eql(null);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Quitar forzado de corredor inexistente (404)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/ruteo/vias/no-existe/forzado/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('404 con el detalle', () => {",
+              "  pm.response.to.have.status(404);",
+              "  pm.expect(pm.response.json()).to.eql({ detalle: 'no existe el corredor no-existe' });",
               "});"
             ]
           }
