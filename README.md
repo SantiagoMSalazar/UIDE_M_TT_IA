@@ -74,7 +74,7 @@ Geometría por calles de cada ruta de una ejecución, para dibujarla en el mapa 
 curl http://localhost:8000/api/ruteo/ejecuciones/1/geometrias/
 ```
 
-Estado de vías del ECU 911. Los 16 corredores de Imbabura están en `source/BD/datos/corredores_imbabura.json`, cada uno con sus lugares en orden (parroquia → centro de sus escuelas PAE, o coordenadas marcadas `manual`; `nota` explica cada decisión). Trazarlos una vez con OSRM (se puede repetir; guarda la geometría y los pares de nodos OSM de cada corredor):
+Estado de vías del ECU 911. Los 16 corredores de Imbabura están en `source/BD/datos/corredores_imbabura.json`, cada uno con sus lugares en orden (parroquia → centro de sus escuelas PAE, o coordenadas marcadas `manual`; `poblado` dice si el lugar es un pueblo o un punto sobre la vía; `nota` explica cada decisión). Trazarlos una vez con OSRM (se puede repetir y hay que repetirlo tras cambiar el catálogo o migrar; guarda la geometría, los pares de nodos OSM con la coordenada de cada nodo y los pueblos de cada corredor):
 
 ```bash
 docker compose exec backend python manage.py trazar_corredores
@@ -93,7 +93,7 @@ curl -X PUT http://localhost:8000/api/ruteo/vias/<id>/forzado/ -H "Content-Type:
 curl -X DELETE http://localhost:8000/api/ruteo/vias/<id>/forzado/
 ```
 
-Para OSRM, `CERRADA` vale 0 km/h en los tramos del corredor, `PARCIALMENTE HABILITADA` y `HABILITADA CON RESTRICCIÓN VEHICULAR` valen `RUTEO_VELOCIDAD_PARCIAL_KMH` (10 por defecto) y `HABILITADA` no cambia nada. Variables del backend: `ECU911_URL` (`https://ecu911.gob.ec`), `ECU911_TIEMPO_ESPERA_SEGUNDOS` (`10`) y `RUTEO_VELOCIDAD_PARCIAL_KMH` (`10`).
+Para OSRM, `CERRADA` vale 0 km/h en los tramos del corredor, `PARCIALMENTE HABILITADA` y `HABILITADA CON RESTRICCIÓN VEHICULAR` valen `RUTEO_VELOCIDAD_PARCIAL_KMH` (10 por defecto) y `HABILITADA` no cambia nada. El estado no se aplica a los tramos con sus dos nodos a `RUTEO_RADIO_POBLADO_KM` (1,5 km por defecto) o menos de un pueblo del corredor (`poblado: true`): solo afecta la carretera entre pueblos; los puntos sobre la vía no recortan. Variables del backend: `ECU911_URL` (`https://ecu911.gob.ec`), `ECU911_TIEMPO_ESPERA_SEGUNDOS` (`10`), `RUTEO_VELOCIDAD_PARCIAL_KMH` (`10`) y `RUTEO_RADIO_POBLADO_KM` (`1.5`).
 
 Cada `POST /api/ruteo/ejecuciones/` (y `comparar_algoritmos`) aplica el estado efectivo guardado antes de pedir la matriz: el backend escribe `velocidades.csv` y `version` en el volumen compartido `/velocidades`, y el servicio `osrm` (`source/code/osrm/servir.sh`, que revisa cada 2 s) restaura la geometría base, corre `osrm-customize --segment-speed-file` (sin archivo si no hay restricciones, para volver a las velocidades base), reinicia `osrm-routed` y anota la versión aplicada en `/datos/velocidades_aplicadas`. El backend espera esa versión y que OSRM responda; la primera ejecución tras un cambio tarda unos 10 s más (recustomizar Ecuador tarda unos 5 s) y, sin cambios, no espera. Un cerrojo de PostgreSQL impide que dos ejecuciones apliquen velocidades a la vez. Si un cierre deja escuelas sin ruta desde el depósito responde `409`:
 
@@ -101,7 +101,7 @@ Cada `POST /api/ruteo/ejecuciones/` (y `comparar_algoritmos`) aplica el estado e
 {"detalle": "las vías cerradas dejan sin acceso por carretera a 1 escuela(s)", "escuelas_sin_acceso": [{"amie": "10H00046", "nombre": "..."}], "corredores_cerrados": [{"id": "...", "descripcion": "..."}]}
 ```
 
-Los corredores empiezan y terminan en centros urbanos, así que cerrar uno puede aislar una escuela ubicada sobre sus calles.
+Por el recorte urbano, cerrar un corredor no cierra las calles cercanas a sus pueblos; una escuela solo queda sin acceso si la carretera cerrada entre pueblos es su único camino.
 
 Comparar ACO y GWO con Clarke-Wright + 2-opt y con OR-Tools sobre la misma matriz (no guarda ejecuciones). Clarke-Wright y OR-Tools corren una vez (OR-Tools primero, con su límite de `ORTOOLS_LIMITE_SEGUNDOS`, 60 s por defecto); ACO (unos 30 s) y GWO (unos 35 s) corren una vez por semilla, así que la corrida por defecto de 5 semillas tarda unos 6 minutos. La comparación de la tesis usa 30 corridas (semillas 0 a 29, unos 35 minutos) y guarda el CSV en `source/code/backend/resultados/`, que está en `.gitignore`:
 

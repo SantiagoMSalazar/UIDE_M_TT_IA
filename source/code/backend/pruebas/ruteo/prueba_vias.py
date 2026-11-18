@@ -19,6 +19,8 @@ class RepositorioViasMemoria(RepositorioVias):
         """Arranca con los corredores dados, sin consultas ni forzados."""
         self.corredores = {i: CorredorVial(i, f"corredor {i}", None, None, None, None, ((0.1, -78.1), (0.2, -78.2))) for i in ids}
         self.pares = {A: ((1, 2), (2, 1)), B: ((2, 3), (3, 2))}
+        self.nodos = {}
+        self.pueblos = {}
         self.consultas = []
         self.registrados = {}
 
@@ -26,9 +28,9 @@ class RepositorioViasMemoria(RepositorioVias):
         """No resuelve parroquias."""
         return None
 
-    def registrar(self, id_ecu911, descripcion, geometria, pares) -> None:
+    def registrar(self, id_ecu911, descripcion, geometria, pares, nodos=(), poblados=()) -> None:
         """Guarda el trazado en memoria."""
-        self.registrados[id_ecu911] = (descripcion, geometria, pares)
+        self.registrados[id_ecu911] = (descripcion, geometria, pares, nodos, poblados)
 
     def guardar_consulta(self, estados) -> None:
         """Guarda la consulta con la hora fija AHORA y actualiza el estado oficial de los corredores conocidos."""
@@ -50,8 +52,12 @@ class RepositorioViasMemoria(RepositorioVias):
         return True
 
     def tramos(self):
-        """Devuelve los pares de nodos de cada corredor."""
-        return tuple((i, a, b) for i, pares in sorted(self.pares.items()) for a, b in pares)
+        """Devuelve los pares de nodos de cada corredor con la coordenada conocida de cada nodo."""
+        return tuple((i, a, b, self.nodos.get(a), self.nodos.get(b)) for i, pares in sorted(self.pares.items()) for a, b in pares)
+
+    def poblados(self):
+        """Devuelve los pueblos de paso de cada corredor."""
+        return tuple((i, punto) for i, puntos in sorted(self.pueblos.items()) for punto in puntos)
 
 
 class FuenteFija(FuenteEstadoVias):

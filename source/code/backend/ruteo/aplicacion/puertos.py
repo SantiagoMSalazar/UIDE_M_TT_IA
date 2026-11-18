@@ -85,6 +85,7 @@ class TrazadoRuta:
     geometria: Coordenadas
     nodos: tuple[tuple[int, ...], ...]
     distancia_m: float
+    puntos_nodos: tuple[tuple[Punto, ...], ...]
 
 
 class ErrorFuenteMatriz(Exception):
@@ -141,7 +142,7 @@ class FuenteGeometria(ABC):
 class FuenteTrazado(ABC):
     @abstractmethod
     def trazar_con_nodos(self, puntos: Sequence[Punto]) -> TrazadoRuta:
-        """Devuelve la polilínea, los nodos OSM de cada tramo entre puntos consecutivos y la distancia en metros."""
+        """Devuelve la polilínea, los nodos OSM de cada tramo entre puntos consecutivos con la coordenada de cada uno y la distancia en metros."""
 
 
 class FuenteEstadoVias(ABC):
@@ -156,8 +157,11 @@ class RepositorioVias(ABC):
         """Devuelve el centro de las escuelas registradas de la parroquia o None si no tiene."""
 
     @abstractmethod
-    def registrar(self, id_ecu911: str, descripcion: str, geometria: Coordenadas, pares: Sequence[Par]) -> None:
-        """Guarda o actualiza el corredor con su geometría y reemplaza sus pares de nodos."""
+    def registrar(
+        self, id_ecu911: str, descripcion: str, geometria: Coordenadas, pares: Sequence[Par],
+        nodos: Sequence[tuple[int, Punto]] = (), poblados: Sequence[Punto] = (),
+    ) -> None:
+        """Guarda o actualiza el corredor con su geometría, reemplaza sus pares y pueblos de paso y guarda la coordenada de cada nodo."""
 
     @abstractmethod
     def guardar_consulta(self, estados: Sequence[EstadoOficialVia]) -> None:
@@ -172,8 +176,12 @@ class RepositorioVias(ABC):
         """Fija o, con None, quita el estado forzado; devuelve False si el corredor no existe."""
 
     @abstractmethod
-    def tramos(self) -> tuple[tuple[str, int, int], ...]:
-        """Devuelve los pares de nodos (id, desde, hasta) de todos los corredores, ordenados."""
+    def tramos(self) -> tuple[tuple[str, int, int, Punto | None, Punto | None], ...]:
+        """Devuelve los pares de nodos (id, desde, hasta) de todos los corredores, ordenados, con la coordenada de cada nodo o None."""
+
+    @abstractmethod
+    def poblados(self) -> tuple[tuple[str, Punto], ...]:
+        """Devuelve los pueblos de paso (id, punto) de todos los corredores, ordenados."""
 
 
 class ResolvedorReferencia(ABC):

@@ -9,7 +9,9 @@ from ruteo.aplicacion.puertos import (
     AplicadorVelocidades, CorredorVial, ErrorFuenteVias, FuenteEstadoVias, FuenteTrazado, RepositorioVias,
 )
 from ruteo.dominio.modelo import Punto
-from ruteo.dominio.vias import ESTADOS, Fila, filas_velocidades, pares_consecutivos, version_velocidades
+from ruteo.dominio.vias import (
+    ESTADOS, Fila, coordenadas_nodos, filas_velocidades, pares_consecutivos, pares_fuera_de_poblados, version_velocidades,
+)
 
 
 class LugarSinUbicar(Exception):
@@ -30,6 +32,7 @@ class Lugar:
     canton: str | None = None
     parroquia: str | None = None
     punto: Punto | None = None
+    poblado: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,13 +78,17 @@ class TrazarCorredores:
         self._fuente = fuente
 
     def ejecutar(self, catalogo: Sequence[CorredorCatalogo]) -> tuple[ResumenTrazado, ...]:
-        """Ubica los lugares de cada corredor, lo traza por ellos en orden y guarda su geometría y pares de nodos."""
+        """Traza cada corredor por sus lugares en orden y guarda geometría, pares, coordenadas de nodos de todo el catálogo y pueblos."""
+        ubicados = [tuple((lugar, self._ubicar(lugar, corredor)) for lugar in corredor.lugares) for corredor in catalogo]
+        trazados = [self._fuente.trazar_con_nodos([punto for _, punto in lugares]) for lugares in ubicados]
+        coordenadas = coordenadas_nodos(tramo for t in trazados for tramo in zip(t.nodos, t.puntos_nodos))
         resumenes = []
-        for corredor in catalogo:
-            puntos = tuple((lugar.nombre, self._ubicar(lugar, corredor)) for lugar in corredor.lugares)
-            trazado = self._fuente.trazar_con_nodos([punto for _, punto in puntos])
+        for corredor, lugares, trazado in zip(catalogo, ubicados, trazados):
             pares = pares_consecutivos(trazado.nodos)
-            self._repositorio.registrar(corredor.id_ecu911, corredor.descripcion, trazado.geometria, pares)
+            nodos = tuple(sorted({n: coordenadas[n] for tramo in trazado.nodos for n in tramo}.items()))
+            poblados = tuple(punto for lugar, punto in lugares if lugar.poblado)
+            self._repositorio.registrar(corredor.id_ecu911, corredor.descripcion, trazado.geometria, pares, nodos, poblados)
+            puntos = tuple((lugar.nombre, punto) for lugar, punto in lugares)
             resumenes.append(ResumenTrazado(corredor.id_ecu911, corredor.descripcion, puntos, trazado.distancia_m, len(pares)))
         return tuple(resumenes)
 
@@ -139,18 +146,24 @@ class ForzarEstadoVia:
 
 
 class CalcularVelocidades:
-    def __init__(self, repositorio: RepositorioVias, velocidad_parcial_kmh: int) -> None:
-        """Recibe el repositorio de vías y la velocidad para corredores parcialmente habilitados o con restricción."""
+    def __init__(self, repositorio: RepositorioVias, velocidad_parcial_kmh: int, radio_poblado_km: float = 0.0) -> None:
+        """Recibe el repositorio de vías, la velocidad para corredores parciales o con restricción y el radio urbano de cada pueblo."""
         self._repositorio = repositorio
         self._velocidad_parcial_kmh = velocidad_parcial_kmh
+        self._radio_poblado_km = radio_poblado_km
 
     def ejecutar(self) -> Velocidades:
-        """Arma las filas del archivo de velocidades con el estado efectivo guardado de cada corredor y su versión."""
-        pares = defaultdict(list)
-        for id_ecu911, desde, hasta in self._repositorio.tramos():
-            pares[id_ecu911].append((desde, hasta))
+        """Arma las filas del archivo de velocidades con el estado efectivo de cada corredor fuera de sus pueblos y su versión."""
+        tramos, poblados = defaultdict(list), defaultdict(list)
+        for id_ecu911, desde, hasta, punto_desde, punto_hasta in self._repositorio.tramos():
+            tramos[id_ecu911].append(((desde, hasta), punto_desde, punto_hasta))
+        for id_ecu911, punto in self._repositorio.poblados():
+            poblados[id_ecu911].append(punto)
         corredores = self._repositorio.listar()
-        filas = filas_velocidades(((c.estado_efectivo, pares[c.id_ecu911]) for c in corredores), self._velocidad_parcial_kmh)
+        filas = filas_velocidades((
+            (c.estado_efectivo, pares_fuera_de_poblados(tramos[c.id_ecu911], poblados[c.id_ecu911], self._radio_poblado_km))
+            for c in corredores
+        ), self._velocidad_parcial_kmh)
         return Velocidades(filas, version_velocidades(filas), corredores)
 
 

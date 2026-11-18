@@ -106,8 +106,8 @@ def construir_forzar_estado_via() -> ForzarEstadoVia:
 
 
 def construir_calcular_velocidades() -> CalcularVelocidades:
-    """Arma el cálculo del archivo de velocidades con la velocidad reducida configurada."""
-    return CalcularVelocidades(RepositorioViasPostgres(), settings.RUTEO_VELOCIDAD_PARCIAL_KMH)
+    """Arma el cálculo del archivo de velocidades con la velocidad reducida y el radio urbano configurados."""
+    return CalcularVelocidades(RepositorioViasPostgres(), settings.RUTEO_VELOCIDAD_PARCIAL_KMH, settings.RUTEO_RADIO_POBLADO_KM)
 
 
 def construir_aplicar_velocidades() -> AplicarVelocidades:
