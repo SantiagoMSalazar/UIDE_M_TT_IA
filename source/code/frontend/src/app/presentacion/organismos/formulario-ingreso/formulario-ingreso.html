@@ -1,0 +1,56 @@
+<form class="formulario-ingreso" novalidate (submit)="enviar($event)">
+  <label class="campo campo--contorno" [class.invalido]="mensaje('identificador')">
+    <span class="campo__etiqueta">Correo institucional o RUC</span>
+    <input class="campo__entrada" type="text" autocomplete="username" [formField]="formulario.identificador" />
+    @if (mensaje('identificador'); as mensaje) {
+      <span class="campo__error">{{ mensaje }}</span>
+    }
+  </label>
+  <label class="campo campo--contorno" [class.invalido]="mensaje('contrasena')">
+    <span class="campo__etiqueta">Contraseña</span>
+    <span class="campo__grupo">
+      <input
+        class="campo__entrada"
+        [type]="visible() ? 'text' : 'password'"
+        autocomplete="current-password"
+        [formField]="formulario.contrasena"
+      />
+      <button
+        type="button"
+        class="boton-icono"
+        [attr.aria-label]="visible() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+        (click)="alternarVisible()"
+      >
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+          <circle cx="12" cy="12" r="3" />
+          @if (visible()) {
+            <path d="M4 4l16 16" stroke-linecap="round" />
+          }
+        </svg>
+      </button>
+    </span>
+    @if (mensaje('contrasena'); as mensaje) {
+      <span class="campo__error">{{ mensaje }}</span>
+    }
+  </label>
+  <div class="formulario-ingreso__fila">
+    <label class="casilla">
+      <input type="checkbox" [formField]="formulario.recordar" />
+      Mantener la sesión iniciada
+    </label>
+    <button type="button" class="enlace" (click)="mostrarAvisoCuenta()">¿Olvidaste tu contraseña?</button>
+  </div>
+  @if (error(); as error) {
+    <p class="mensaje-error" role="alert">{{ error.mensaje }}</p>
+  }
+  @if (aviso(); as aviso) {
+    <p class="formulario-ingreso__aviso" role="status">{{ aviso }}</p>
+  }
+  <div class="formulario-ingreso__fila">
+    <button type="button" class="enlace" (click)="mostrarAvisoCuenta()">Solicitar acceso</button>
+    <button type="submit" class="boton-relleno boton-ingresar" [disabled]="enviando()">
+      {{ enviando() ? 'Ingresando…' : 'Ingresar' }}
+    </button>
+  </div>
+</form>
