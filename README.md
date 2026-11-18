@@ -40,7 +40,36 @@ Comprobar que todo responde:
 curl http://localhost:8000/api/salud/
 ```
 
-Responde `200` con `"estado": "disponible"` cuando PostgreSQL y OSRM funcionan, o `503` indicando el componente caído.
+Responde `200` con `"estado": "disponible"` cuando PostgreSQL y OSRM funcionan, o `503` indicando el componente caído. Es el único endpoint público.
+
+### Cuentas y sesión
+
+La API usa la sesión de Django: cookie `sessionid` (HttpOnly) y protección CSRF con la cookie `csrftoken` y la cabecera `X-CSRFToken`. Hay dos perfiles, `proveedor` y `especialista_ti` (grupos de Django). Todo `/api/ruteo/` exige sesión: sin ella responde `401` con `{"detalle": "Inicia sesión para continuar."}`, y un perfil sin acceso a la sección, `403` con `{"detalle": "Tu perfil no tiene acceso a esta sección."}`.
+
+Crear un usuario (`identificador` es el correo institucional o el RUC; la contraseña se pide dos veces sin eco, o se lee de `CREAR_USUARIO_CONTRASENA`, y debe pasar los validadores de Django; un identificador repetido termina con error sin crear nada):
+
+```bash
+docker compose exec backend python manage.py crear_usuario 1790012345001 --nombre "Alimentos del Norte" --rol proveedor
+docker compose exec backend python manage.py crear_usuario ti@educacion.gob.ec --nombre "Ana Pérez" --rol especialista_ti
+```
+
+`/api/cuentas/sesion/`:
+
+- `GET` → `200` con `{"identificador", "nombre", "rol"}` o `401`; siempre deja la cookie `csrftoken`.
+- `POST` con `{"identificador", "contrasena", "recordar"}` → `200` con el usuario. `recordar` (opcional, `false` por defecto) mantiene la sesión 14 días; sin él vence al cerrar el navegador. Credenciales inválidas o usuario inactivo → `400` con `{"detalle": "Correo, RUC o contraseña incorrectos."}`; campos faltantes → `400` por campo; sin CSRF → `403`; más de 10 intentos por minuto desde la misma IP → `429`.
+- `DELETE` → `204` y la sesión deja de valer.
+
+Con curl, guardando las cookies en `cookies.txt` (el token CSRF cambia al iniciar sesión, por eso se vuelve a leer):
+
+```bash
+curl -c cookies.txt http://localhost:8000/api/cuentas/sesion/
+csrf() { awk '$6 == "csrftoken" {print $7}' cookies.txt; }
+curl -b cookies.txt -c cookies.txt -X POST http://localhost:8000/api/cuentas/sesion/ -H "Content-Type: application/json" -H "X-CSRFToken: $(csrf)" -d '{"identificador": "1790012345001", "contrasena": "...", "recordar": true}'
+curl -b cookies.txt http://localhost:8000/api/ruteo/vias/
+curl -b cookies.txt -c cookies.txt -X DELETE http://localhost:8000/api/cuentas/sesion/ -H "X-CSRFToken: $(csrf)"
+```
+
+Los ejemplos de `/api/ruteo/` de las secciones siguientes necesitan esa sesión: agrega `-b cookies.txt` y, en `POST`, `PUT` y `DELETE`, `-H "X-CSRFToken: $(csrf)"`. Con `DJANGO_DEBUG=false` las cookies son `Secure` y solo viajan por HTTPS.
 
 ### Motor de ruteo (ACO)
 
@@ -124,6 +153,7 @@ Opciones: `--semillas 0 1 2` elige las semillas de ACO y GWO (por defecto 0 a 4)
 | `DJANGO_DEBUG` | `true` |
 | `DJANGO_SECRET_KEY` | clave de desarrollo; obligatoria si `DJANGO_DEBUG=false` |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1,backend` |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost:4200,http://127.0.0.1:4200` (orígenes del frontend aceptados en peticiones con CSRF) |
 | `OSRM_URL_EXTRACTO` | extracto de Ecuador en Geofabrik |
 | `RUTEO_DEPOSITO_LATITUD` / `RUTEO_DEPOSITO_LONGITUD` | `0.3517` / `-78.1222` (bodega hipotética en Ibarra) |
 | `ORTOOLS_LIMITE_SEGUNDOS` | `60` (tiempo de búsqueda de OR-Tools en `comparar_algoritmos`) |
@@ -181,6 +211,7 @@ Hexagonal, organizada por módulo de negocio:
 ```
 source/code/backend/
   configuracion/        configuración de Django
+  cuentas/              usuarios, perfiles y sesión (sistema de autenticación de Django)
   monitoreo/
     dominio/            entidades puras, sin Django
     aplicacion/         casos de uso y puertos (interfaces)
