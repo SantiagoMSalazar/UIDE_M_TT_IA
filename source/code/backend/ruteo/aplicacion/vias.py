@@ -1,6 +1,6 @@
 """Casos de uso del estado de vías: trazado de corredores, consulta al ECU 911, forzado y velocidades para OSRM."""
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -152,17 +152,17 @@ class CalcularVelocidades:
         self._velocidad_parcial_kmh = velocidad_parcial_kmh
         self._radio_poblado_km = radio_poblado_km
 
-    def ejecutar(self) -> Velocidades:
-        """Arma las filas del archivo de velocidades con el estado efectivo de cada corredor fuera de sus pueblos y su versión."""
+    def ejecutar(self, estados: Mapping[str, str | None] | None = None) -> Velocidades:
+        """Arma las filas del archivo de velocidades fuera de los pueblos y su versión con los estados dados por corredor o, sin ellos, el efectivo."""
         tramos, poblados = defaultdict(list), defaultdict(list)
         for id_ecu911, desde, hasta, punto_desde, punto_hasta in self._repositorio.tramos():
             tramos[id_ecu911].append(((desde, hasta), punto_desde, punto_hasta))
         for id_ecu911, punto in self._repositorio.poblados():
             poblados[id_ecu911].append(punto)
         corredores = self._repositorio.listar()
+        estados = {c.id_ecu911: c.estado_efectivo for c in corredores} if estados is None else estados
         filas = filas_velocidades((
-            (c.estado_efectivo, pares_fuera_de_poblados(tramos[c.id_ecu911], poblados[c.id_ecu911], self._radio_poblado_km))
-            for c in corredores
+            (estado, pares_fuera_de_poblados(tramos[i], poblados[i], self._radio_poblado_km)) for i, estado in estados.items()
         ), self._velocidad_parcial_kmh)
         return Velocidades(filas, version_velocidades(filas), corredores)
 
@@ -174,8 +174,8 @@ class AplicarVelocidades:
         self._aplicador = aplicador
 
     @contextmanager
-    def aplicadas(self) -> Iterator[Velocidades]:
-        """Calcula las velocidades del estado efectivo y las mantiene aplicadas en OSRM mientras dura el contexto."""
-        velocidades = self._calcular.ejecutar()
+    def aplicadas(self, estados: Mapping[str, str | None] | None = None) -> Iterator[Velocidades]:
+        """Calcula las velocidades de los estados dados o del efectivo y las mantiene aplicadas en OSRM mientras dura el contexto."""
+        velocidades = self._calcular.ejecutar(estados)
         with self._aplicador.aplicar(velocidades.filas, velocidades.version):
             yield velocidades

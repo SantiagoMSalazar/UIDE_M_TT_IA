@@ -44,6 +44,7 @@ services:
   osrm:
     image: *imagen-osrm
     entrypoint: ["/bin/sh", "/scripts/servir.sh"]
+    restart: unless-stopped
     volumes:
       - ./osrm:/scripts:ro
       - datos_osrm:/datos

@@ -86,8 +86,10 @@ def construir_ejecutar_ruteo() -> EjecutarRuteo:
 
 
 def construir_trazar_geometrias() -> TrazarGeometrias:
-    """Arma el trazado de geometrías con las ejecuciones en PostgreSQL, el servicio route de OSRM y el depósito configurado."""
-    return TrazarGeometrias(construir_repositorio_ejecuciones(), FuenteGeometriaOsrm(cliente_osrm()), deposito())
+    """Arma el trazado de geometrías con las ejecuciones en PostgreSQL, el servicio route de OSRM, el depósito y las velocidades de vías."""
+    return TrazarGeometrias(
+        construir_repositorio_ejecuciones(), FuenteGeometriaOsrm(cliente_osrm()), deposito(), construir_aplicar_velocidades()
+    )
 
 
 def construir_trazar_corredores() -> TrazarCorredores:
