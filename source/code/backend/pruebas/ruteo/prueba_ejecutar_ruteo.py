@@ -1,13 +1,20 @@
 """Pruebas del caso de uso que ejecuta ACO sobre las escuelas registradas."""
 from collections.abc import Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 
 import pytest
 
+from pruebas.ruteo.prueba_vias import A, B, RepositorioViasMemoria
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo, SinEscuelasRegistradas
-from ruteo.aplicacion.puertos import Ejecucion, FuenteMatriz, Institucion, RepositorioEjecuciones, RepositorioEscuelas
+from ruteo.aplicacion.puertos import (
+    AplicadorVelocidades, Ejecucion, ErrorFuenteMatriz, EscuelasSinAcceso, FuenteMatriz, Institucion,
+    RepositorioEjecuciones, RepositorioEscuelas, ViaEjecucion,
+)
+from ruteo.aplicacion.vias import AplicarVelocidades, CalcularVelocidades
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario, Escuela, Punto
+from ruteo.dominio.vias import version_velocidades
 
 DEPOSITO = Punto(0.3517, -78.1222)
 ESCUELAS = tuple(Escuela(f"10H0000{i}", f"Escuela {i}", Punto(0.3 + i / 100, -78.1)) for i in range(1, 4))
@@ -28,13 +35,18 @@ class RepositorioFijo(RepositorioEscuelas):
 
 
 class FuenteFija(FuenteMatriz):
-    def __init__(self) -> None:
-        """Registra los puntos pedidos."""
+    def __init__(self, eventos: list | None = None, inaccesibles: tuple[int, ...] = ()) -> None:
+        """Registra los puntos pedidos y, si se dan, los eventos y los puntos que simulará sin ruta."""
         self.puntos: list[Punto] = []
+        self._eventos = [] if eventos is None else eventos
+        self._inaccesibles = inaccesibles
 
-    def obtener(self, puntos: Sequence[Punto]) -> tuple[list[list[float]], list[list[float]]]:
-        """Devuelve 5 km y 10 minutos entre cualquier par de puntos distintos."""
+    def obtener(self, puntos: Sequence[Punto], version: str = "") -> tuple[list[list[float]], list[list[float]]]:
+        """Devuelve 5 km y 10 minutos entre cualquier par de puntos distintos o falla con los puntos sin ruta."""
         self.puntos = list(puntos)
+        self._eventos.append(("matriz", version))
+        if self._inaccesibles:
+            raise ErrorFuenteMatriz("OSRM no encontró ruta", self._inaccesibles)
         n = len(puntos)
         return (
             [[0.0 if i == j else 5000.0 for j in range(n)] for i in range(n)],
@@ -58,10 +70,30 @@ class RepositorioEjecucionesMemoria(RepositorioEjecuciones):
         return self.ejecuciones.get(identificador)
 
 
+class AplicadorMemoria(AplicadorVelocidades):
+    def __init__(self, eventos: list) -> None:
+        """Registra en la lista dada cada aplicación de velocidades."""
+        self._eventos = eventos
+
+    @contextmanager
+    def aplicar(self, filas, version):
+        """Registra las filas y la versión aplicadas y cuándo se sueltan."""
+        self._eventos.append(("aplicar", tuple(filas), version))
+        yield
+        self._eventos.append("liberar")
+
+
+def velocidades(vias: RepositorioViasMemoria | None = None, eventos: list | None = None) -> AplicarVelocidades:
+    """Aplica en memoria las velocidades de los corredores dados, con 10 km/h para los parciales."""
+    return AplicarVelocidades(
+        CalcularVelocidades(vias or RepositorioViasMemoria(), 10), AplicadorMemoria([] if eventos is None else eventos)
+    )
+
+
 def prueba_ejecuta_aco_y_devuelve_rutas_factibles_con_cronograma() -> None:
     """Pide la matriz con el depósito primero, resuelve, evalúa y guarda la ejecución con su id."""
     fuente, ejecuciones = FuenteFija(), RepositorioEjecucionesMemoria()
-    caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), fuente, ejecuciones, DEPOSITO)
+    caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), fuente, ejecuciones, DEPOSITO, velocidades())
 
     resultado = caso.ejecutar(Escenario(max_escuelas_por_ruta=2), ParametrosAco(hormigas=3, iteraciones=5))
 
@@ -81,8 +113,38 @@ def prueba_ejecuta_aco_y_devuelve_rutas_factibles_con_cronograma() -> None:
 def prueba_falla_si_no_hay_escuelas_registradas() -> None:
     """Sin escuelas no hay instancia que resolver."""
     ejecuciones = RepositorioEjecucionesMemoria()
-    caso = EjecutarRuteo(RepositorioFijo(()), FuenteFija(), ejecuciones, DEPOSITO)
+    caso = EjecutarRuteo(RepositorioFijo(()), FuenteFija(), ejecuciones, DEPOSITO, velocidades())
 
     with pytest.raises(SinEscuelasRegistradas, match="no hay escuelas PAE registradas"):
         caso.ejecutar(Escenario(), ParametrosAco())
+    assert ejecuciones.ejecuciones == {}
+
+
+def prueba_aplica_las_velocidades_antes_de_pedir_la_matriz_y_registra_las_vias() -> None:
+    """Pide la matriz con la versión mientras OSRM la mantiene aplicada y guarda la versión y el estado de cada corredor."""
+    eventos, vias, ejecuciones = [], RepositorioViasMemoria(), RepositorioEjecucionesMemoria()
+    vias.forzar(A, "CERRADA")
+    caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), FuenteFija(eventos), ejecuciones, DEPOSITO, velocidades(vias, eventos))
+
+    resultado = caso.ejecutar(Escenario(), ParametrosAco(hormigas=2, iteraciones=2))
+
+    filas = ((1, 2, 0), (2, 1, 0))
+    assert eventos == [("aplicar", filas, version_velocidades(filas)), ("matriz", version_velocidades(filas)), "liberar"]
+    assert resultado.version_velocidades == version_velocidades(filas)
+    assert resultado.vias == (ViaEjecucion(A, "corredor id-a", "CERRADA"), ViaEjecucion(B, "corredor id-b", None))
+    assert ejecuciones.obtener(1) == resultado
+
+
+def prueba_falla_con_las_escuelas_sin_acceso_y_los_corredores_cerrados() -> None:
+    """Los puntos sin ruta se traducen a sus escuelas junto con los corredores cerrados vigentes, sin guardar nada."""
+    vias, ejecuciones = RepositorioViasMemoria(), RepositorioEjecucionesMemoria()
+    vias.forzar(A, "CERRADA")
+    vias.forzar(B, "PARCIALMENTE HABILITADA")
+    caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), FuenteFija(inaccesibles=(1, 3)), ejecuciones, DEPOSITO, velocidades(vias))
+
+    with pytest.raises(EscuelasSinAcceso, match=r"^las vías cerradas dejan sin acceso por carretera a 2 escuela\(s\)$") as error:
+        caso.ejecutar(Escenario(), ParametrosAco())
+
+    assert error.value.escuelas == (ESCUELAS[0], ESCUELAS[2])
+    assert [c.id_ecu911 for c in error.value.corredores_cerrados] == [A]
     assert ejecuciones.ejecuciones == {}

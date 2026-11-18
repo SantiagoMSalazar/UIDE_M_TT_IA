@@ -5,7 +5,8 @@ from io import StringIO
 import pytest
 from django.core.management import CommandError, call_command
 
-from pruebas.ruteo.prueba_ejecutar_ruteo import DEPOSITO, ESCUELAS, FuenteFija, RepositorioFijo
+from pruebas.ruteo.prueba_ejecutar_ruteo import DEPOSITO, ESCUELAS, FuenteFija, RepositorioFijo, velocidades
+from pruebas.ruteo.prueba_vias import A, RepositorioViasMemoria
 from ruteo.aplicacion.comparar_algoritmos import (
     CompararAlgoritmos, Comparacion, Resultado, contrastar, mann_whitney, resumir,
 )
@@ -31,14 +32,20 @@ class ReferenciaFija(ResolvedorReferencia):
 
 def _caso(escuelas=ESCUELAS, referencia: ResolvedorReferencia | None = None) -> CompararAlgoritmos:
     """Arma la comparación con dobles en memoria."""
-    return CompararAlgoritmos(RepositorioFijo(escuelas), FuenteFija(), referencia or ReferenciaFija(), DEPOSITO)
+    return CompararAlgoritmos(RepositorioFijo(escuelas), FuenteFija(), referencia or ReferenciaFija(), DEPOSITO, velocidades())
 
 
 def prueba_corre_clarke_wright_y_or_tools_una_vez_y_aco_y_gwo_por_semilla_sobre_la_misma_matriz() -> None:
     """Pide la matriz con el depósito primero, pasa la misma instancia a OR-Tools y evalúa cada solución igual."""
-    fuente, referencia = FuenteFija(), ReferenciaFija()
+    eventos, vias = [], RepositorioViasMemoria()
+    vias.forzar(A, "CERRADA")
+    fuente, referencia = FuenteFija(eventos), ReferenciaFija()
+    caso = CompararAlgoritmos(RepositorioFijo(ESCUELAS), fuente, referencia, DEPOSITO, velocidades(vias, eventos))
 
-    comparacion = CompararAlgoritmos(RepositorioFijo(ESCUELAS), fuente, referencia, DEPOSITO).ejecutar((0, 1))
+    comparacion = caso.ejecutar((0, 1))
+
+    version = eventos[0][2]
+    assert eventos == [("aplicar", ((1, 2, 0), (2, 1, 0)), version), ("matriz", version), "liberar"]
 
     assert fuente.puntos == [DEPOSITO, *(escuela.ubicacion for escuela in ESCUELAS)]
     assert [instancia.escuelas for instancia in referencia.instancias] == [ESCUELAS]

@@ -3,7 +3,7 @@ import json
 
 from django.db import connections
 
-from ruteo.aplicacion.puertos import Ejecucion, Parada, RepositorioEjecuciones, RutaProgramada
+from ruteo.aplicacion.puertos import Ejecucion, Parada, RepositorioEjecuciones, RutaProgramada, ViaEjecucion
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario, Escuela, Punto
 
@@ -14,7 +14,7 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
         self._alias = alias
 
     def guardar(self, ejecucion: Ejecucion) -> int:
-        """Invoca fn_guardar_ejecucion_ruteo con la ejecución en JSON y devuelve su id."""
+        """Invoca fn_guardar_ejecucion_ruteo_vias con la ejecución y el estado de vías usado en JSON y devuelve su id."""
         escenario, parametros = ejecucion.escenario, ejecucion.parametros
         documento = {
             "vehiculos": escenario.vehiculos,
@@ -37,15 +37,17 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
                 }
                 for ruta in ejecucion.rutas
             ],
+            "version_velocidades": ejecucion.version_velocidades,
+            "vias": [{"id": via.id_ecu911, "estado": via.estado} for via in ejecucion.vias],
         }
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_guardar_ejecucion_ruteo(%s::jsonb)", [json.dumps(documento)])
+            cursor.execute("SELECT fn_guardar_ejecucion_ruteo_vias(%s::jsonb)", [json.dumps(documento)])
             return cursor.fetchone()[0]
 
     def obtener(self, identificador: int) -> Ejecucion | None:
-        """Lee la ejecución con fn_obtener_ejecucion_ruteo o devuelve None si no existe."""
+        """Lee la ejecución y su estado de vías con fn_obtener_ejecucion_ruteo_vias o devuelve None si no existe."""
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_obtener_ejecucion_ruteo(%s)", [identificador])
+            cursor.execute("SELECT fn_obtener_ejecucion_ruteo_vias(%s)", [identificador])
             fila = cursor.fetchone()[0]
         if fila is None:
             return None
@@ -64,4 +66,5 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
             Escenario(d["vehiculos"], d["dias_habiles"], d["max_escuelas_por_ruta"]),
             ParametrosAco(hormigas=d["hormigas"], iteraciones=d["iteraciones"], semilla=d["semilla"]),
             d["factible"], d["distancia_total_m"], d["duracion_s"], tuple(d["incumplimientos"]), rutas, d["id"],
+            tuple(ViaEjecucion(v["id"], v["descripcion"], v["estado"]) for v in d["vias"]), d["version_velocidades"],
         )

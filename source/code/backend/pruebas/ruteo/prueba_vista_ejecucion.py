@@ -3,23 +3,25 @@ from django.urls import resolve
 from rest_framework.test import APIRequestFactory
 
 from pruebas.ruteo.prueba_ejecutar_ruteo import (
-    DEPOSITO, ESCUELAS, FuenteFija, RepositorioEjecucionesMemoria, RepositorioFijo,
+    DEPOSITO, ESCUELAS, FuenteFija, RepositorioEjecucionesMemoria, RepositorioFijo, velocidades,
 )
+from pruebas.ruteo.prueba_vias import A, RepositorioViasMemoria
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.puertos import ErrorFuenteMatriz
 from ruteo.presentacion.vistas import VistaEjecucion, VistaEjecuciones
 
 
 class FuenteCaida(FuenteFija):
-    def obtener(self, puntos):
+    def obtener(self, puntos, version=""):
         """Simula que OSRM no responde."""
         raise ErrorFuenteMatriz("OSRM no responde")
 
 
-def ejecutar(cuerpo: dict, escuelas=ESCUELAS, fuente=None, ejecuciones=None):
+def ejecutar(cuerpo: dict, escuelas=ESCUELAS, fuente=None, ejecuciones=None, vias=None):
     """Invoca la vista con adaptadores falsos y devuelve la respuesta."""
     caso = EjecutarRuteo(
-        RepositorioFijo(escuelas), fuente or FuenteFija(), ejecuciones or RepositorioEjecucionesMemoria(), DEPOSITO
+        RepositorioFijo(escuelas), fuente or FuenteFija(), ejecuciones or RepositorioEjecucionesMemoria(), DEPOSITO,
+        velocidades(vias),
     )
     vista = VistaEjecuciones.as_view(fabrica_caso_uso=lambda: caso)
     return vista(APIRequestFactory().post("/api/ruteo/ejecuciones/", cuerpo, format="json"))
@@ -118,3 +120,37 @@ def prueba_responde_503_si_la_matriz_no_esta_disponible() -> None:
 
     assert respuesta.status_code == 503
     assert respuesta.data == {"detalle": "OSRM no responde"}
+
+
+def prueba_responde_409_con_las_escuelas_sin_acceso_y_los_corredores_cerrados() -> None:
+    """Un cierre que aísla escuelas no cae: lista las escuelas por AMIE y nombre y los corredores cerrados."""
+    vias = RepositorioViasMemoria()
+    vias.forzar(A, "CERRADA")
+
+    respuesta = ejecutar({}, fuente=FuenteFija(inaccesibles=(2,)), vias=vias)
+
+    assert respuesta.status_code == 409
+    assert respuesta.data == {
+        "detalle": "las vías cerradas dejan sin acceso por carretera a 1 escuela(s)",
+        "escuelas_sin_acceso": [{"amie": "10H00002", "nombre": "Escuela 2"}],
+        "corredores_cerrados": [{"id": "id-a", "descripcion": "corredor id-a"}],
+    }
+
+
+def prueba_get_incluye_la_version_de_velocidades_y_el_estado_de_cada_corredor() -> None:
+    """La ejecución guardada informa con qué velocidades y estado efectivo de cada corredor se calculó."""
+    vias, ejecuciones = RepositorioViasMemoria(), RepositorioEjecucionesMemoria()
+    vias.forzar(A, "CERRADA")
+    creada = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones, vias=vias)
+
+    datos = consultar(creada.data["id"], ejecuciones).data
+
+    assert set(datos) == {
+        "id", "factible", "incumplimientos", "distancia_total_km", "duracion_s", "parametros", "rutas",
+        "version_velocidades", "vias",
+    }
+    assert datos["version_velocidades"] == ejecuciones.obtener(1).version_velocidades != ""
+    assert datos["vias"] == [
+        {"id": "id-a", "descripcion": "corredor id-a", "estado": "CERRADA"},
+        {"id": "id-b", "descripcion": "corredor id-b", "estado": None},
+    ]

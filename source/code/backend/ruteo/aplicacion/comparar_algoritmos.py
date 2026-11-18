@@ -8,6 +8,7 @@ from scipy.stats import mannwhitneyu, wilcoxon
 
 from ruteo.aplicacion.ejecutar_ruteo import armar_instancia
 from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEscuelas, ResolvedorReferencia
+from ruteo.aplicacion.vias import AplicarVelocidades
 from ruteo.dominio.aco import ParametrosAco, resolver_aco
 from ruteo.dominio.clarke_wright import resolver_clarke_wright
 from ruteo.dominio.evaluacion import evaluar, planificar_cronograma
@@ -105,17 +106,19 @@ def _distancias(corridas: Sequence[Resultado]) -> list[float]:
 
 class CompararAlgoritmos:
     def __init__(
-        self, repositorio: RepositorioEscuelas, fuente: FuenteMatriz, referencia: ResolvedorReferencia, deposito: Punto
+        self, repositorio: RepositorioEscuelas, fuente: FuenteMatriz, referencia: ResolvedorReferencia, deposito: Punto,
+        velocidades: AplicarVelocidades,
     ) -> None:
-        """Recibe el repositorio de escuelas, la fuente de matrices, el resolvedor de referencia y el depósito."""
+        """Recibe el repositorio de escuelas, la fuente de matrices, el resolvedor de referencia, el depósito y las velocidades."""
         self._repositorio = repositorio
         self._fuente = fuente
         self._referencia = referencia
         self._deposito = deposito
+        self._velocidades = velocidades
 
     def ejecutar(self, semillas: Sequence[int], escenario: Escenario = Escenario()) -> Comparacion:
         """Arma la instancia una vez, corre OR-Tools primero para fallar pronto, Clarke-Wright, y ACO y GWO por semilla."""
-        instancia = armar_instancia(self._repositorio, self._fuente, self._deposito, escenario)
+        instancia, _ = armar_instancia(self._repositorio, self._fuente, self._deposito, escenario, self._velocidades)
         ortools = _medir(instancia, "OR-Tools", None, self._referencia.resolver)
         return Comparacion(
             _medir(instancia, "Clarke-Wright", None, resolver_clarke_wright),

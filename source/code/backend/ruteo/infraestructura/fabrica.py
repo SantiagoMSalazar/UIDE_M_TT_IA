@@ -12,8 +12,9 @@ from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.importar_instituciones import ImportarInstituciones
 from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEjecuciones, RepositorioEscuelas, ResolvedorReferencia
 from ruteo.aplicacion.trazar_geometrias import TrazarGeometrias
-from ruteo.aplicacion.vias import CalcularVelocidades, ConsultarVias, ForzarEstadoVia, TrazarCorredores
+from ruteo.aplicacion.vias import AplicarVelocidades, CalcularVelocidades, ConsultarVias, ForzarEstadoVia, TrazarCorredores
 from ruteo.dominio.modelo import Punto
+from ruteo.infraestructura.aplicador_velocidades import AplicadorVelocidadesArchivo
 from ruteo.infraestructura.cache_matriz import CacheMatrizPostgres
 from ruteo.infraestructura.fuente_estado_vias_ecu911 import FuenteEstadoViasEcu911
 from ruteo.infraestructura.fuente_geometria_osrm import FuenteGeometriaOsrm
@@ -79,7 +80,8 @@ def deposito() -> Punto:
 def construir_ejecutar_ruteo() -> EjecutarRuteo:
     """Arma el caso de uso de ruteo con PostgreSQL, OSRM, el guardado de ejecuciones y el depósito configurado."""
     return EjecutarRuteo(
-        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_repositorio_ejecuciones(), deposito()
+        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_repositorio_ejecuciones(), deposito(),
+        construir_aplicar_velocidades(),
     )
 
 
@@ -108,8 +110,17 @@ def construir_calcular_velocidades() -> CalcularVelocidades:
     return CalcularVelocidades(RepositorioViasPostgres(), settings.RUTEO_VELOCIDAD_PARCIAL_KMH)
 
 
+def construir_aplicar_velocidades() -> AplicarVelocidades:
+    """Arma la aplicación de velocidades sobre el volumen compartido con OSRM y la espera configurada."""
+    return AplicarVelocidades(construir_calcular_velocidades(), AplicadorVelocidadesArchivo(
+        Path(settings.RUTEO_VELOCIDADES_DIRECTORIO), Path(settings.RUTEO_VELOCIDADES_APLICADAS), cliente_osrm(),
+        settings.RUTEO_VELOCIDADES_ESPERA_SEGUNDOS,
+    ))
+
+
 def construir_comparar_algoritmos() -> CompararAlgoritmos:
     """Arma la comparación de algoritmos con PostgreSQL, OSRM con caché, OR-Tools como referencia y el depósito configurado."""
     return CompararAlgoritmos(
-        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_resolvedor_referencia(), deposito()
+        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_resolvedor_referencia(), deposito(),
+        construir_aplicar_velocidades(),
     )

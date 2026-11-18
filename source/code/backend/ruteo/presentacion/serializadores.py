@@ -1,7 +1,7 @@
 """Traducción entre JSON y los objetos del motor de ruteo."""
 from rest_framework import serializers
 
-from ruteo.aplicacion.puertos import CorredorVial, Ejecucion
+from ruteo.aplicacion.puertos import CorredorVial, Ejecucion, EscuelasSinAcceso
 from ruteo.aplicacion.vias import EstadoVias
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario
@@ -42,8 +42,17 @@ def serializar_estado_vias(estado: EstadoVias) -> dict:
     }
 
 
+def serializar_sin_acceso(error: EscuelasSinAcceso) -> dict:
+    """Convierte el error en JSON con su detalle, las escuelas sin acceso y los corredores cerrados."""
+    return {
+        "detalle": str(error),
+        "escuelas_sin_acceso": [{"amie": e.amie, "nombre": e.nombre} for e in error.escuelas],
+        "corredores_cerrados": [{"id": c.id_ecu911, "descripcion": c.descripcion} for c in error.corredores_cerrados],
+    }
+
+
 def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
-    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM y cada ruta con su día y vehículo."""
+    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM, cada ruta con su día y vehículo y el estado de vías usado."""
     escenario, parametros = ejecucion.escenario, ejecucion.parametros
     return {
         "id": ejecucion.id,
@@ -78,4 +87,6 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
             }
             for ruta in ejecucion.rutas
         ],
+        "version_velocidades": ejecucion.version_velocidades,
+        "vias": [{"id": v.id_ecu911, "descripcion": v.descripcion, "estado": v.estado} for v in ejecucion.vias],
     }
