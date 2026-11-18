@@ -1,0 +1,58 @@
+"""GWO con claves aleatorias, Split óptimo y la misma búsqueda local que ACO para minimizar la distancia por carretera."""
+from dataclasses import dataclass
+
+import numpy as np
+
+from ruteo.dominio.busqueda_local import mejorar_entre_rutas
+from ruteo.dominio.dos_opt import dos_opt
+from ruteo.dominio.evaluacion import distancia_ruta_m
+from ruteo.dominio.modelo import Instancia, Ruta
+from ruteo.dominio.split import dividir
+
+
+@dataclass(frozen=True, slots=True)
+class ParametrosGwo:
+    lobos: int = 20
+    iteraciones: int = 150
+    semilla: int = 0
+    busqueda_local: bool = True
+
+
+def resolver_gwo(instancia: Instancia, parametros: ParametrosGwo = ParametrosGwo()) -> tuple[Ruta, ...]:
+    """Acerca los lobos a los líderes α, β y δ; cada lobo ordena las escuelas por sus claves y Split las parte en rutas."""
+    distancias = np.asarray(instancia.distancias_m, dtype=float)
+    tiempos = np.asarray(instancia.tiempos_s, dtype=float)
+    escenario = instancia.escenario
+    servibles = escenario.hora_salida_s + (tiempos[0] + escenario.tiempo_servicio_s) <= escenario.hora_limite_servicio_s
+    servibles[0] = False
+    nodos = np.flatnonzero(servibles)
+    solas = tuple((int(nodo),) for nodo in np.flatnonzero(~servibles)[1:])
+    azar = np.random.default_rng(parametros.semilla)
+    lobos = azar.random((parametros.lobos, len(nodos)))
+    lideres, aptitud_lideres = lobos[:0], np.empty(0)
+    mejor, mejor_distancia = (), np.inf
+    for iteracion in range(parametros.iteraciones):
+        soluciones = dividir(nodos[np.argsort(lobos, axis=1, kind="stable")], distancias, tiempos, escenario)
+        aptitud = np.array([costo for _, costo in soluciones])
+        primero = int(np.argmin(aptitud))
+        rutas = _mejorar(instancia, distancias, tiempos, soluciones[primero][0], parametros.busqueda_local)
+        distancia = sum(distancia_ruta_m(instancia, ruta) for ruta in rutas)
+        lobos[primero, np.searchsorted(nodos, [nodo for ruta in rutas for nodo in ruta])] = np.linspace(0, 1, len(nodos))
+        aptitud[primero] = distancia
+        if distancia < mejor_distancia:
+            mejor, mejor_distancia = rutas, distancia
+        manada, aptitudes = np.vstack([lideres, lobos]), np.concatenate([aptitud_lideres, aptitud])
+        elegidos = np.argsort(aptitudes, kind="stable")[:3]
+        lideres, aptitud_lideres = manada[elegidos], aptitudes[elegidos]
+        a = 2 - 2 * iteracion / parametros.iteraciones
+        r1, r2 = azar.random((2, len(lideres), *lobos.shape))
+        lobos = np.clip(np.mean(lideres[:, None] - (2 * a * r1 - a) * np.abs(2 * r2 * lideres[:, None] - lobos), axis=0), 0, 1)
+    if parametros.busqueda_local:
+        mejor = _mejorar(instancia, distancias, tiempos, mejor, True)
+    return mejor + solas
+
+
+def _mejorar(instancia: Instancia, distancias, tiempos, rutas: tuple[Ruta, ...], entre_rutas: bool) -> tuple[Ruta, ...]:
+    """Aplica 2-opt a cada ruta y, si se pide, relocates y swaps entre rutas, igual que ACO."""
+    rutas = tuple(dos_opt(instancia, ruta) for ruta in rutas)
+    return mejorar_entre_rutas(distancias, tiempos, instancia.escenario, rutas) if entre_rutas else rutas
