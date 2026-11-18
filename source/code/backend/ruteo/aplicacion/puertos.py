@@ -2,9 +2,13 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario, Escuela, Instancia, Punto, Ruta
+from ruteo.dominio.vias import Par, estado_efectivo
+
+Coordenadas = tuple[tuple[float, float], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +46,42 @@ class Ejecucion:
     id: int | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class EstadoOficialVia:
+    id_ecu911: str
+    descripcion: str
+    estado: str
+    observaciones: str
+
+
+@dataclass(frozen=True, slots=True)
+class CorredorVial:
+    id_ecu911: str
+    descripcion: str
+    estado_oficial: str | None
+    estado_forzado: str | None
+    observaciones: str | None
+    consultado_en: datetime | None
+    geometria: Coordenadas
+
+    @property
+    def estado_efectivo(self) -> str | None:
+        """Estado forzado si existe; si no, el oficial."""
+        return estado_efectivo(self.estado_oficial, self.estado_forzado)
+
+
+@dataclass(frozen=True, slots=True)
+class TrazadoRuta:
+    geometria: Coordenadas
+    nodos: tuple[tuple[int, ...], ...]
+    distancia_m: float
+
+
 class ErrorFuenteMatriz(Exception):
+    pass
+
+
+class ErrorFuenteVias(Exception):
     pass
 
 
@@ -70,6 +109,44 @@ class FuenteGeometria(ABC):
     @abstractmethod
     def trazar(self, puntos: Sequence[Punto]) -> list[tuple[float, float]]:
         """Devuelve la polilínea por calles que recorre los puntos en orden, como pares (latitud, longitud)."""
+
+
+class FuenteTrazado(ABC):
+    @abstractmethod
+    def trazar_con_nodos(self, puntos: Sequence[Punto]) -> TrazadoRuta:
+        """Devuelve la polilínea, los nodos OSM de cada tramo entre puntos consecutivos y la distancia en metros."""
+
+
+class FuenteEstadoVias(ABC):
+    @abstractmethod
+    def consultar(self) -> tuple[EstadoOficialVia, ...]:
+        """Devuelve el estado oficial vigente de las vías de la provincia o lanza ErrorFuenteVias."""
+
+
+class RepositorioVias(ABC):
+    @abstractmethod
+    def centroide_parroquia(self, canton: str, parroquia: str) -> Punto | None:
+        """Devuelve el centro de las escuelas registradas de la parroquia o None si no tiene."""
+
+    @abstractmethod
+    def registrar(self, id_ecu911: str, descripcion: str, geometria: Coordenadas, pares: Sequence[Par]) -> None:
+        """Guarda o actualiza el corredor con su geometría y reemplaza sus pares de nodos."""
+
+    @abstractmethod
+    def guardar_consulta(self, estados: Sequence[EstadoOficialVia]) -> None:
+        """Guarda una consulta al ECU 911 con el estado oficial de cada corredor registrado."""
+
+    @abstractmethod
+    def listar(self) -> tuple[CorredorVial, ...]:
+        """Devuelve los corredores con el estado de la última consulta y su forzado, ordenados por id."""
+
+    @abstractmethod
+    def forzar(self, id_ecu911: str, estado: str | None) -> bool:
+        """Fija o, con None, quita el estado forzado; devuelve False si el corredor no existe."""
+
+    @abstractmethod
+    def tramos(self) -> tuple[tuple[str, int, int], ...]:
+        """Devuelve los pares de nodos (id, desde, hasta) de todos los corredores, ordenados."""
 
 
 class ResolvedorReferencia(ABC):
