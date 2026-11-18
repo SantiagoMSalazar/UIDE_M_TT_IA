@@ -1,6 +1,13 @@
 import { Component, DestroyRef, ElementRef, afterRenderEffect, inject, input, viewChild } from '@angular/core';
 import * as L from 'leaflet';
 import { GeometriaRuta, Parada, Ruta, colorVehiculo } from '../../../dominio/ejecucion';
+import { Corredor, claseEstadoVia } from '../../../dominio/via';
+
+const ESTILO_VIA: Record<ReturnType<typeof claseEstadoVia>, L.PolylineOptions> = {
+  habilitada: { color: '#188038', weight: 3, opacity: 0.45 },
+  parcial: { color: '#f29900', weight: 5 },
+  cerrada: { color: '#d93025', weight: 5, dashArray: '8 8' },
+};
 
 const ICONO_BODEGA = L.divIcon({
   className: '',
@@ -9,11 +16,21 @@ const ICONO_BODEGA = L.divIcon({
   iconAnchor: [14, 36],
 });
 
-/** Texto plano para un tooltip, sin interpretar HTML. */
+/** Texto plano para un tooltip, sin interpretar HTML; cada salto de línea se respeta. */
 function texto(contenido: string): HTMLElement {
   const elemento = document.createElement('span');
+  elemento.className = 'tooltip-texto';
   elemento.textContent = contenido;
   return elemento;
+}
+
+/** Línea de un corredor coloreada por su estado efectivo, con su descripción, estado y observaciones. */
+function lineaCorredor(corredor: Corredor): L.Polyline {
+  const origen = corredor.estado_forzado ? `forzado (oficial: ${corredor.estado_oficial})` : 'oficial';
+  return L.polyline(corredor.geometria, { ...ESTILO_VIA[claseEstadoVia(corredor.estado_efectivo)], pane: 'vias' }).bindTooltip(
+    texto(`${corredor.descripcion}\n${corredor.estado_efectivo} · ${origen}\n${corredor.observaciones}`),
+    { sticky: true },
+  );
 }
 
 /** Marcador numerado de una parada con el color de su vehículo. */
@@ -36,13 +53,16 @@ export class MapaRutas {
   readonly rutas = input<Ruta[]>([]);
   readonly geometrias = input<GeometriaRuta[]>([]);
   readonly seleccionada = input<number | null>(null);
+  readonly corredores = input<Corredor[]>([]);
   private readonly contenedor = viewChild.required<ElementRef<HTMLElement>>('contenedor');
   private readonly capas = L.layerGroup();
+  private readonly capaVias = L.layerGroup();
   private mapa?: L.Map;
 
-  /** Redibuja el mapa cada vez que cambian las rutas, sus geometrías o la ruta elegida. */
+  /** Redibuja las rutas cuando cambian sus datos o la elegida, y los corredores cuando cambia su estado. */
   constructor() {
     afterRenderEffect(() => this.dibujar(this.rutas(), this.geometrias(), this.seleccionada()));
+    afterRenderEffect(() => this.dibujarVias(this.corredores()));
     inject(DestroyRef).onDestroy(() => this.mapa?.remove());
   }
 
@@ -54,8 +74,18 @@ export class MapaRutas {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Rutas OSRM',
     }).addTo(mapa);
     L.control.zoom({ position: 'bottomright' }).addTo(mapa);
+    mapa.createPane('vias').style.zIndex = '350';
+    L.control.layers({}, { 'Vías ECU 911': this.capaVias }, { collapsed: false }).addTo(mapa);
+    this.capaVias.addTo(mapa);
     this.capas.addTo(mapa);
     return mapa;
+  }
+
+  /** Dibuja cada corredor vial con el color de su estado efectivo, debajo de las rutas. */
+  private dibujarVias(corredores: Corredor[]): void {
+    this.mapa ??= this.crearMapa();
+    this.capaVias.clearLayers();
+    corredores.forEach((corredor) => lineaCorredor(corredor).addTo(this.capaVias));
   }
 
   /** Dibuja la bodega, las paradas y cada ruta con el color de su vehículo, resalta la elegida y encuadra. */

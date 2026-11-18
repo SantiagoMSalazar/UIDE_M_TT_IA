@@ -1,6 +1,9 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
+import { Observable } from 'rxjs';
 import { RepositorioEjecuciones } from '../../../aplicacion/repositorio-ejecuciones';
+import { RepositorioVias } from '../../../aplicacion/repositorio-vias';
+import { EstadoVia, EstadoVias } from '../../../dominio/via';
 import {
   ErrorRuteo,
   Ejecucion,
@@ -11,16 +14,18 @@ import {
 import { FormularioEjecucion } from '../../organismos/formulario-ejecucion/formulario-ejecucion';
 import { MapaRutas } from '../../organismos/mapa-rutas/mapa-rutas';
 import { PanelRutas } from '../../organismos/panel-rutas/panel-rutas';
+import { PanelVias } from '../../organismos/panel-vias/panel-vias';
 import { ResumenEjecucion } from '../../organismos/resumen-ejecucion/resumen-ejecucion';
 import { PlantillaMapa } from '../../plantillas/plantilla-mapa/plantilla-mapa';
 
 @Component({
   selector: 'app-pagina-rutas',
-  imports: [PlantillaMapa, MapaRutas, FormularioEjecucion, ResumenEjecucion, PanelRutas],
+  imports: [PlantillaMapa, MapaRutas, FormularioEjecucion, ResumenEjecucion, PanelRutas, PanelVias],
   templateUrl: './pagina-rutas.html',
 })
 export class PaginaRutas {
   private readonly repositorio = inject(RepositorioEjecuciones);
+  private readonly repositorioVias = inject(RepositorioVias);
   private readonly router = inject(Router);
   readonly id = input<string>();
   protected readonly ejecucion = signal<Ejecucion | null>(null);
@@ -29,13 +34,16 @@ export class PaginaRutas {
   protected readonly error = signal<ErrorRuteo | null>(null);
   protected readonly dia = signal<number | null>(null);
   protected readonly seleccionada = signal<number | null>(null);
+  protected readonly vias = signal<EstadoVias | null>(null);
+  protected readonly errorVias = signal<string | null>(null);
   protected readonly dias = computed(() => diasConRutas(this.ejecucion()?.rutas ?? []));
   protected readonly rutasVisibles = computed(() =>
     (this.ejecucion()?.rutas ?? []).filter((ruta) => this.dia() === null || ruta.dia === this.dia()),
   );
 
-  /** Abre la ejecución de la URL cada vez que cambia su id. */
+  /** Carga el estado de las vías y abre la ejecución de la URL cada vez que cambia su id. */
   constructor() {
+    this.cargarVias();
     effect(() => {
       const id = this.id();
       if (id) untracked(() => this.cargar(Number(id)));
@@ -68,6 +76,33 @@ export class PaginaRutas {
   /** Elige la ruta indicada o la suelta si ya estaba elegida. */
   protected elegirRuta(numero: number): void {
     this.seleccionada.update((actual) => (actual === numero ? null : numero));
+  }
+
+  /** Fuerza el estado de un corredor y recarga las vías. */
+  protected forzarVia({ id, estado }: { id: string; estado: EstadoVia }): void {
+    this.actualizarVias(this.repositorioVias.forzar(id, estado));
+  }
+
+  /** Quita el estado forzado de un corredor y recarga las vías. */
+  protected quitarForzado(id: string): void {
+    this.actualizarVias(this.repositorioVias.quitarForzado(id));
+  }
+
+  /** Aplica un cambio de estado de vía y, al terminar, recarga la lista y la capa del mapa. */
+  private actualizarVias(cambio: Observable<unknown>): void {
+    this.errorVias.set(null);
+    cambio.subscribe({
+      next: () => this.cargarVias(),
+      error: (error: ErrorRuteo) => this.errorVias.set(error.mensaje),
+    });
+  }
+
+  /** Consulta el estado de los corredores viales del ECU 911. */
+  private cargarVias(): void {
+    this.repositorioVias.consultar().subscribe({
+      next: (vias) => this.vias.set(vias),
+      error: (error: ErrorRuteo) => this.errorVias.set(error.mensaje),
+    });
   }
 
   /** Carga la ejecución guardada y la geometría de sus rutas. */
