@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { conSesion, sinSesion } from './presentacion/guardas-sesion';
+import { conSesion, sinSesion, soloProveedor } from './presentacion/guardas-sesion';
 
 /** Carga la página de rutas bajo demanda. */
 const paginaRutas = () => import('./presentacion/paginas/pagina-rutas/pagina-rutas').then((modulo) => modulo.PaginaRutas);
@@ -17,5 +17,10 @@ export const routes: Routes = [
   },
   { path: 'rutas', canActivate: [conSesion], loadComponent: paginaRutas },
   { path: 'rutas/:id', canActivate: [conSesion], loadComponent: paginaRutas },
+  {
+    path: 'bodegas',
+    canActivate: [conSesion, soloProveedor],
+    loadComponent: () => import('./presentacion/paginas/pagina-bodegas/pagina-bodegas').then((modulo) => modulo.PaginaBodegas),
+  },
   { path: '**', redirectTo: 'rutas' },
 ];

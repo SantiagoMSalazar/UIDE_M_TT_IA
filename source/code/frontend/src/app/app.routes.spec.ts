@@ -1,5 +1,5 @@
 import { routes } from './app.routes';
-import { conSesion, sinSesion } from './presentacion/guardas-sesion';
+import { conSesion, sinSesion, soloProveedor } from './presentacion/guardas-sesion';
 
 /** Ruta declarada con el camino indicado. */
 function ruta(camino: string) {
@@ -9,13 +9,14 @@ function ruta(camino: string) {
 describe('routes', () => {
   it('carga cada página bajo demanda', () => {
     const paginas = routes.filter((candidata) => !candidata.redirectTo);
-    expect(paginas.map((pagina) => pagina.path)).toEqual(['ingresar', 'salud', 'rutas', 'rutas/:id']);
+    expect(paginas.map((pagina) => pagina.path)).toEqual(['ingresar', 'salud', 'rutas', 'rutas/:id', 'bodegas']);
     paginas.forEach((pagina) => expect(pagina.loadComponent).toBeTypeOf('function'));
   });
 
   it('exige sesión en todas las páginas salvo /ingresar y /salud', () => {
     expect(ruta('rutas')?.canActivate).toEqual([conSesion]);
     expect(ruta('rutas/:id')?.canActivate).toEqual([conSesion]);
+    expect(ruta('bodegas')?.canActivate).toEqual([conSesion, soloProveedor]);
     expect(ruta('salud')?.canActivate).toBeUndefined();
     expect(ruta('ingresar')?.canActivate).toEqual([sinSesion]);
   });
