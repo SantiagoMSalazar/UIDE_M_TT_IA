@@ -29,10 +29,17 @@ docker compose up -d --build
 | `osrm-preparacion` | — | Preprocesa la red vial (`osrm-extract`, `osrm-partition`, `osrm-customize`) y termina |
 | `osrm` | 5000 | Servidor de ruteo OSRM (algoritmo MLD, matrices de hasta 500 puntos); `servir.sh` recustomiza la red cuando el backend pide otras velocidades de vías |
 | `backend` | 8000 | API Django; aplica las migraciones al iniciar |
-| `frontend` | 4200 | Angular (`ng serve`); reenvía `/api` al backend. http://localhost:4200 abre la planificación de rutas (`/rutas`); la salud está en `/salud` |
+| `frontend` | 4200 | Angular (`ng serve`); reenvía `/api` al backend. http://localhost:4200 pide iniciar sesión en `/ingresar` (ver [Uso del frontend](#uso-del-frontend)); la salud está en `/salud` |
 
 El primer arranque tarda varios minutos por la descarga y el preprocesamiento. Los siguientes reutilizan el volumen `datos_osrm`.
 Para actualizar el mapa: `docker compose down` y `docker volume rm pae-ruteo_datos_osrm`. El volumen `velocidades_osrm` guarda las velocidades por tramo que el backend pide a OSRM.
+
+### Uso del frontend
+
+1. Crea los primeros usuarios con `crear_usuario` (ver [Cuentas y sesión](#cuentas-y-sesión)); no hay registro desde la web.
+2. Abre http://localhost:4200: sin sesión, toda página salvo `/salud` lleva a `/ingresar` (correo institucional o RUC y contraseña; "Mantener la sesión iniciada" la conserva 14 días).
+3. Un proveedor sin bodegas entra a `/bodegas`: arrastra el pin rojo (o haz clic en el mapa) hasta tu bodega dentro de Imbabura y a menos de 500 m de una vía, pon nombre y hora de salida y confirma. Después `/bodegas` ("Mis bodegas" en el menú del avatar) permite agregar, editar, eliminar y marcar la principal.
+4. En `/rutas` el proveedor elige la bodega de salida (la principal por defecto) y ejecuta; el especialista TI no ejecuta, pero abre cualquier ejecución en `/rutas/<id>`.
 
 Comprobar que todo responde:
 
