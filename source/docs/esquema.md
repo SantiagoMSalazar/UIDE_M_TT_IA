@@ -1,6 +1,6 @@
 # Esquema de la base de datos
 
-Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py` y `0003_vias.py` con `python manage.py migrate`.
+Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py` y `0004_vias_ejecucion.py` con `python manage.py migrate`.
 
 ```mermaid
 erDiagram
@@ -16,6 +16,9 @@ erDiagram
     corredor_vial ||--o{ estado_corredor_consulta : "tiene"
     estado_via ||--o{ estado_corredor_consulta : "oficial"
     estado_via |o--o{ corredor_vial : "forzado"
+    ejecucion_ruteo ||--o{ via_ejecucion : "usó"
+    corredor_vial ||--o{ via_ejecucion : "en"
+    estado_via |o--o{ via_ejecucion : "efectivo"
 
     canton {
         integer id PK
@@ -41,7 +44,7 @@ erDiagram
     }
     matriz_osrm {
         integer id PK
-        text clave UK "SHA-256 del perfil y los puntos en orden"
+        text clave UK "SHA-256 del perfil, los puntos en orden y la versión de velocidades si no es la base"
         text perfil "NOT NULL"
         jsonb puntos "NOT NULL, [[latitud, longitud], ...]"
         jsonb distancias_m "NOT NULL, metros"
@@ -60,6 +63,7 @@ erDiagram
         double distancia_total_m "NOT NULL, metros, CHECK >= 0"
         boolean factible "NOT NULL"
         double duracion_s "NOT NULL, segundos, CHECK >= 0"
+        text version_velocidades "NOT NULL, SHA-256 o vacía (base)"
     }
     ruta_ejecucion {
         integer id PK
@@ -108,13 +112,18 @@ erDiagram
         integer estado_via_id FK "NOT NULL"
         text observaciones "NOT NULL"
     }
+    via_ejecucion {
+        integer ejecucion_id PK, FK
+        integer corredor_id PK, FK
+        integer estado_via_id FK "NULL si el corredor no tenía estado"
+    }
 ```
 
 `matriz_osrm` es el caché de la matriz `table` de OSRM; no se relaciona con `institucion` porque guarda cualquier conjunto ordenado de puntos (el depósito primero).
 
 Cada `POST /api/ruteo/ejecuciones/` guarda una fila en `ejecucion_ruteo` con sus rutas, paradas (en orden de visita) e incumplimientos; borrar una ejecución borra sus hijos en cascada.
 
-`corredor_vial` es el catálogo de corredores de Imbabura del ECU 911, trazado por `manage.py trazar_corredores` desde `../BD/datos/corredores_imbabura.json` (cada lugar se ubica en el centro de las escuelas de su parroquia o con coordenadas `manual`; `nota` documenta cada corredor). `tramo_corredor` guarda los pares consecutivos de nodos OSM de la ruta en ambos sentidos, que alimentan el archivo de velocidades de OSRM. Cada `GET /api/ruteo/vias/` que logra consultar al ECU 911 guarda una `consulta_vias` con el estado oficial y las observaciones de cada corredor; el estado forzado es aparte (`corredor_vial.estado_forzado_id`) y el efectivo es el forzado si existe o, si no, el oficial de la última consulta.
+`corredor_vial` es el catálogo de corredores de Imbabura del ECU 911, trazado por `manage.py trazar_corredores` desde `../BD/datos/corredores_imbabura.json` (cada lugar se ubica en el centro de las escuelas de su parroquia o con coordenadas `manual`; `nota` documenta cada corredor). `tramo_corredor` guarda los pares consecutivos de nodos OSM de la ruta en ambos sentidos, que alimentan el archivo de velocidades de OSRM. Cada `GET /api/ruteo/vias/` que logra consultar al ECU 911 guarda una `consulta_vias` con el estado oficial y las observaciones de cada corredor; el estado forzado es aparte (`corredor_vial.estado_forzado_id`) y el efectivo es el forzado si existe o, si no, el oficial de la última consulta. Cada ejecución guarda en `ejecucion_ruteo.version_velocidades` la versión de velocidades aplicada en OSRM y en `via_ejecucion` el estado efectivo de cada corredor en ese momento.
 
 ## Funciones de acceso a datos
 
@@ -132,3 +141,5 @@ Cada `POST /api/ruteo/ejecuciones/` guarda una fila en `ejecucion_ruteo` con sus
 | `fn_listar_corredores_viales()` | Corredores con el estado de su última consulta, el forzado y la geometría, ordenados por id del ECU 911 |
 | `fn_forzar_estado_corredor(id_ecu911, estado)` | Fija el estado forzado o lo quita con NULL; false si el corredor no existe |
 | `fn_listar_tramos_corredores()` | Pares de nodos (id del ECU 911, desde, hasta) de todos los corredores |
+| `fn_guardar_ejecucion_ruteo_vias(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo`, su versión de velocidades y el estado de cada corredor; ignora ids desconocidos y devuelve su id |
+| `fn_obtener_ejecucion_ruteo_vias(id)` | La ejecución de `fn_obtener_ejecucion_ruteo` con `version_velocidades` y `vias` (id, descripción y estado por corredor), o NULL si no existe |

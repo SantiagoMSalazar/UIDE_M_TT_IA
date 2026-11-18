@@ -34,7 +34,9 @@ def prueba_pide_la_ruta_completa_en_geojson_y_devuelve_latitud_longitud() -> Non
 
     assert coordenadas == [(0.3517, -78.1222), (0.34, -78.15), (0.3243, -78.2132)]
     assert peticiones[0].url.path == "/route/v1/driving/-78.1222,0.3517;-78.2132,0.3243"
-    assert dict(peticiones[0].url.params) == {"overview": "full", "geometries": "geojson"}
+    assert dict(peticiones[0].url.params) == {
+        "overview": "full", "geometries": "geojson", "continue_straight": "false"
+    }
 
 
 def prueba_falla_si_osrm_no_devuelve_la_ruta() -> None:

@@ -18,8 +18,8 @@ class FuenteGeometriaOsrm(FuenteGeometria, FuenteTrazado):
         self._perfil = perfil
 
     def trazar(self, puntos: Sequence[Punto]) -> list[tuple[float, float]]:
-        """Pide la ruta completa en GeoJSON y voltea cada par [longitud, latitud] a (latitud, longitud)."""
-        return list(self._geometria(self._ruta(puntos, {})))
+        """Pide la ruta en GeoJSON permitiendo dar la vuelta en cada parada, como la matriz, y la voltea a (latitud, longitud)."""
+        return list(self._geometria(self._ruta(puntos, {"continue_straight": "false"})))
 
     def trazar_con_nodos(self, puntos: Sequence[Punto]) -> TrazadoRuta:
         """Pide la ruta con annotations=nodes y devuelve su geometría, los nodos OSM de cada tramo y la distancia."""

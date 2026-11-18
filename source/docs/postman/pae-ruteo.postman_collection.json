@@ -97,6 +97,12 @@
               "pm.test('200 con la ejecución guardada', () => {",
               "  pm.response.to.have.status(200);",
               "  pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get('ejecucionId')));",
+              "});",
+              "pm.test('incluye la versión de velocidades y el estado de cada corredor usado', () => {",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos.version_velocidades).to.be.a('string');",
+              "  pm.expect(datos.vias).to.be.an('array');",
+              "  datos.vias.forEach((via) => pm.expect(via).to.have.all.keys('id', 'descripcion', 'estado'));",
               "});"
             ]
           }
