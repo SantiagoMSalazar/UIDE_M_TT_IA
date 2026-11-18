@@ -458,6 +458,21 @@ describe('PaginaRutas', () => {
     expect(mapa(fixture).bodega()).toEqual(guardada);
   });
 
+  it('el resumen nombra la bodega usada y su hora de salida', async () => {
+    const guardada = { id: 3, nombre: 'Bodega Otavalo Norte', latitud: 0.23, longitud: -78.26, hora_salida: '06:30' };
+    const { pagina } = await renderizar({ obtener: () => of({ ...ejecucion, bodega: guardada }) }, '7');
+    expect(pagina.querySelector('.resumen-ejecucion__salida')?.textContent?.trim()).toBe(
+      'Salida 06:30 desde Bodega Otavalo Norte',
+    );
+  });
+
+  it('el resumen no menciona la salida cuando la ejecución no tiene bodega', async () => {
+    const { pagina } = await renderizar({}, '7');
+    expect(pagina.querySelector('.resumen-ejecucion')).not.toBeNull();
+    expect(pagina.querySelector('.resumen-ejecucion__salida')).toBeNull();
+    expect(pagina.querySelector('.resumen-ejecucion')!.textContent).not.toContain('Salida');
+  });
+
   it('ofrece "Mis bodegas" al proveedor y lleva a /bodegas', async () => {
     const { fixture, navegarA } = await renderizar({});
     const opcion = (await opcionesMenu(fixture)).find((boton) => boton.textContent!.trim() === 'Mis bodegas')!;

@@ -107,6 +107,10 @@ body {
   background: #f4f2ee;
 }
 
+.mapa-rutas .leaflet-top.leaflet-right {
+  top: 56px;
+}
+
 .panel-flotante {
   position: absolute;
   z-index: 1000;
@@ -208,6 +212,12 @@ body {
 .resumen-ejecucion {
   padding-top: 16px;
   border-top: 1px solid var(--gm-line);
+}
+
+.resumen-ejecucion__salida {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: var(--gm-ink-2);
 }
 
 .resumen-ejecucion__datos {
@@ -349,6 +359,7 @@ body {
 
 .tooltip-texto {
   display: block;
+  width: max-content;
   max-width: 280px;
   white-space: pre-line;
 }
@@ -621,6 +632,21 @@ body {
   gap: 12px;
   align-items: center;
   justify-content: space-between;
+}
+
+.formulario-ingreso__fila--opciones {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.formulario-ingreso__fila--opciones .casilla {
+  gap: 8px;
+}
+
+.formulario-ingreso__fila--opciones .casilla,
+.formulario-ingreso__fila--opciones .enlace {
+  font-size: 15px;
+  white-space: nowrap;
 }
 
 .casilla {
