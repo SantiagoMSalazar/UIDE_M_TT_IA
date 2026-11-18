@@ -1,6 +1,9 @@
 """Raíz de composición: conecta los casos de uso de ruteo con sus adaptadores."""
+import ssl
 from functools import cache
+from pathlib import Path
 
+import certifi
 import httpx
 from django.conf import settings
 
@@ -9,12 +12,16 @@ from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.importar_instituciones import ImportarInstituciones
 from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEjecuciones, RepositorioEscuelas, ResolvedorReferencia
 from ruteo.aplicacion.trazar_geometrias import TrazarGeometrias
+from ruteo.aplicacion.vias import AplicarVelocidades, CalcularVelocidades, ConsultarVias, ForzarEstadoVia, TrazarCorredores
 from ruteo.dominio.modelo import Punto
+from ruteo.infraestructura.aplicador_velocidades import AplicadorVelocidadesArchivo
 from ruteo.infraestructura.cache_matriz import CacheMatrizPostgres
+from ruteo.infraestructura.fuente_estado_vias_ecu911 import FuenteEstadoViasEcu911
 from ruteo.infraestructura.fuente_geometria_osrm import FuenteGeometriaOsrm
 from ruteo.infraestructura.fuente_matriz_osrm import FuenteMatrizOsrm
 from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
 from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
+from ruteo.infraestructura.repositorio_vias import RepositorioViasPostgres
 from ruteo.infraestructura.resolvedor_ortools import ResolvedorOrTools
 
 
@@ -22,6 +29,22 @@ from ruteo.infraestructura.resolvedor_ortools import ResolvedorOrTools
 def cliente_osrm() -> httpx.Client:
     """Crea una única vez el cliente HTTP hacia OSRM con el tiempo de espera de las tablas."""
     return httpx.Client(base_url=settings.OSRM_URL, timeout=settings.OSRM_TIEMPO_ESPERA_TABLA_SEGUNDOS)
+
+
+@cache
+def contexto_tls_ecu911() -> ssl.SSLContext:
+    """Verifica TLS con las autoridades de certifi más el intermedio de Sectigo que el servidor del ECU 911 no envía."""
+    contexto = ssl.create_default_context(cafile=certifi.where())
+    contexto.load_verify_locations(Path(__file__).with_name("ecu911_sectigo_dv_r36.crt"))
+    return contexto
+
+
+@cache
+def cliente_ecu911() -> httpx.Client:
+    """Crea una única vez el cliente HTTP hacia el servicio de estado de vías del ECU 911."""
+    return httpx.Client(
+        base_url=settings.ECU911_URL, timeout=settings.ECU911_TIEMPO_ESPERA_SEGUNDOS, verify=contexto_tls_ecu911()
+    )
 
 
 def construir_repositorio_escuelas() -> RepositorioEscuelas:
@@ -57,17 +80,49 @@ def deposito() -> Punto:
 def construir_ejecutar_ruteo() -> EjecutarRuteo:
     """Arma el caso de uso de ruteo con PostgreSQL, OSRM, el guardado de ejecuciones y el depósito configurado."""
     return EjecutarRuteo(
-        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_repositorio_ejecuciones(), deposito()
+        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_repositorio_ejecuciones(), deposito(),
+        construir_aplicar_velocidades(),
     )
 
 
 def construir_trazar_geometrias() -> TrazarGeometrias:
-    """Arma el trazado de geometrías con las ejecuciones en PostgreSQL, el servicio route de OSRM y el depósito configurado."""
-    return TrazarGeometrias(construir_repositorio_ejecuciones(), FuenteGeometriaOsrm(cliente_osrm()), deposito())
+    """Arma el trazado de geometrías con las ejecuciones en PostgreSQL, el servicio route de OSRM, el depósito y las velocidades de vías."""
+    return TrazarGeometrias(
+        construir_repositorio_ejecuciones(), FuenteGeometriaOsrm(cliente_osrm()), deposito(), construir_aplicar_velocidades()
+    )
+
+
+def construir_trazar_corredores() -> TrazarCorredores:
+    """Arma el trazado de corredores con PostgreSQL y el servicio route de OSRM."""
+    return TrazarCorredores(RepositorioViasPostgres(), FuenteGeometriaOsrm(cliente_osrm()))
+
+
+def construir_consultar_vias() -> ConsultarVias:
+    """Arma la consulta del estado de vías con el servicio del ECU 911 y el historial en PostgreSQL."""
+    return ConsultarVias(FuenteEstadoViasEcu911(cliente_ecu911()), RepositorioViasPostgres())
+
+
+def construir_forzar_estado_via() -> ForzarEstadoVia:
+    """Arma el forzado manual de estados sobre PostgreSQL."""
+    return ForzarEstadoVia(RepositorioViasPostgres())
+
+
+def construir_calcular_velocidades() -> CalcularVelocidades:
+    """Arma el cálculo del archivo de velocidades con la velocidad reducida y el radio urbano configurados."""
+    return CalcularVelocidades(RepositorioViasPostgres(), settings.RUTEO_VELOCIDAD_PARCIAL_KMH, settings.RUTEO_RADIO_POBLADO_KM)
+
+
+def construir_aplicar_velocidades() -> AplicarVelocidades:
+    """Arma la aplicación de velocidades sobre el volumen compartido con OSRM y la espera configurada."""
+    return AplicarVelocidades(construir_calcular_velocidades(), AplicadorVelocidadesArchivo(
+        Path(settings.RUTEO_VELOCIDADES_DIRECTORIO), Path(settings.RUTEO_VELOCIDADES_APLICADAS), cliente_osrm(),
+        settings.RUTEO_VELOCIDADES_ESPERA_SEGUNDOS,
+    ))
 
 
 def construir_comparar_algoritmos() -> CompararAlgoritmos:
     """Arma la comparación de algoritmos con PostgreSQL, OSRM con caché, OR-Tools como referencia y el depósito configurado."""
     return CompararAlgoritmos(
-        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_resolvedor_referencia(), deposito()
+        construir_repositorio_escuelas(), construir_fuente_matriz(), construir_resolvedor_referencia(), deposito(),
+        construir_aplicar_velocidades(),
     )

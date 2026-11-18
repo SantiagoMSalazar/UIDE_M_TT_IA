@@ -4,6 +4,8 @@ import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { RepositorioEjecuciones } from '../../../aplicacion/repositorio-ejecuciones';
+import { RepositorioVias } from '../../../aplicacion/repositorio-vias';
+import { Corredor, EstadoVias } from '../../../dominio/via';
 import { Ejecucion, GeometriaRuta, PARAMETROS_POR_DEFECTO, Ruta } from '../../../dominio/ejecucion';
 import { MapaRutas } from '../../organismos/mapa-rutas/mapa-rutas';
 import { PaginaRutas } from './pagina-rutas';
@@ -13,6 +15,7 @@ class MapaFalso {
   readonly rutas = input<Ruta[]>([]);
   readonly geometrias = input<GeometriaRuta[]>([]);
   readonly seleccionada = input<number | null>(null);
+  readonly corredores = input<Corredor[]>([]);
 }
 
 /** Crea una ruta de prueba con una parada por escuela indicada. */
@@ -44,6 +47,32 @@ const ejecucion: Ejecucion = {
     ruta(2, 1, 2, ['10H00003']),
     ruta(3, 2, 1, ['10H00004', '10H00005', '10H00006']),
   ],
+  version_velocidades: '93a37a7e',
+  vias: [
+    { id: 'a', descripcion: 'IBARRA - IMBAYA - URCUQUI', estado: 'HABILITADA' },
+    { id: 'b', descripcion: 'QUIROGA -OTAVALO', estado: 'CERRADA' },
+  ],
+};
+
+/** Crea un corredor de prueba con su estado oficial y, si se da, el forzado. */
+function corredor(id: string, descripcion: string, forzado: Corredor['estado_forzado'] = null): Corredor {
+  return {
+    id,
+    descripcion,
+    estado_oficial: 'HABILITADA',
+    estado_forzado: forzado,
+    estado_efectivo: forzado ?? 'HABILITADA',
+    observaciones: 'SN',
+    consultado_en: '2026-11-18T14:03:47+00:00',
+    geometria: [[0.3, -78.2], [0.31, -78.25]],
+  };
+}
+
+const vias: EstadoVias = {
+  actualizado: true,
+  aviso: null,
+  antiguedad_s: 0,
+  corredores: [corredor('a', 'IBARRA - IMBAYA - URCUQUI'), corredor('b', 'QUIROGA -OTAVALO', 'CERRADA')],
 };
 
 const geometrias: GeometriaRuta[] = [{ numero: 1, coordenadas: [[0.3517, -78.1222], [0.3, -78.1]] }];
@@ -52,6 +81,9 @@ interface Repositorio {
   ejecutar: (parametros: unknown) => Observable<Ejecucion>;
   obtener: (id: number) => Observable<Ejecucion>;
   geometrias: (id: number) => Observable<GeometriaRuta[]>;
+  consultar: () => Observable<EstadoVias>;
+  forzar: (id: string, estado: string) => Observable<Corredor>;
+  quitarForzado: (id: string) => Observable<Corredor>;
 }
 
 /** Renderiza la página con el repositorio indicado y, si se da, el id de la ruta. */
@@ -60,11 +92,18 @@ async function renderizar(repositorio: Partial<Repositorio>, id?: string) {
     ejecutar: vi.fn(() => of(ejecucion)),
     obtener: vi.fn(() => of(ejecucion)),
     geometrias: vi.fn(() => of(geometrias)),
+    consultar: vi.fn(() => of(vias)),
+    forzar: vi.fn(() => of(vias.corredores[0])),
+    quitarForzado: vi.fn(() => of(vias.corredores[1])),
     ...repositorio,
   };
   TestBed.configureTestingModule({
     imports: [PaginaRutas],
-    providers: [provideRouter([]), { provide: RepositorioEjecuciones, useValue: completo }],
+    providers: [
+      provideRouter([]),
+      { provide: RepositorioEjecuciones, useValue: completo },
+      { provide: RepositorioVias, useValue: completo },
+    ],
   });
   TestBed.overrideComponent(PaginaRutas, {
     remove: { imports: [MapaRutas] },
@@ -247,5 +286,88 @@ describe('PaginaRutas', () => {
     expect(pagina.querySelector('.mensaje-error')?.textContent).toContain('OSRM no responde');
     expect(pagina.querySelectorAll('.fila-ruta').length).toBe(3);
     expect(mapa(fixture).geometrias()).toEqual([]);
+  });
+
+  it('lista los corredores con su estado efectivo, marca los forzados y los dibuja en el mapa', async () => {
+    const { fixture, pagina } = await renderizar({});
+    const filas = textos(pagina, '.fila-via');
+    expect(filas.length).toBe(2);
+    expect(filas[0]).toContain('IBARRA - IMBAYA - URCUQUI');
+    expect(filas[0]).toContain('HABILITADA');
+    expect(filas[0]).not.toContain('Forzado');
+    expect(filas[1]).toContain('CERRADA');
+    expect(filas[1]).toContain('Forzado');
+    expect(pagina.querySelector('.panel-vias')?.textContent).toContain('Consulta del ECU 911');
+    expect(pagina.querySelector('.panel-vias')?.textContent).toContain('se aplica en la próxima ejecución');
+    expect(pagina.querySelector('.panel-vias__aviso')).toBeNull();
+    expect(mapa(fixture).corredores()).toEqual(vias.corredores);
+  });
+
+  it('avisa cuando el ECU 911 no respondió y se usa la última consulta guardada', async () => {
+    const { pagina } = await renderizar({
+      consultar: () => of({ ...vias, actualizado: false, aviso: 'ECU 911 no responde', antiguedad_s: 7200 }),
+    });
+    const aviso = pagina.querySelector('.panel-vias__aviso')!.textContent!;
+    expect(aviso).toContain('ECU 911 no responde');
+    expect(aviso).toContain('120 min');
+  });
+
+  it('fuerza un estado y quita el forzado, y después recarga las vías', async () => {
+    const { fixture, pagina, repositorio } = await renderizar({});
+    const selectores = pagina.querySelectorAll<HTMLSelectElement>('.fila-via select');
+    selectores[0].value = 'CERRADA';
+    selectores[0].dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(repositorio.forzar).toHaveBeenCalledWith('a', 'CERRADA');
+    expect(repositorio.consultar).toHaveBeenCalledTimes(2);
+    selectores[1].value = '';
+    selectores[1].dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(repositorio.quitarForzado).toHaveBeenCalledWith('b');
+    expect(repositorio.consultar).toHaveBeenCalledTimes(3);
+  });
+
+  it('muestra el error al forzar sin perder la lista', async () => {
+    const { fixture, pagina } = await renderizar({
+      forzar: () => throwError(() => ({ mensaje: 'Estado inválido: ABIERTA', campos: {} })),
+    });
+    const selector = pagina.querySelector<HTMLSelectElement>('.fila-via select')!;
+    selector.value = 'CERRADA';
+    selector.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(pagina.querySelector('.panel-vias')?.textContent).toContain('Estado inválido: ABIERTA');
+    expect(pagina.querySelectorAll('.fila-via').length).toBe(2);
+  });
+
+  it('muestra las escuelas sin acceso y los corredores cerrados del 409', async () => {
+    const { fixture, pagina } = await renderizar({
+      ejecutar: vi.fn(() =>
+        throwError(() => ({
+          mensaje: 'Las vías cerradas dejan sin acceso por carretera a 1 escuela(s)',
+          campos: {},
+          escuelas_sin_acceso: [{ amie: '10H00046', nombre: 'UE Intag' }],
+          corredores_cerrados: [{ id: 'b', descripcion: 'COTACACHI- APUELA-GARCIA MORENO' }],
+        })),
+      ),
+    });
+    await enviar(fixture);
+    const error = pagina.querySelector('.mensaje-error')!.textContent!;
+    expect(error).toContain('Las vías cerradas dejan sin acceso por carretera a 1 escuela(s)');
+    expect(error).toContain('Escuelas sin acceso por carretera');
+    expect(error).toContain('10H00046 · UE Intag');
+    expect(error).toContain('Corredores cerrados');
+    expect(error).toContain('COTACACHI- APUELA-GARCIA MORENO');
+  });
+
+  it('resume las vías que no estaban habilitadas cuando corrió la ejecución', async () => {
+    const { pagina } = await renderizar({}, '7');
+    const vias = textos(pagina, '.resumen-ejecucion__vias li');
+    expect(vias).toEqual([expect.stringContaining('QUIROGA -OTAVALO')]);
+    expect(vias[0]).toContain('CERRADA');
+  });
+
+  it('no lista vías en el resumen cuando todas estaban habilitadas', async () => {
+    const { pagina } = await renderizar({ obtener: () => of({ ...ejecucion, vias: [ejecucion.vias[0]] }) }, '7');
+    expect(pagina.querySelector('.resumen-ejecucion__vias')).toBeNull();
   });
 });

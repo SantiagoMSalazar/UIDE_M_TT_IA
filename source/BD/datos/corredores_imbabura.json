@@ -1,0 +1,166 @@
+{
+  "fuente": "ECU 911, GET https://ecu911.gob.ec/Services/WSVias/ViasWeb.php?estado=A&limit=1000&start=0 (Provincia IMBABURA, consulta del 2026-11-17)",
+  "metodo": "Cada corredor se traza con el servicio route de OSRM por sus lugares en orden. Un lugar con canton y parroquia se ubica en el promedio de las escuelas PAE registradas de esa parroquia (fn_centroide_parroquia); uno con latitud y longitud y manual true usa ese punto, tomado de la red OSM del OSRM local (cruces y vías con nombre que devuelve route con steps). Los lugares en omitidos no se usan como punto de paso; nota explica cada decisión. poblado true marca un pueblo (centro de parroquia o poblado): el estado del corredor no se aplica a los tramos a menos de RUTEO_RADIO_POBLADO_KM de él; poblado false es un punto sobre la vía o un destino sin calles urbanas y no recorta.",
+  "corredores": [
+    {
+      "id": "fe6efce0-4aa9-4330-8086-c5898d680842",
+      "descripcion": "IBARRA - LA ESPERANZA - RUMIPAMBA - ZULETA",
+      "lugares": [
+        {"nombre": "Ibarra", "canton": "IBARRA", "parroquia": "SAGRARIO", "poblado": true},
+        {"nombre": "La Esperanza", "canton": "IBARRA", "parroquia": "LA ESPERANZA", "poblado": true},
+        {"nombre": "Zuleta", "latitud": 0.22917, "longitud": -78.08864, "manual": true, "poblado": true}
+      ],
+      "omitidos": ["Rumipamba"],
+      "nota": "Zuleta no es parroquia (pertenece a Angochagua); se usa el inicio del camino 'Zuleta Alto-La Cocha' al final de la vía 'Carrera Galo Plaza Lasso' desde La Esperanza. Rumipamba no tiene ubicación verificable; queda en el tramo La Esperanza - Zuleta. Ibarra, La Esperanza y Zuleta (punto en su calle principal) son pueblos y recortan."
+    },
+    {
+      "id": "f852d842-2730-4d9c-ba3e-e3958a8fc68b",
+      "descripcion": "E35 IBARRA - E35 AMBUQUI - E35 JUNCAL",
+      "lugares": [
+        {"nombre": "Ibarra", "canton": "IBARRA", "parroquia": "SAGRARIO", "poblado": true},
+        {"nombre": "Ambuquí", "canton": "IBARRA", "parroquia": "AMBUQUI", "poblado": true},
+        {"nombre": "El Juncal", "latitud": 0.43398, "longitud": -77.96654, "manual": true, "poblado": false}
+      ],
+      "nota": "El Juncal no es parroquia; se usa el fin de la E35 'Vía Ibarra - El Juncal' donde empieza la 'Vía Pimampiro - El Juncal'. Ibarra y Ambuquí son pueblos; El Juncal es un cruce sobre la E35 y no recorta, para que el cierre cubra la E35 hasta el final."
+    },
+    {
+      "id": "d58eb33d-5ad7-4c6c-ada7-b1c2a78f5afb",
+      "descripcion": "E35 CAJAS - GONZALEZ SUAREZ - SAN RAFAEL - OTAVALO",
+      "lugares": [
+        {"nombre": "Cajas", "latitud": 0.13385, "longitud": -78.18561, "manual": true, "poblado": false},
+        {"nombre": "González Suárez", "canton": "OTAVALO", "parroquia": "GONZALEZ SUAREZ", "poblado": true},
+        {"nombre": "San Rafael", "canton": "OTAVALO", "parroquia": "SAN RAFAEL", "poblado": true},
+        {"nombre": "Otavalo", "canton": "OTAVALO", "parroquia": "JORDAN", "poblado": true}
+      ],
+      "nota": "Cajas es el redondel donde la E35 'Vía Otavalo Cajas' pasa a la E282 'Vía Cajas Tabacundo'. Otavalo se ubica con su parroquia urbana Jordán. Cajas es un redondel sobre la vía y no recorta; González Suárez, San Rafael y Otavalo son pueblos."
+    },
+    {
+      "id": "b869e3df-a531-4a4b-a374-ed6698aa0d7b",
+      "descripcion": "QUIROGA -OTAVALO",
+      "lugares": [
+        {"nombre": "Quiroga", "canton": "COTACACHI", "parroquia": "QUIROGA", "poblado": true},
+        {"nombre": "Otavalo", "canton": "OTAVALO", "parroquia": "JORDAN", "poblado": true}
+      ],
+      "nota": "Quiroga y Otavalo son pueblos y recortan."
+    },
+    {
+      "id": "a211cf8b-2d78-4fa6-bde7-9f8f0644c7f1",
+      "descripcion": "VIA JUNCAL - PIMAMPIRO- CHALGUAYACO",
+      "lugares": [
+        {"nombre": "El Juncal", "latitud": 0.43398, "longitud": -77.96654, "manual": true, "poblado": false},
+        {"nombre": "Pimampiro", "canton": "PIMAMPIRO", "parroquia": "PIMAMPIRO", "poblado": true}
+      ],
+      "omitidos": ["Chalguayaco"],
+      "nota": "Chalguayaco no es parroquia y no tiene ubicación verificable; el corredor se traza de El Juncal a Pimampiro. El Juncal es un cruce sobre la E35 y no recorta; Pimampiro es pueblo."
+    },
+    {
+      "id": "6aeaf6c0-b8a9-4617-8e02-23cd5f6697e9",
+      "descripcion": "IBARRA -ATUNTAQUI - OTAVALO (PANAMERICANA ANTIGUA)",
+      "lugares": [
+        {"nombre": "Ibarra", "canton": "IBARRA", "parroquia": "SAGRARIO", "poblado": true},
+        {"nombre": "Atuntaqui", "canton": "ANTONIO ANTE", "parroquia": "ATUNTAQUI", "poblado": true},
+        {"nombre": "Otavalo", "canton": "OTAVALO", "parroquia": "JORDAN", "poblado": true}
+      ],
+      "nota": "El punto de Atuntaqui está en el centro urbano, así que la ruta entra por la vía antigua; comparte casi todo el trazado con la E35 Ibarra - Antonio Ante - Otavalo. Ibarra, Atuntaqui y Otavalo son pueblos y recortan."
+    },
+    {
+      "id": "651783ad-5350-42f1-8b2e-0edf1a5445a4",
+      "descripcion": "COTACACHI- APUELA-GARCIA MORENO",
+      "lugares": [
+        {"nombre": "Cotacachi", "canton": "COTACACHI", "parroquia": "SAGRARIO", "poblado": true},
+        {"nombre": "Apuela", "canton": "COTACACHI", "parroquia": "APUELA", "poblado": true},
+        {"nombre": "García Moreno", "latitud": 0.23532, "longitud": -78.62716, "manual": true, "poblado": false}
+      ],
+      "nota": "El centro de las 27 escuelas de García Moreno (Llurimagua) cae 2,9 km fuera de la red y OSRM daba 123 km desde Apuela; se usa el fin de la 'VÍA principal intag' en 'Via al Rosal' (33 km desde Apuela). Cotacachi y Apuela son pueblos; el punto de García Moreno es el fin de la vía, no su centro, y no recorta."
+    },
+    {
+      "id": "64d8ed08-adac-4746-95b2-c9cc047d2f63",
+      "descripcion": "LITA - LA CAROLINA",
+      "lugares": [
+        {"nombre": "Lita", "latitud": 0.86893, "longitud": -78.44907, "manual": true, "poblado": false},
+        {"nombre": "La Carolina", "canton": "IBARRA", "parroquia": "CAROLINA", "poblado": true}
+      ],
+      "nota": "El centro de las escuelas de Lita cae 1,1 km fuera de la red y la ruta salía por Río Verde; se usa el empalme con la E10 'Vía San Lorenzo' junto a Lita. El empalme de Lita es un punto sobre la vía y no recorta; La Carolina es pueblo."
+    },
+    {
+      "id": "5dad3eec-9369-4636-9032-4b93d23987eb",
+      "descripcion": "E35 IBARRA - E35 ANTONIO ANTE - E35 OTAVALO",
+      "lugares": [
+        {"nombre": "Ibarra", "canton": "IBARRA", "parroquia": "SAGRARIO", "poblado": true},
+        {"nombre": "E35 Antonio Ante", "latitud": 0.32241, "longitud": -78.21934, "manual": true, "poblado": false},
+        {"nombre": "Otavalo", "canton": "OTAVALO", "parroquia": "JORDAN", "poblado": true}
+      ],
+      "nota": "Antonio Ante se ubica sobre la E35 'Vía Atuntaqui Otavalo' a la altura de Atuntaqui, para no entrar al centro urbano; es un punto sobre la vía y no recorta. Ibarra y Otavalo son pueblos."
+    },
+    {
+      "id": "5d112ae5-7d1a-45e2-8c0b-81f23280cfad",
+      "descripcion": "ATUNTAQUI - LA MERCED - COTACACHI",
+      "lugares": [
+        {"nombre": "Atuntaqui", "canton": "ANTONIO ANTE", "parroquia": "ATUNTAQUI", "poblado": true},
+        {"nombre": "Cotacachi", "canton": "COTACACHI", "parroquia": "SAGRARIO", "poblado": true}
+      ],
+      "omitidos": ["La Merced"],
+      "nota": "La Merced no es parroquia de Antonio Ante ni de Cotacachi (La Merced de Buenos Aires está en Urcuquí, fuera del trayecto); el corredor se traza de Atuntaqui a Cotacachi. Atuntaqui y Cotacachi son pueblos y recortan."
+    },
+    {
+      "id": "5856b903-7f6a-46f8-aa14-b9145af161fe",
+      "descripcion": "IBARRA - IMBAYA - URCUQUI",
+      "lugares": [
+        {"nombre": "Ibarra", "canton": "IBARRA", "parroquia": "SAGRARIO", "poblado": true},
+        {"nombre": "Imbaya", "canton": "ANTONIO ANTE", "parroquia": "IMBAYA (SAN LUIS DE COBUENDO)", "poblado": true},
+        {"nombre": "Urcuquí", "canton": "SAN MIGUEL DE URCUQUI", "parroquia": "URCUQUI", "poblado": true}
+      ],
+      "nota": "Ibarra, Imbaya y Urcuquí son pueblos y recortan."
+    },
+    {
+      "id": "3eccd3e5-7dea-423b-8de3-813cbb3e33bc",
+      "descripcion": "ATUNTAQUI - IMANTAG - COTACACHI",
+      "lugares": [
+        {"nombre": "Atuntaqui", "canton": "ANTONIO ANTE", "parroquia": "ATUNTAQUI", "poblado": true},
+        {"nombre": "Imantag", "canton": "COTACACHI", "parroquia": "IMANTAG", "poblado": true},
+        {"nombre": "Cotacachi", "canton": "COTACACHI", "parroquia": "SAGRARIO", "poblado": true}
+      ],
+      "nota": "El centro de las escuelas de Imantag queda al final de un ramal; el trazado puede ir y volver por él. Atuntaqui, Imantag y Cotacachi son pueblos y recortan."
+    },
+    {
+      "id": "3c39a14a-0b02-4f46-8231-15d856a26d6e",
+      "descripcion": "OTAVALO - TANGALI - SELVA ALEGRE",
+      "lugares": [
+        {"nombre": "Otavalo", "canton": "OTAVALO", "parroquia": "JORDAN", "poblado": true},
+        {"nombre": "Tangalí", "latitud": 0.26293, "longitud": -78.30706, "manual": true, "poblado": false}
+      ],
+      "omitidos": ["Selva Alegre"],
+      "nota": "Tangalí no es parroquia (está en San José de Quichinche, cuyo centro de escuelas alargaba la ruta); se usa el punto de la red más cercano a las termas. La red OSM para auto no une Tangalí con Selva Alegre (OSRM daba 94 km por Apuela), así que solo se traza Otavalo - Tangalí. Otavalo es pueblo; Tangalí es un punto sobre la vía junto a las termas y no recorta."
+    },
+    {
+      "id": "28f892e1-0db8-46f0-9b0f-999ce50cc09f",
+      "descripcion": "COTACACHI - CUICOCHA - LAGUNA DE CUICOCHA",
+      "lugares": [
+        {"nombre": "Cotacachi", "canton": "COTACACHI", "parroquia": "SAGRARIO", "poblado": true},
+        {"nombre": "Cuicocha", "latitud": 0.29109, "longitud": -78.34195, "manual": true, "poblado": false},
+        {"nombre": "Laguna de Cuicocha", "latitud": 0.29253, "longitud": -78.35246, "manual": true, "poblado": false}
+      ],
+      "nota": "Cuicocha es el fin de la 'Vía Cuicocha' donde empieza la 'Vía a Intag'; la laguna es el desvío 'Via Cuicocha' hacia la orilla. Cotacachi es pueblo; Cuicocha y la laguna son puntos sobre la vía y no recortan."
+    },
+    {
+      "id": "25a49587-753b-4a97-8b8c-81a060086249",
+      "descripcion": "E35 OTAVALO - PINSAQUI - COTACACHI",
+      "lugares": [
+        {"nombre": "Otavalo", "canton": "OTAVALO", "parroquia": "JORDAN", "poblado": true},
+        {"nombre": "Pinsaquí", "latitud": 0.27281, "longitud": -78.23991, "manual": true, "poblado": false},
+        {"nombre": "Cotacachi", "canton": "COTACACHI", "parroquia": "SAGRARIO", "poblado": true}
+      ],
+      "nota": "Pinsaquí es la salida de la E35 'Via Otavalo Atuntaqui' hacia la 'Via Cotacachi'; es un punto sobre la vía y no recorta. Otavalo y Cotacachi son pueblos."
+    },
+    {
+      "id": "1bac073d-3d0b-42c8-a652-c3df427dc2d4",
+      "descripcion": "SALINAS-LA CAROLINA-LITA E10",
+      "lugares": [
+        {"nombre": "Salinas", "canton": "IBARRA", "parroquia": "SALINAS", "poblado": true},
+        {"nombre": "La Carolina", "canton": "IBARRA", "parroquia": "CAROLINA", "poblado": true},
+        {"nombre": "Lita", "latitud": 0.86893, "longitud": -78.44907, "manual": true, "poblado": false}
+      ],
+      "nota": "Lita usa el mismo empalme con la E10 que el corredor LITA - LA CAROLINA y no recorta; Salinas y La Carolina son pueblos."
+    }
+  ]
+}

@@ -15,4 +15,12 @@
       }
     </ul>
   }
+  @if (viasNoHabilitadas().length) {
+    <h2 class="sobretitulo">Vías no habilitadas en esta ejecución</h2>
+    <ul class="resumen-ejecucion__vias">
+      @for (via of viasNoHabilitadas(); track via.id) {
+        <li><span>{{ via.descripcion }}</span> <app-estado-via [estado]="via.estado" /></li>
+      }
+    </ul>
+  }
 </section>

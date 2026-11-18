@@ -3,11 +3,12 @@ from dataclasses import replace
 
 import pytest
 
-from ruteo.aplicacion.puertos import Ejecucion, Institucion, Parada, RutaProgramada
+from ruteo.aplicacion.puertos import EstadoOficialVia, Ejecucion, Institucion, Parada, RutaProgramada, ViaEjecucion
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario, Escuela, Punto
 from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
 from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
+from ruteo.infraestructura.repositorio_vias import RepositorioViasPostgres
 
 pytestmark = [pytest.mark.integracion, pytest.mark.django_db]
 
@@ -50,3 +51,22 @@ def prueba_cada_guardado_tiene_su_id_y_uno_desconocido_devuelve_none(repositorio
     assert primero != segundo
     assert repositorio.obtener(primero).incumplimientos == ()
     assert repositorio.obtener(segundo + 1000) is None
+
+
+def prueba_guarda_y_lee_la_version_de_velocidades_y_el_estado_de_cada_corredor(repositorio) -> None:
+    """Las funciones de vías de la ejecución guardan la versión y el estado por corredor, ignoran ids desconocidos y leen la base vacía."""
+    vias = RepositorioViasPostgres()
+    vias.registrar("id-b", "IBARRA - PIMAMPIRO", ((0.35, -78.12), (0.39, -77.94)), ((5, 6), (6, 5)))
+    vias.registrar("id-a", "COTACACHI - APUELA", ((0.29, -78.26), (0.38, -78.48)), ((1, 2), (2, 1)))
+    vias.guardar_consulta([EstadoOficialVia("id-a", "a", "HABILITADA", "")])
+    vias.forzar("id-a", "CERRADA")
+    con_vias = replace(
+        EJECUCION, version_velocidades="a" * 64,
+        vias=(ViaEjecucion("id-a", "COTACACHI - APUELA", "CERRADA"), ViaEjecucion("id-b", "IBARRA - PIMAMPIRO", None)),
+    )
+
+    identificador = repositorio.guardar(replace(con_vias, vias=(*con_vias.vias, ViaEjecucion("id-x", "x", "CERRADA"))))
+    base = repositorio.guardar(EJECUCION)
+
+    assert repositorio.obtener(identificador) == replace(con_vias, id=identificador)
+    assert (repositorio.obtener(base).version_velocidades, repositorio.obtener(base).vias) == ("", ())

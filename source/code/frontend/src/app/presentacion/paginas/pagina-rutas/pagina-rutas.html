@@ -1,5 +1,11 @@
 <app-plantilla-mapa>
-  <app-mapa-rutas mapa [rutas]="rutasVisibles()" [geometrias]="geometrias()" [seleccionada]="seleccionada()" />
+  <app-mapa-rutas
+    mapa
+    [rutas]="rutasVisibles()"
+    [geometrias]="geometrias()"
+    [seleccionada]="seleccionada()"
+    [corredores]="vias()?.corredores ?? []"
+  />
   <header class="panel-flotante__encabezado">
     <span class="sobretitulo">Planificación de rutas · ACO</span>
     <h1>{{ ejecucion() ? 'Ejecución ' + ejecucion()!.id : 'Nueva ejecución' }}</h1>
@@ -10,8 +16,27 @@
     (ejecutar)="ejecutar($event)"
   />
   @if (error(); as error) {
-    <p class="mensaje-error">{{ error.mensaje }}</p>
+    <div class="mensaje-error">
+      <p>{{ error.mensaje }}</p>
+      @if (error.escuelas_sin_acceso?.length) {
+        <strong>Escuelas sin acceso por carretera</strong>
+        <ul>
+          @for (escuela of error.escuelas_sin_acceso; track escuela.amie) {
+            <li>{{ escuela.amie }} · {{ escuela.nombre }}</li>
+          }
+        </ul>
+      }
+      @if (error.corredores_cerrados?.length) {
+        <strong>Corredores cerrados vigentes</strong>
+        <ul>
+          @for (corredor of error.corredores_cerrados; track corredor.id) {
+            <li>{{ corredor.descripcion }}</li>
+          }
+        </ul>
+      }
+    </div>
   }
+  <app-panel-vias [estado]="vias()" [error]="errorVias()" (forzar)="forzarVia($event)" (quitar)="quitarForzado($event)" />
   @if (ejecucion(); as ejecucion) {
     <app-resumen-ejecucion [ejecucion]="ejecucion" />
     <app-panel-rutas

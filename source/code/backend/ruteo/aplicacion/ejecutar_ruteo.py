@@ -2,7 +2,11 @@
 from dataclasses import replace
 from time import perf_counter
 
-from ruteo.aplicacion.puertos import Ejecucion, FuenteMatriz, Parada, RepositorioEjecuciones, RepositorioEscuelas, RutaProgramada
+from ruteo.aplicacion.puertos import (
+    Ejecucion, ErrorFuenteMatriz, EscuelasSinAcceso, FuenteMatriz, Parada, RepositorioEjecuciones, RepositorioEscuelas,
+    RutaProgramada, ViaEjecucion,
+)
+from ruteo.aplicacion.vias import AplicarVelocidades, Velocidades
 from ruteo.dominio.aco import ParametrosAco, resolver_aco
 from ruteo.dominio.evaluacion import distancia_ruta_m, evaluar, fines_de_servicio_s, planificar_cronograma
 from ruteo.dominio.modelo import Escenario, Instancia, Punto
@@ -13,32 +17,44 @@ class SinEscuelasRegistradas(Exception):
 
 
 def armar_instancia(
-    repositorio: RepositorioEscuelas, fuente: FuenteMatriz, deposito: Punto, escenario: Escenario
-) -> Instancia:
-    """Arma la instancia con las escuelas registradas y la matriz que empieza en el depósito."""
+    repositorio: RepositorioEscuelas, fuente: FuenteMatriz, deposito: Punto, escenario: Escenario,
+    velocidades: AplicarVelocidades,
+) -> tuple[Instancia, Velocidades]:
+    """Arma la instancia con las escuelas registradas y la matriz desde el depósito pedida con las velocidades de las vías aplicadas."""
     escuelas = repositorio.listar()
     if not escuelas:
         raise SinEscuelasRegistradas(
             "no hay escuelas PAE registradas; impórtelas con manage.py importar_instituciones"
         )
-    distancias, tiempos = fuente.obtener([deposito, *(escuela.ubicacion for escuela in escuelas)])
-    return Instancia(deposito, escuelas, distancias, tiempos, escenario)
+    with velocidades.aplicadas() as aplicadas:
+        try:
+            distancias, tiempos = fuente.obtener([deposito, *(escuela.ubicacion for escuela in escuelas)], aplicadas.version)
+        except ErrorFuenteMatriz as error:
+            if not error.inaccesibles:
+                raise
+            raise EscuelasSinAcceso(
+                tuple(escuelas[i - 1] for i in error.inaccesibles),
+                tuple(c for c in aplicadas.corredores if c.estado_efectivo == "CERRADA"),
+            ) from error
+    return Instancia(deposito, escuelas, distancias, tiempos, escenario), aplicadas
 
 
 class EjecutarRuteo:
     def __init__(
-        self, repositorio: RepositorioEscuelas, fuente: FuenteMatriz, ejecuciones: RepositorioEjecuciones, deposito: Punto
+        self, repositorio: RepositorioEscuelas, fuente: FuenteMatriz, ejecuciones: RepositorioEjecuciones, deposito: Punto,
+        velocidades: AplicarVelocidades,
     ) -> None:
-        """Recibe los repositorios de escuelas y ejecuciones, la fuente de matrices y la ubicación del depósito."""
+        """Recibe los repositorios de escuelas y ejecuciones, la fuente de matrices, el depósito y la aplicación de velocidades."""
         self._repositorio = repositorio
         self._fuente = fuente
         self._ejecuciones = ejecuciones
         self._deposito = deposito
+        self._velocidades = velocidades
 
     def ejecutar(self, escenario: Escenario, parametros: ParametrosAco) -> Ejecucion:
-        """Resuelve el escenario con ACO, guarda la solución evaluada con su cronograma y la devuelve con su id."""
+        """Resuelve el escenario con ACO, guarda la solución evaluada con su cronograma y el estado de vías usado, y la devuelve con su id."""
         inicio = perf_counter()
-        instancia = armar_instancia(self._repositorio, self._fuente, self._deposito, escenario)
+        instancia, velocidades = armar_instancia(self._repositorio, self._fuente, self._deposito, escenario, self._velocidades)
         escuelas = instancia.escuelas
         evaluacion = evaluar(instancia, resolver_aco(instancia, parametros))
         rutas = tuple(
@@ -51,5 +67,7 @@ class EjecutarRuteo:
         ejecucion = Ejecucion(
             escenario, parametros, evaluacion.factible, evaluacion.distancia_total_m,
             perf_counter() - inicio, evaluacion.incumplimientos, rutas,
+            vias=tuple(ViaEjecucion(c.id_ecu911, c.descripcion, c.estado_efectivo) for c in velocidades.corredores),
+            version_velocidades=velocidades.version,
         )
         return replace(ejecucion, id=self._ejecuciones.guardar(ejecucion))

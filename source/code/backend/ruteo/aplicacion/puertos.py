@@ -1,10 +1,15 @@
 """Puertos que el motor de ruteo necesita de la infraestructura."""
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from datetime import datetime
 
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario, Escuela, Instancia, Punto, Ruta
+from ruteo.dominio.vias import Fila, Par, estado_efectivo
+
+Coordenadas = tuple[tuple[float, float], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +36,13 @@ class RutaProgramada:
 
 
 @dataclass(frozen=True, slots=True)
+class ViaEjecucion:
+    id_ecu911: str
+    descripcion: str
+    estado: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class Ejecucion:
     escenario: Escenario
     parametros: ParametrosAco
@@ -40,9 +52,58 @@ class Ejecucion:
     incumplimientos: tuple[str, ...]
     rutas: tuple[RutaProgramada, ...]
     id: int | None = None
+    vias: tuple[ViaEjecucion, ...] = ()
+    version_velocidades: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class EstadoOficialVia:
+    id_ecu911: str
+    descripcion: str
+    estado: str
+    observaciones: str
+
+
+@dataclass(frozen=True, slots=True)
+class CorredorVial:
+    id_ecu911: str
+    descripcion: str
+    estado_oficial: str | None
+    estado_forzado: str | None
+    observaciones: str | None
+    consultado_en: datetime | None
+    geometria: Coordenadas
+
+    @property
+    def estado_efectivo(self) -> str | None:
+        """Estado forzado si existe; si no, el oficial."""
+        return estado_efectivo(self.estado_oficial, self.estado_forzado)
+
+
+@dataclass(frozen=True, slots=True)
+class TrazadoRuta:
+    geometria: Coordenadas
+    nodos: tuple[tuple[int, ...], ...]
+    distancia_m: float
+    puntos_nodos: tuple[tuple[Punto, ...], ...]
 
 
 class ErrorFuenteMatriz(Exception):
+    def __init__(self, mensaje: str, inaccesibles: tuple[int, ...] = ()) -> None:
+        """Guarda el mensaje y los índices de los puntos sin ruta desde o hacia el primero, si los hay."""
+        super().__init__(mensaje)
+        self.inaccesibles = inaccesibles
+
+
+class EscuelasSinAcceso(ErrorFuenteMatriz):
+    def __init__(self, escuelas: tuple[Escuela, ...], corredores_cerrados: tuple[CorredorVial, ...]) -> None:
+        """Guarda las escuelas sin acceso por carretera y los corredores cerrados vigentes."""
+        super().__init__(f"las vías cerradas dejan sin acceso por carretera a {len(escuelas)} escuela(s)")
+        self.escuelas = escuelas
+        self.corredores_cerrados = corredores_cerrados
+
+
+class ErrorFuenteVias(Exception):
     pass
 
 
@@ -62,14 +123,65 @@ class RepositorioEscuelas(ABC):
 
 class FuenteMatriz(ABC):
     @abstractmethod
-    def obtener(self, puntos: Sequence[Punto]) -> tuple[list[list[float]], list[list[float]]]:
-        """Devuelve las matrices de distancias en metros y tiempos en segundos entre los puntos, en su orden."""
+    def obtener(self, puntos: Sequence[Punto], version: str = "") -> tuple[list[list[float]], list[list[float]]]:
+        """Devuelve las matrices de distancias en metros y tiempos en segundos entre los puntos, en su orden, con esa versión de velocidades."""
+
+
+class AplicadorVelocidades(ABC):
+    @abstractmethod
+    def aplicar(self, filas: Sequence[Fila], version: str) -> AbstractContextManager[None]:
+        """Aplica las velocidades en OSRM y las mantiene sin otras aplicaciones mientras dura el contexto, o lanza ErrorFuenteMatriz."""
 
 
 class FuenteGeometria(ABC):
     @abstractmethod
     def trazar(self, puntos: Sequence[Punto]) -> list[tuple[float, float]]:
         """Devuelve la polilínea por calles que recorre los puntos en orden, como pares (latitud, longitud)."""
+
+
+class FuenteTrazado(ABC):
+    @abstractmethod
+    def trazar_con_nodos(self, puntos: Sequence[Punto]) -> TrazadoRuta:
+        """Devuelve la polilínea, los nodos OSM de cada tramo entre puntos consecutivos con la coordenada de cada uno y la distancia en metros."""
+
+
+class FuenteEstadoVias(ABC):
+    @abstractmethod
+    def consultar(self) -> tuple[EstadoOficialVia, ...]:
+        """Devuelve el estado oficial vigente de las vías de la provincia o lanza ErrorFuenteVias."""
+
+
+class RepositorioVias(ABC):
+    @abstractmethod
+    def centroide_parroquia(self, canton: str, parroquia: str) -> Punto | None:
+        """Devuelve el centro de las escuelas registradas de la parroquia o None si no tiene."""
+
+    @abstractmethod
+    def registrar(
+        self, id_ecu911: str, descripcion: str, geometria: Coordenadas, pares: Sequence[Par],
+        nodos: Sequence[tuple[int, Punto]] = (), poblados: Sequence[Punto] = (),
+    ) -> None:
+        """Guarda o actualiza el corredor con su geometría, reemplaza sus pares y pueblos de paso y guarda la coordenada de cada nodo."""
+
+    @abstractmethod
+    def guardar_consulta(self, estados: Sequence[EstadoOficialVia]) -> None:
+        """Guarda una consulta al ECU 911 con el estado oficial de cada corredor registrado."""
+
+    @abstractmethod
+    def listar(self) -> tuple[CorredorVial, ...]:
+        """Devuelve los corredores con el estado de la última consulta y su forzado, ordenados por id."""
+
+    @abstractmethod
+    def forzar(self, id_ecu911: str, estado: str | None) -> bool:
+        """Fija o, con None, quita el estado forzado; devuelve False si el corredor no existe."""
+
+    @abstractmethod
+    def tramos(self) -> tuple[tuple[str, int, int, Punto | None, Punto | None], ...]:
+        """Devuelve los pares de nodos (id, desde, hasta) de todos los corredores, ordenados, con la coordenada de cada nodo o None."""
+
+    @abstractmethod
+    def poblados(self) -> tuple[tuple[str, Punto], ...]:
+        """Devuelve los pueblos de paso (id, punto) de todos los corredores, ordenados."""
 
 
 class ResolvedorReferencia(ABC):

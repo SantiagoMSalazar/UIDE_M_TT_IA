@@ -1,0 +1,41 @@
+<details class="panel-vias">
+  <summary class="sobretitulo">Estado de vías · ECU 911</summary>
+  <p class="panel-vias__nota">
+    @if (estado()?.corredores?.[0]; as primero) {
+      Consulta del ECU 911: {{ formatearFecha(primero.consultado_en) }}
+    }
+    Un estado forzado se aplica en la próxima ejecución.
+  </p>
+  @if (estado()?.aviso; as aviso) {
+    <p class="panel-vias__aviso">
+      No se pudo consultar el ECU 911 ({{ aviso }}); se usa la consulta guardada de hace
+      {{ formatear(estado()!.antiguedad_s / 60) }} min.
+    </p>
+  }
+  @if (error(); as error) {
+    <p class="mensaje-error">{{ error }}</p>
+  }
+  <ul class="panel-vias__lista">
+    @for (corredor of estado()?.corredores ?? []; track corredor.id) {
+      <li class="fila-via">
+        <strong>{{ corredor.descripcion }}</strong>
+        <span class="fila-via__estado">
+          <app-estado-via [estado]="corredor.estado_efectivo" />
+          @if (corredor.estado_forzado) {
+            <span class="fila-via__forzado">Forzado</span>
+          }
+          <select
+            class="fila-via__control"
+            aria-label="Forzar estado"
+            (change)="cambiar(corredor.id, $any($event.target).value)"
+          >
+            <option value="" [selected]="!corredor.estado_forzado">Oficial ({{ corredor.estado_oficial }})</option>
+            @for (opcion of estados; track opcion) {
+              <option [value]="opcion" [selected]="corredor.estado_forzado === opcion">Forzar {{ opcion }}</option>
+            }
+          </select>
+        </span>
+      </li>
+    }
+  </ul>
+</details>

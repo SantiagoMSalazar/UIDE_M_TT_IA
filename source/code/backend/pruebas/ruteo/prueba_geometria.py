@@ -4,11 +4,15 @@ import pytest
 from django.urls import resolve
 from rest_framework.test import APIRequestFactory
 
-from pruebas.ruteo.prueba_ejecutar_ruteo import DEPOSITO, ESCUELAS, RepositorioEjecucionesMemoria
-from ruteo.aplicacion.puertos import Ejecucion, ErrorFuenteMatriz, FuenteGeometria, Parada, RutaProgramada
+from pruebas.ruteo.prueba_ejecutar_ruteo import DEPOSITO, ESCUELAS, RepositorioEjecucionesMemoria, velocidades
+from pruebas.ruteo.prueba_vias import A, B, RepositorioViasMemoria
+from ruteo.aplicacion.puertos import (
+    Ejecucion, ErrorFuenteMatriz, FuenteGeometria, Parada, RutaProgramada, ViaEjecucion,
+)
 from ruteo.aplicacion.trazar_geometrias import EjecucionInexistente, Geometria, TrazarGeometrias
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario, Punto
+from ruteo.dominio.vias import version_velocidades
 from ruteo.infraestructura.fuente_geometria_osrm import FuenteGeometriaOsrm
 from ruteo.presentacion.vistas import VistaGeometrias
 
@@ -34,7 +38,9 @@ def prueba_pide_la_ruta_completa_en_geojson_y_devuelve_latitud_longitud() -> Non
 
     assert coordenadas == [(0.3517, -78.1222), (0.34, -78.15), (0.3243, -78.2132)]
     assert peticiones[0].url.path == "/route/v1/driving/-78.1222,0.3517;-78.2132,0.3243"
-    assert dict(peticiones[0].url.params) == {"overview": "full", "geometries": "geojson"}
+    assert dict(peticiones[0].url.params) == {
+        "overview": "full", "geometries": "geojson", "continue_straight": "false"
+    }
 
 
 def prueba_falla_si_osrm_no_devuelve_la_ruta() -> None:
@@ -69,20 +75,32 @@ class FuenteRecta(FuenteGeometria):
         return [(p.latitud, p.longitud) for p in puntos]
 
 
+class FuenteRegistrada(FuenteRecta):
+    def __init__(self, eventos: list) -> None:
+        """Registra cada trazado en la lista de eventos dada."""
+        super().__init__()
+        self._eventos = eventos
+
+    def trazar(self, puntos):
+        """Anota el trazado y devuelve los mismos puntos."""
+        self._eventos.append("trazar")
+        return super().trazar(puntos)
+
+
 class FuenteCaida(FuenteGeometria):
     def trazar(self, puntos):
         """Simula que OSRM no responde."""
         raise ErrorFuenteMatriz("OSRM no responde")
 
 
-def guardar_ejecucion() -> RepositorioEjecucionesMemoria:
-    """Guarda una ejecución con dos rutas en desorden: la 2 con una escuela y la 1 con dos."""
+def guardar_ejecucion(vias: tuple[ViaEjecucion, ...] = ()) -> RepositorioEjecucionesMemoria:
+    """Guarda una ejecución con dos rutas en desorden, la 2 con una escuela y la 1 con dos, y el estado de vías dado."""
     rutas = (
         RutaProgramada(2, 1, 2, 5000.0, (Parada(ESCUELAS[2], 27000),)),
         RutaProgramada(1, 1, 1, 9000.0, (Parada(ESCUELAS[1], 27000), Parada(ESCUELAS[0], 28800))),
     )
     ejecuciones = RepositorioEjecucionesMemoria()
-    ejecuciones.guardar(Ejecucion(Escenario(), ParametrosAco(), True, 14000.0, 1.0, (), rutas))
+    ejecuciones.guardar(Ejecucion(Escenario(), ParametrosAco(), True, 14000.0, 1.0, (), rutas, vias=vias))
     return ejecuciones
 
 
@@ -90,7 +108,7 @@ def prueba_traza_cada_ruta_del_deposito_a_sus_escuelas_y_de_vuelta_en_orden_de_n
     """Cada ruta va depósito → paradas en orden → depósito y las geometrías salen ordenadas por número."""
     fuente = FuenteRecta()
 
-    geometrias = TrazarGeometrias(guardar_ejecucion(), fuente, DEPOSITO).ejecutar(1)
+    geometrias = TrazarGeometrias(guardar_ejecucion(), fuente, DEPOSITO, velocidades()).ejecutar(1)
 
     uno = [DEPOSITO, ESCUELAS[1].ubicacion, ESCUELAS[0].ubicacion, DEPOSITO]
     dos = [DEPOSITO, ESCUELAS[2].ubicacion, DEPOSITO]
@@ -102,12 +120,34 @@ def prueba_traza_cada_ruta_del_deposito_a_sus_escuelas_y_de_vuelta_en_orden_de_n
 def prueba_falla_si_la_ejecucion_no_existe() -> None:
     """Un id desconocido se informa con el mensaje exacto."""
     with pytest.raises(EjecucionInexistente, match=r"^no existe la ejecución 99$"):
-        TrazarGeometrias(RepositorioEjecucionesMemoria(), FuenteRecta(), DEPOSITO).ejecutar(99)
+        TrazarGeometrias(RepositorioEjecucionesMemoria(), FuenteRecta(), DEPOSITO, velocidades()).ejecutar(99)
+
+
+def prueba_traza_con_las_velocidades_de_la_ejecucion_y_no_con_las_vigentes() -> None:
+    """Rearma las filas con el estado de vías guardado en la ejecución, las aplica y traza todas las rutas antes de soltarlas."""
+    vias, eventos = RepositorioViasMemoria(), []
+    vias.forzar(B, "CERRADA")
+    ejecuciones = guardar_ejecucion((ViaEjecucion(A, "corredor a", "CERRADA"), ViaEjecucion(B, "corredor b", "HABILITADA")))
+
+    TrazarGeometrias(ejecuciones, FuenteRegistrada(eventos), DEPOSITO, velocidades(vias, eventos)).ejecutar(1)
+
+    filas = ((1, 2, 0), (2, 1, 0))
+    assert eventos == [("aplicar", filas, version_velocidades(filas)), "trazar", "trazar", "liberar"]
+
+
+def prueba_una_ejecucion_sin_estado_de_vias_traza_con_las_velocidades_base() -> None:
+    """Sin vías guardadas aplica la versión base vacía aunque haya corredores cerrados vigentes."""
+    vias, eventos = RepositorioViasMemoria(), []
+    vias.forzar(A, "CERRADA")
+
+    TrazarGeometrias(guardar_ejecucion(), FuenteRegistrada(eventos), DEPOSITO, velocidades(vias, eventos)).ejecutar(1)
+
+    assert eventos == [("aplicar", (), ""), "trazar", "trazar", "liberar"]
 
 
 def consultar(identificador: int, ejecuciones, fuente):
     """Invoca la vista de geometrías con adaptadores falsos y devuelve la respuesta."""
-    vista = VistaGeometrias.as_view(fabrica_caso_uso=lambda: TrazarGeometrias(ejecuciones, fuente, DEPOSITO))
+    vista = VistaGeometrias.as_view(fabrica_caso_uso=lambda: TrazarGeometrias(ejecuciones, fuente, DEPOSITO, velocidades()))
     return vista(APIRequestFactory().get(f"/api/ruteo/ejecuciones/{identificador}/geometrias/"), ejecucion_id=identificador)
 
 

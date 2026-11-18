@@ -23,14 +23,14 @@ class FuenteMatrizOsrm(FuenteMatriz):
         self._perfil = perfil
         self._max_puntos = max_puntos
 
-    def obtener(self, puntos: Sequence[Punto]) -> Matrices:
-        """Devuelve las matrices del caché o, si no están, las pide a OSRM y las guarda."""
+    def obtener(self, puntos: Sequence[Punto], version: str = "") -> Matrices:
+        """Devuelve las matrices del caché por puntos y versión de velocidades o, si no están, las pide a OSRM y las guarda."""
         if len(puntos) > self._max_puntos:
             raise ErrorMatrizOsrm(
                 f"OSRM admite como máximo {self._max_puntos} puntos por tabla y se pidieron {len(puntos)}"
             )
         coordenadas = ";".join(f"{p.longitud},{p.latitud}" for p in puntos)
-        clave = hashlib.sha256(f"{self._perfil}/{coordenadas}".encode()).hexdigest()
+        clave = hashlib.sha256(f"{self._perfil}/{coordenadas}{version and '/' + version}".encode()).hexdigest()
         guardadas = self._cache.buscar(clave)
         if guardadas is not None:
             return guardadas
@@ -39,7 +39,7 @@ class FuenteMatrizOsrm(FuenteMatriz):
         return distancias, tiempos
 
     def _consultar(self, coordenadas: str) -> Matrices:
-        """Pide la tabla a OSRM, falla si hay pares sin ruta y recorta a cero los valores negativos."""
+        """Pide la tabla a OSRM, falla si hay pares sin ruta indicando los puntos inaccesibles y recorta a cero los negativos."""
         respuesta = self._cliente.get(
             f"/table/v1/{self._perfil}/{coordenadas}", params={"annotations": "distance,duration"}
         )
@@ -58,7 +58,8 @@ class FuenteMatrizOsrm(FuenteMatriz):
         ]
         if sin_ruta:
             raise ErrorMatrizOsrm(
-                f"OSRM no encontró ruta en {len(sin_ruta)} pares de puntos; el primero es {sin_ruta[0][0]} -> {sin_ruta[0][1]}"
+                f"OSRM no encontró ruta en {len(sin_ruta)} pares de puntos; el primero es {sin_ruta[0][0]} -> {sin_ruta[0][1]}",
+                tuple(sorted({j for i, j in sin_ruta if i == 0} | {i for i, j in sin_ruta if j == 0})),
             )
         return (
             [[max(0.0, float(v)) for v in fila] for fila in distancias],

@@ -27,12 +27,12 @@ docker compose up -d --build
 | `basedatos` | 5432 | PostgreSQL 17 |
 | `osrm-descarga` | — | Descarga el extracto de Ecuador de Geofabrik (~120 MB) y termina |
 | `osrm-preparacion` | — | Preprocesa la red vial (`osrm-extract`, `osrm-partition`, `osrm-customize`) y termina |
-| `osrm` | 5000 | Servidor de ruteo OSRM (algoritmo MLD, matrices de hasta 500 puntos) |
+| `osrm` | 5000 | Servidor de ruteo OSRM (algoritmo MLD, matrices de hasta 500 puntos); `servir.sh` recustomiza la red cuando el backend pide otras velocidades de vías |
 | `backend` | 8000 | API Django; aplica las migraciones al iniciar |
 | `frontend` | 4200 | Angular (`ng serve`); reenvía `/api` al backend. http://localhost:4200 abre la planificación de rutas (`/rutas`); la salud está en `/salud` |
 
 El primer arranque tarda varios minutos por la descarga y el preprocesamiento. Los siguientes reutilizan el volumen `datos_osrm`.
-Para actualizar el mapa: `docker compose down` y `docker volume rm pae-ruteo_datos_osrm`.
+Para actualizar el mapa: `docker compose down` y `docker volume rm pae-ruteo_datos_osrm`. El volumen `velocidades_osrm` guarda las velocidades por tramo que el backend pide a OSRM.
 
 Comprobar que todo responde:
 
@@ -60,7 +60,7 @@ Ejecutar ACO (síncrono, unos 30 s con los valores por defecto):
 curl -X POST http://localhost:8000/api/ruteo/ejecuciones/ -H "Content-Type: application/json" -d '{"semilla": 0}'
 ```
 
-Campos opcionales: `vehiculos` (3), `dias_habiles` (10), `max_escuelas_por_ruta` (12), `hormigas` (20, máx. 100), `iteraciones` (150, máx. 1000) y `semilla` (0). Guarda la ejecución en PostgreSQL y responde `201`, con la cabecera `Location: /api/ruteo/ejecuciones/<id>/` y un JSON con `id`, `factible`, `incumplimientos`, `distancia_total_km`, `duracion_s`, `parametros` y cada ruta con `numero`, `dia`, `vehiculo`, `distancia_km` y sus `paradas` (`amie`, `nombre`, `latitud`, `longitud`, `fin_servicio`); `400` si un parámetro es inválido, `409` si no hay escuelas importadas y `503` si OSRM no entrega la matriz. La matriz se guarda en PostgreSQL y se reutiliza.
+Campos opcionales: `vehiculos` (3), `dias_habiles` (10), `max_escuelas_por_ruta` (12), `hormigas` (20, máx. 100), `iteraciones` (150, máx. 1000) y `semilla` (0). Guarda la ejecución en PostgreSQL y responde `201`, con la cabecera `Location: /api/ruteo/ejecuciones/<id>/` y un JSON con `id`, `factible`, `incumplimientos`, `distancia_total_km`, `duracion_s`, `parametros` y cada ruta con `numero`, `dia`, `vehiculo`, `distancia_km` y sus `paradas` (`amie`, `nombre`, `latitud`, `longitud`, `fin_servicio`), `version_velocidades` (SHA-256 de las velocidades de vías aplicadas; vacía con las velocidades base) y `vias`, el estado efectivo de cada corredor usado (`id`, `descripcion`, `estado`); `400` si un parámetro es inválido, `409` si no hay escuelas importadas o si las vías cerradas dejan escuelas sin acceso, y `503` si OSRM no entrega la matriz o no aplica las velocidades a tiempo. La matriz se guarda en PostgreSQL y se reutiliza mientras no cambien los puntos ni las velocidades.
 
 Consultar una ejecución guardada (mismo JSON que devolvió el `POST`; `404` con `{"detalle": "no existe la ejecución <id>"}` si no existe):
 
@@ -68,11 +68,40 @@ Consultar una ejecución guardada (mismo JSON que devolvió el `POST`; `404` con
 curl http://localhost:8000/api/ruteo/ejecuciones/1/
 ```
 
-Geometría por calles de cada ruta de una ejecución, para dibujarla en el mapa (servicio `route` de OSRM, depósito → escuelas en orden → depósito; no se guarda). Responde `200` con `[{"numero": 1, "coordenadas": [[lat, lon], ...]}, ...]` en el orden de `numero`, `404` con `{"detalle": "no existe la ejecución <id>"}` y `503` con `{"detalle": "<mensaje>"}` si OSRM falla:
+Geometría por calles de cada ruta de una ejecución, para dibujarla en el mapa (servicio `route` de OSRM, depósito → escuelas en orden → depósito; no se guarda). Se traza con las velocidades del estado de vías guardado en la ejecución (base si no tiene), que se vuelven a aplicar en OSRM bajo el mismo cerrojo, así que la primera consulta tras otro estado tarda unos 10 s más. Responde `200` con `[{"numero": 1, "coordenadas": [[lat, lon], ...]}, ...]` en el orden de `numero`, `404` con `{"detalle": "no existe la ejecución <id>"}` y `503` con `{"detalle": "<mensaje>"}` si OSRM falla:
 
 ```bash
 curl http://localhost:8000/api/ruteo/ejecuciones/1/geometrias/
 ```
+
+Estado de vías del ECU 911. Los 16 corredores de Imbabura están en `source/BD/datos/corredores_imbabura.json`, cada uno con sus lugares en orden (parroquia → centro de sus escuelas PAE, o coordenadas marcadas `manual`; `poblado` dice si el lugar es un pueblo o un punto sobre la vía; `nota` explica cada decisión). Trazarlos una vez con OSRM (se puede repetir y hay que repetirlo tras cambiar el catálogo o migrar; guarda la geometría, los pares de nodos OSM con la coordenada de cada nodo y los pueblos de cada corredor):
+
+```bash
+docker compose exec backend python manage.py trazar_corredores
+```
+
+Consultar el estado (consulta el ECU 911 en cada llamada y guarda la consulta; si el servicio falla responde con la última guardada, `actualizado: false`, el `aviso` y su `antiguedad_s`):
+
+```bash
+curl http://localhost:8000/api/ruteo/vias/
+```
+
+Responde `200` con `actualizado`, `aviso`, `antiguedad_s` y `corredores`, cada uno con `id` (del ECU 911), `descripcion`, `estado_oficial`, `estado_forzado`, `estado_efectivo` (el forzado si existe; si no, el oficial), `observaciones`, `consultado_en` y `geometria` (`[[lat, lon], ...]`). Forzar un estado para pruebas o demostraciones (`CERRADA`, `PARCIALMENTE HABILITADA`, `HABILITADA CON RESTRICCIÓN VEHICULAR` o `HABILITADA`) y quitarlo; ambos responden `200` con el corredor, `400` si el estado es inválido y `404` si el corredor no existe, con `{"detalle": "..."}`:
+
+```bash
+curl -X PUT http://localhost:8000/api/ruteo/vias/<id>/forzado/ -H "Content-Type: application/json" -d '{"estado": "CERRADA"}'
+curl -X DELETE http://localhost:8000/api/ruteo/vias/<id>/forzado/
+```
+
+Para OSRM, `CERRADA` vale 0 km/h en los tramos del corredor, `PARCIALMENTE HABILITADA` y `HABILITADA CON RESTRICCIÓN VEHICULAR` valen `RUTEO_VELOCIDAD_PARCIAL_KMH` (10 por defecto) y `HABILITADA` no cambia nada. El estado no se aplica a los tramos con sus dos nodos a `RUTEO_RADIO_POBLADO_KM` (1,5 km por defecto) o menos de un pueblo del corredor (`poblado: true`): solo afecta la carretera entre pueblos; los puntos sobre la vía no recortan. Variables del backend: `ECU911_URL` (`https://ecu911.gob.ec`), `ECU911_TIEMPO_ESPERA_SEGUNDOS` (`10`), `RUTEO_VELOCIDAD_PARCIAL_KMH` (`10`) y `RUTEO_RADIO_POBLADO_KM` (`1.5`).
+
+Cada `POST /api/ruteo/ejecuciones/` (y `comparar_algoritmos`) aplica el estado efectivo guardado antes de pedir la matriz: el backend escribe `velocidades.csv` y `version` en el volumen compartido `/velocidades`, y el servicio `osrm` (`source/code/osrm/servir.sh`, que revisa cada 2 s) restaura la geometría base, corre `osrm-customize --segment-speed-file` (sin archivo si no hay restricciones, para volver a las velocidades base), reinicia `osrm-routed` y anota la versión aplicada en `/datos/velocidades_aplicadas` (con una copia de su archivo en `/datos/velocidades_aplicadas.csv`). Si `osrm-customize` falla, lo registra en el log, vuelve a las últimas velocidades aplicadas, reinicia `osrm-routed` y no reintenta esa versión ni la marca como aplicada (el backend responde `503` al agotar la espera); si `osrm-routed` deja de correr, lo vuelve a arrancar. El backend espera esa versión y que OSRM responda; la primera ejecución tras un cambio tarda unos 10 s más (recustomizar Ecuador tarda unos 5 s) y, sin cambios, no espera. Un cerrojo de PostgreSQL impide que dos ejecuciones apliquen velocidades a la vez. Si un cierre deja escuelas sin ruta desde el depósito responde `409`:
+
+```json
+{"detalle": "las vías cerradas dejan sin acceso por carretera a 1 escuela(s)", "escuelas_sin_acceso": [{"amie": "10H00046", "nombre": "..."}], "corredores_cerrados": [{"id": "...", "descripcion": "..."}]}
+```
+
+Por el recorte urbano, cerrar un corredor no cierra las calles cercanas a sus pueblos; una escuela solo queda sin acceso si la carretera cerrada entre pueblos es su único camino.
 
 Comparar ACO y GWO con Clarke-Wright + 2-opt y con OR-Tools sobre la misma matriz (no guarda ejecuciones). Clarke-Wright y OR-Tools corren una vez (OR-Tools primero, con su límite de `ORTOOLS_LIMITE_SEGUNDOS`, 60 s por defecto); ACO (unos 30 s) y GWO (unos 35 s) corren una vez por semilla, así que la corrida por defecto de 5 semillas tarda unos 6 minutos. La comparación de la tesis usa 30 corridas (semillas 0 a 29, unos 35 minutos) y guarda el CSV en `source/code/backend/resultados/`, que está en `.gitignore`:
 
@@ -98,6 +127,9 @@ Opciones: `--semillas 0 1 2` elige las semillas de ACO y GWO (por defecto 0 a 4)
 | `OSRM_URL_EXTRACTO` | extracto de Ecuador en Geofabrik |
 | `RUTEO_DEPOSITO_LATITUD` / `RUTEO_DEPOSITO_LONGITUD` | `0.3517` / `-78.1222` (bodega hipotética en Ibarra) |
 | `ORTOOLS_LIMITE_SEGUNDOS` | `60` (tiempo de búsqueda de OR-Tools en `comparar_algoritmos`) |
+| `RUTEO_VELOCIDADES_ESPERA_SEGUNDOS` | `300` (espera máxima a que OSRM aplique las velocidades de vías; después responde `503`) |
+
+El backend también lee `RUTEO_VELOCIDADES_DIRECTORIO` (`/velocidades`) y `RUTEO_VELOCIDADES_APLICADAS` (`/osrm/velocidades_aplicadas`), fijadas por `docker-compose.yml`.
 
 ## Pruebas del backend
 

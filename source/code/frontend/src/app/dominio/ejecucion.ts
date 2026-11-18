@@ -1,3 +1,5 @@
+import { ViaEjecucion } from './via';
+
 export interface ParametrosEjecucion {
   vehiculos: number;
   dias_habiles: number;
@@ -31,6 +33,8 @@ export interface Ejecucion {
   duracion_s: number;
   parametros: ParametrosEjecucion;
   rutas: Ruta[];
+  version_velocidades: string;
+  vias: ViaEjecucion[];
 }
 
 export interface GeometriaRuta {
@@ -41,6 +45,8 @@ export interface GeometriaRuta {
 export interface ErrorRuteo {
   mensaje: string;
   campos: Partial<Record<keyof ParametrosEjecucion, string>>;
+  escuelas_sin_acceso?: { amie: string; nombre: string }[];
+  corredores_cerrados?: { id: string; descripcion: string }[];
 }
 
 export const PARAMETROS_POR_DEFECTO: ParametrosEjecucion = {

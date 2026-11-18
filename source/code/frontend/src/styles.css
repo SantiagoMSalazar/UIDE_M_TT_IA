@@ -14,6 +14,8 @@
   --gm-green-soft: #e6f4ea;
   --gm-red: #d93025;
   --gm-red-soft: #fce8e6;
+  --gm-amber: #b06000;
+  --gm-amber-soft: #fef7e0;
   --gm-sombra: 0 1px 3px #3c40434d, 0 4px 8px 3px #3c404326;
   --gm-font: 'Figtree', 'Roboto', system-ui, sans-serif;
   --gm-font-body: 'Roboto', system-ui, sans-serif;
@@ -76,6 +78,22 @@ body {
   font-size: 13px;
   color: var(--gm-red);
   background: var(--gm-red-soft);
+}
+
+.mensaje-error p {
+  margin: 0;
+}
+
+.mensaje-error strong {
+  display: block;
+  margin-top: 8px;
+}
+
+.mensaje-error ul {
+  max-height: 160px;
+  margin: 4px 0 0;
+  padding-left: 18px;
+  overflow-y: auto;
 }
 
 .plantilla-mapa {
@@ -216,7 +234,8 @@ body {
   color: var(--gm-ink-2);
 }
 
-.estado-solucion {
+.estado-solucion,
+.estado-via {
   display: inline-block;
   padding: 4px 10px;
   border-radius: 999px;
@@ -224,12 +243,19 @@ body {
   font-weight: 700;
 }
 
-.estado-solucion.factible {
+.estado-via {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.estado-solucion.factible,
+.estado-via.habilitada {
   color: var(--gm-green);
   background: var(--gm-green-soft);
 }
 
-.estado-solucion.no-factible {
+.estado-solucion.no-factible,
+.estado-via.cerrada {
   color: var(--gm-red);
   background: var(--gm-red-soft);
 }
@@ -243,6 +269,88 @@ body {
 
 .panel-rutas {
   margin-top: 16px;
+}
+
+.panel-vias {
+  margin-bottom: 16px;
+  border-top: 1px solid var(--gm-line);
+}
+
+.panel-vias summary {
+  cursor: pointer;
+}
+
+.panel-vias__nota,
+.panel-vias__aviso {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--gm-ink-2);
+}
+
+.panel-vias__aviso {
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.panel-vias__lista,
+.resumen-ejecucion__vias {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fila-via {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--gm-line);
+  font: 500 13px var(--gm-font-body);
+}
+
+.fila-via__estado {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.fila-via__forzado {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gm-tonal-ink);
+}
+
+.fila-via__control {
+  flex: 1 1 120px;
+  min-width: 0;
+  height: 28px;
+  border: 1px solid var(--gm-line);
+  border-radius: 8px;
+  font: 12px var(--gm-font-body);
+  color: var(--gm-ink);
+  background: var(--gm-surface);
+}
+
+.resumen-ejecucion__vias li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.estado-via.parcial,
+.panel-vias__aviso {
+  color: var(--gm-amber);
+  background: var(--gm-amber-soft);
+}
+
+.tooltip-texto {
+  display: block;
+  max-width: 280px;
+  white-space: pre-line;
 }
 
 .filtro-dias {
