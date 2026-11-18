@@ -13,11 +13,14 @@ from ruteo.infraestructura.fabrica import construir_trazar_corredores
 
 
 def leer_catalogo(ruta: Path) -> tuple[CorredorCatalogo, ...]:
-    """Lee el JSON del catálogo: cada lugar trae cantón y parroquia o latitud y longitud manuales."""
+    """Lee el JSON del catálogo: cada lugar trae cantón y parroquia o latitud y longitud manuales, y si es pueblo."""
     datos = json.loads(Path(ruta).read_text(encoding="utf-8"))
     return tuple(
         CorredorCatalogo(c["id"], c["descripcion"], tuple(
-            Lugar(l["nombre"], l.get("canton"), l.get("parroquia"), Punto(l["latitud"], l["longitud"]) if "latitud" in l else None)
+            Lugar(
+                l["nombre"], l.get("canton"), l.get("parroquia"),
+                Punto(l["latitud"], l["longitud"]) if "latitud" in l else None, l["poblado"] is True,
+            )
             for l in c["lugares"]
         ))
         for c in datos["corredores"]
@@ -25,7 +28,7 @@ def leer_catalogo(ruta: Path) -> tuple[CorredorCatalogo, ...]:
 
 
 class Command(BaseCommand):
-    help = "Traza cada corredor del catálogo con el servicio route de OSRM y guarda su geometría y pares de nodos OSM."
+    help = "Traza cada corredor del catálogo con OSRM y guarda su geometría, pares y coordenadas de nodos OSM y sus pueblos de paso."
 
     def add_arguments(self, parser) -> None:
         """Declara la ruta opcional del catálogo (por defecto datos/corredores_imbabura.json de source/BD)."""

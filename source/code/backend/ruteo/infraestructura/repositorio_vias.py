@@ -25,12 +25,15 @@ class RepositorioViasPostgres(RepositorioVias):
         latitud, longitud = self._consultar("SELECT * FROM fn_centroide_parroquia(%s, %s)", [canton, parroquia])[0]
         return None if latitud is None else Punto(latitud, longitud)
 
-    def registrar(self, id_ecu911: str, descripcion: str, geometria: Coordenadas, pares: Sequence[Par]) -> None:
-        """Invoca fn_registrar_corredor_vial con la geometría y los pares en JSON."""
-        self._consultar(
-            "SELECT fn_registrar_corredor_vial(%s, %s, %s::jsonb, %s::jsonb)",
-            [id_ecu911, descripcion, json.dumps(geometria), json.dumps(pares)],
-        )
+    def registrar(
+        self, id_ecu911: str, descripcion: str, geometria: Coordenadas, pares: Sequence[Par],
+        nodos: Sequence[tuple[int, Punto]] = (), poblados: Sequence[Punto] = (),
+    ) -> None:
+        """Invoca fn_registrar_corredor_vial_nodos con la geometría, los pares, los nodos y los pueblos en JSON."""
+        self._consultar("SELECT fn_registrar_corredor_vial_nodos(%s, %s, %s::jsonb, %s::jsonb, %s::jsonb, %s::jsonb)", [
+            id_ecu911, descripcion, json.dumps(geometria), json.dumps(pares),
+            json.dumps([(n, p.latitud, p.longitud) for n, p in nodos]), json.dumps([(p.latitud, p.longitud) for p in poblados]),
+        ])
 
     def guardar_consulta(self, estados: Sequence[EstadoOficialVia]) -> None:
         """Invoca fn_guardar_consulta_vias con el estado oficial de cada corredor en JSON."""
@@ -48,6 +51,13 @@ class RepositorioViasPostgres(RepositorioVias):
         """Invoca fn_forzar_estado_corredor y devuelve si el corredor existe."""
         return self._consultar("SELECT fn_forzar_estado_corredor(%s, %s)", [id_ecu911, estado])[0][0]
 
-    def tramos(self) -> tuple[tuple[str, int, int], ...]:
-        """Lee los pares de nodos de los corredores con fn_listar_tramos_corredores."""
-        return tuple(self._consultar("SELECT * FROM fn_listar_tramos_corredores()"))
+    def tramos(self) -> tuple[tuple[str, int, int, Punto | None, Punto | None], ...]:
+        """Lee los pares de nodos de los corredores y sus coordenadas con fn_listar_tramos_corredores_coordenadas."""
+        return tuple(
+            (i, desde, hasta, None if a is None else Punto(a, b), None if c is None else Punto(c, d))
+            for i, desde, hasta, a, b, c, d in self._consultar("SELECT * FROM fn_listar_tramos_corredores_coordenadas()")
+        )
+
+    def poblados(self) -> tuple[tuple[str, Punto], ...]:
+        """Lee los pueblos de paso de los corredores con fn_listar_poblados_corredores."""
+        return tuple((i, Punto(latitud, longitud)) for i, latitud, longitud in self._consultar("SELECT * FROM fn_listar_poblados_corredores()"))

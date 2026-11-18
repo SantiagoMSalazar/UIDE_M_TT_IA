@@ -42,7 +42,25 @@ def prueba_registrar_es_idempotente_y_reemplaza_los_pares(repositorio) -> None:
 
     corredor, = repositorio.listar()
     assert (corredor.descripcion, corredor.geometria) == ("COTACACHI - APUELA - GARCIA MORENO", ((0.1, -78.1), (0.2, -78.2)))
-    assert repositorio.tramos() == (("id-a", 5, 6), ("id-a", 6, 5))
+    assert repositorio.tramos() == (("id-a", 5, 6, None, None), ("id-a", 6, 5, None, None))
+    assert repositorio.poblados() == ()
+
+
+def prueba_registrar_guarda_nodos_y_pueblos_y_los_reemplaza(repositorio) -> None:
+    """Guarda la coordenada de cada nodo (compartida entre corredores) y los pueblos del corredor; registrar de nuevo los reemplaza."""
+    nodos = ((1, Punto(0.29, -78.26)), (2, Punto(0.3, -78.27)))
+    repositorio.registrar("id-a", "COTACACHI - APUELA", ((0.29, -78.26),), ((1, 2), (2, 1)), nodos, (Punto(0.3, -78.26),))
+    repositorio.registrar("id-b", "OTAVALO - COTACACHI", ((0.3, -78.27),), ((2, 3),), ((2, Punto(0.31, -78.27)),), ())
+    repositorio.registrar(
+        "id-a", "COTACACHI - APUELA", ((0.29, -78.26),), ((1, 2), (2, 1)), nodos[:1], (Punto(0.38, -78.48), Punto(0.3, -78.26))
+    )
+
+    assert repositorio.tramos() == (
+        ("id-a", 1, 2, Punto(0.29, -78.26), Punto(0.31, -78.27)),
+        ("id-a", 2, 1, Punto(0.31, -78.27), Punto(0.29, -78.26)),
+        ("id-b", 2, 3, Punto(0.31, -78.27), None),
+    )
+    assert repositorio.poblados() == (("id-a", Punto(0.3, -78.26)), ("id-a", Punto(0.38, -78.48)))
 
 
 def prueba_consulta_forzado_y_listado(repositorio) -> None:
@@ -65,8 +83,8 @@ def prueba_comando_traza_el_catalogo_de_forma_idempotente(repositorio, tmp_path,
     catalogo.write_text(json.dumps({"corredores": [{
         "id": "id-b", "descripcion": "COTACACHI - APUELA",
         "lugares": [
-            {"nombre": "Cotacachi", "canton": "COTACACHI", "parroquia": "SAGRARIO"},
-            {"nombre": "Apuela", "latitud": 0.3865, "longitud": -78.4874, "manual": True},
+            {"nombre": "Cotacachi", "canton": "COTACACHI", "parroquia": "SAGRARIO", "poblado": True},
+            {"nombre": "Apuela", "latitud": 0.3865, "longitud": -78.4874, "manual": True, "poblado": False},
         ],
     }]}), encoding="utf-8")
     osrm = FuenteGeometriaOsrm(httpx.Client(base_url="http://osrm:5000", transport=httpx.MockTransport(ruta_osrm)))
@@ -80,6 +98,8 @@ def prueba_comando_traza_el_catalogo_de_forma_idempotente(repositorio, tmp_path,
         call_command("trazar_corredores", str(catalogo), stdout=salida)
 
     assert "COTACACHI - APUELA: Cotacachi (0.30000, -78.26000) → Apuela (0.38650, -78.48740); 25.3 km; 6 pares" in salida.getvalue()
-    assert [t for t in repositorio.tramos() if t[0] == "id-b"] == [
+    assert [t[:3] for t in repositorio.tramos() if t[0] == "id-b"] == [
         ("id-b", 11, 12), ("id-b", 12, 11), ("id-b", 12, 13), ("id-b", 13, 12), ("id-b", 13, 14), ("id-b", 14, 13),
     ]
+    assert [t[3] for t in repositorio.tramos() if t[0] == "id-b"][:3:2] == [Punto(0.29, -78.26), Punto(0.35, -78.4)]
+    assert [(round(p.latitud, 6), p.longitud) for i, p in repositorio.poblados() if i == "id-b"] == [(0.3, -78.26)]
