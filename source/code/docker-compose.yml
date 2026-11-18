@@ -43,9 +43,11 @@ services:
 
   osrm:
     image: *imagen-osrm
-    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "500", "/datos/ecuador.osrm"]
+    entrypoint: ["/bin/sh", "/scripts/servir.sh"]
     volumes:
+      - ./osrm:/scripts:ro
       - datos_osrm:/datos
+      - velocidades_osrm:/velocidades:ro
     ports:
       - "5000:5000"
     depends_on:
@@ -66,10 +68,15 @@ services:
       RUTEO_DEPOSITO_LONGITUD: ${RUTEO_DEPOSITO_LONGITUD:--78.1222}
       ORTOOLS_LIMITE_SEGUNDOS: ${ORTOOLS_LIMITE_SEGUNDOS:-60}
       DIRECTORIO_BD: /bd
+      RUTEO_VELOCIDADES_DIRECTORIO: /velocidades
+      RUTEO_VELOCIDADES_APLICADAS: /osrm/velocidades_aplicadas
+      RUTEO_VELOCIDADES_ESPERA_SEGUNDOS: ${RUTEO_VELOCIDADES_ESPERA_SEGUNDOS:-300}
     command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"]
     volumes:
       - ./backend:/app
       - ../BD:/bd:ro
+      - velocidades_osrm:/velocidades
+      - datos_osrm:/osrm:ro
     ports:
       - "8000:8000"
     depends_on:
@@ -93,4 +100,5 @@ services:
 volumes:
   datos_postgres:
   datos_osrm:
+  velocidades_osrm:
   modulos_frontend:

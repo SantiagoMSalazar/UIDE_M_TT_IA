@@ -1,10 +1,13 @@
 """Casos de uso del estado de vías: trazado de corredores, consulta al ECU 911, forzado y velocidades para OSRM."""
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from ruteo.aplicacion.puertos import CorredorVial, ErrorFuenteVias, FuenteEstadoVias, FuenteTrazado, RepositorioVias
+from ruteo.aplicacion.puertos import (
+    AplicadorVelocidades, CorredorVial, ErrorFuenteVias, FuenteEstadoVias, FuenteTrazado, RepositorioVias,
+)
 from ruteo.dominio.modelo import Punto
 from ruteo.dominio.vias import ESTADOS, Fila, filas_velocidades, pares_consecutivos, version_velocidades
 
@@ -57,6 +60,7 @@ class EstadoVias:
 class Velocidades:
     filas: tuple[Fila, ...]
     version: str
+    corredores: tuple[CorredorVial, ...]
 
 
 def ahora() -> datetime:
@@ -145,7 +149,20 @@ class CalcularVelocidades:
         pares = defaultdict(list)
         for id_ecu911, desde, hasta in self._repositorio.tramos():
             pares[id_ecu911].append((desde, hasta))
-        filas = filas_velocidades(
-            ((c.estado_efectivo, pares[c.id_ecu911]) for c in self._repositorio.listar()), self._velocidad_parcial_kmh
-        )
-        return Velocidades(filas, version_velocidades(filas))
+        corredores = self._repositorio.listar()
+        filas = filas_velocidades(((c.estado_efectivo, pares[c.id_ecu911]) for c in corredores), self._velocidad_parcial_kmh)
+        return Velocidades(filas, version_velocidades(filas), corredores)
+
+
+class AplicarVelocidades:
+    def __init__(self, calcular: CalcularVelocidades, aplicador: AplicadorVelocidades) -> None:
+        """Recibe el cálculo de velocidades y el adaptador que las aplica en OSRM."""
+        self._calcular = calcular
+        self._aplicador = aplicador
+
+    @contextmanager
+    def aplicadas(self) -> Iterator[Velocidades]:
+        """Calcula las velocidades del estado efectivo y las mantiene aplicadas en OSRM mientras dura el contexto."""
+        velocidades = self._calcular.ejecutar()
+        with self._aplicador.aplicar(velocidades.filas, velocidades.version):
+            yield velocidades

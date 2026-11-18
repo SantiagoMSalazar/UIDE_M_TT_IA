@@ -1,12 +1,13 @@
 """Puertos que el motor de ruteo necesita de la infraestructura."""
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario, Escuela, Instancia, Punto, Ruta
-from ruteo.dominio.vias import Par, estado_efectivo
+from ruteo.dominio.vias import Fila, Par, estado_efectivo
 
 Coordenadas = tuple[tuple[float, float], ...]
 
@@ -35,6 +36,13 @@ class RutaProgramada:
 
 
 @dataclass(frozen=True, slots=True)
+class ViaEjecucion:
+    id_ecu911: str
+    descripcion: str
+    estado: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class Ejecucion:
     escenario: Escenario
     parametros: ParametrosAco
@@ -44,6 +52,8 @@ class Ejecucion:
     incumplimientos: tuple[str, ...]
     rutas: tuple[RutaProgramada, ...]
     id: int | None = None
+    vias: tuple[ViaEjecucion, ...] = ()
+    version_velocidades: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +88,18 @@ class TrazadoRuta:
 
 
 class ErrorFuenteMatriz(Exception):
-    pass
+    def __init__(self, mensaje: str, inaccesibles: tuple[int, ...] = ()) -> None:
+        """Guarda el mensaje y los índices de los puntos sin ruta desde o hacia el primero, si los hay."""
+        super().__init__(mensaje)
+        self.inaccesibles = inaccesibles
+
+
+class EscuelasSinAcceso(ErrorFuenteMatriz):
+    def __init__(self, escuelas: tuple[Escuela, ...], corredores_cerrados: tuple[CorredorVial, ...]) -> None:
+        """Guarda las escuelas sin acceso por carretera y los corredores cerrados vigentes."""
+        super().__init__(f"las vías cerradas dejan sin acceso por carretera a {len(escuelas)} escuela(s)")
+        self.escuelas = escuelas
+        self.corredores_cerrados = corredores_cerrados
 
 
 class ErrorFuenteVias(Exception):
@@ -101,8 +122,14 @@ class RepositorioEscuelas(ABC):
 
 class FuenteMatriz(ABC):
     @abstractmethod
-    def obtener(self, puntos: Sequence[Punto]) -> tuple[list[list[float]], list[list[float]]]:
-        """Devuelve las matrices de distancias en metros y tiempos en segundos entre los puntos, en su orden."""
+    def obtener(self, puntos: Sequence[Punto], version: str = "") -> tuple[list[list[float]], list[list[float]]]:
+        """Devuelve las matrices de distancias en metros y tiempos en segundos entre los puntos, en su orden, con esa versión de velocidades."""
+
+
+class AplicadorVelocidades(ABC):
+    @abstractmethod
+    def aplicar(self, filas: Sequence[Fila], version: str) -> AbstractContextManager[None]:
+        """Aplica las velocidades en OSRM y las mantiene sin otras aplicaciones mientras dura el contexto, o lanza ErrorFuenteMatriz."""
 
 
 class FuenteGeometria(ABC):

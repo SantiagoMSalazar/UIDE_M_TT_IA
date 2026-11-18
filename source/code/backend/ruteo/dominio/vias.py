@@ -33,6 +33,12 @@ def filas_velocidades(corredores: Iterable[tuple[str | None, Iterable[Par]]], ve
     return tuple((a, b, v) for (a, b), v in sorted(velocidades.items()))
 
 
+def csv_velocidades(filas: Iterable[Fila]) -> str:
+    """Devuelve el archivo de velocidades de osrm-customize: una línea desde,hasta,km/h por fila."""
+    return "".join(f"{a},{b},{v}\n" for a, b, v in filas)
+
+
 def version_velocidades(filas: Iterable[Fila]) -> str:
-    """Devuelve el SHA-256 del CSV de filas, que identifica la versión de las velocidades."""
-    return hashlib.sha256("".join(f"{a},{b},{v}\n" for a, b, v in filas).encode()).hexdigest()
+    """Devuelve el SHA-256 del CSV de filas, que identifica la versión de las velocidades; vacía si no hay filas (velocidades base)."""
+    texto = csv_velocidades(filas)
+    return hashlib.sha256(texto.encode()).hexdigest() if texto else ""
