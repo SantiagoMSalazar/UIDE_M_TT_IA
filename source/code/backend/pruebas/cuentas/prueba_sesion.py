@@ -1,6 +1,7 @@
 """Pruebas de integración de /api/cuentas/sesion/ con la sesión de Django sobre PostgreSQL."""
 import pytest
 from django.contrib.auth.models import User
+from django.contrib.sessions.backends.db import SessionStore
 from rest_framework.test import APIClient
 
 from cuentas.dominio.perfiles import Perfil
@@ -117,6 +118,34 @@ def prueba_mas_de_10_intentos_por_minuto_responde_429() -> None:
     assert bloqueado.status_code == 429
     assert set(bloqueado.json()) == {"detalle"}
     assert ingresar(otra_ip).status_code == 200
+
+
+def prueba_cambiar_x_forwarded_for_no_evade_el_limite_de_intentos() -> None:
+    """La IP del límite es la del socket: un X-Forwarded-For distinto en cada intento no reinicia la cuenta."""
+    cliente = APIClient()
+    cuerpo = {"identificador": "1790012345001", "contrasena": "mala"}
+
+    codigos = [
+        cliente.post(RUTA, cuerpo, format="json", HTTP_X_FORWARDED_FOR=f"203.0.113.{i}").status_code for i in range(11)
+    ]
+
+    assert codigos == [400] * 10 + [429]
+
+
+def prueba_iniciar_sesion_no_reutiliza_una_cookie_de_sesion_plantada() -> None:
+    """Una cookie sessionid fijada antes de ingresar se reemplaza por otra y la plantada no abre sesión."""
+    plantada = SessionStore()
+    plantada.create()
+    cliente = APIClient()
+    cliente.cookies["sessionid"] = plantada.session_key
+
+    respuesta = ingresar(cliente)
+    atacante = APIClient()
+    atacante.cookies["sessionid"] = plantada.session_key
+
+    assert respuesta.status_code == 200
+    assert respuesta.cookies["sessionid"].value not in ("", plantada.session_key)
+    assert atacante.get(RUTA).status_code == 401
 
 
 def prueba_delete_responde_204_e_invalida_la_sesion() -> None:

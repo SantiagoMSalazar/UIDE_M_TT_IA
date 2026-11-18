@@ -21,7 +21,7 @@ class LimiteInicioSesion(SimpleRateThrottle):
     scope = "inicio_sesion"
 
     def get_cache_key(self, peticion, vista) -> str:
-        """Cuenta los intentos por dirección IP, haya o no sesión."""
+        """Cuenta los intentos por dirección IP, haya o no sesión: la del socket, o la que anota el último de NUM_PROXIES proxies de confianza."""
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(peticion)}
 
 

@@ -84,6 +84,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["cuentas.presentacion.seguridad.AutenticacionSesion"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_THROTTLE_RATES": {"inicio_sesion": "10/min"},
+    "NUM_PROXIES": int(environ.get("DJANGO_NUM_PROXIES", "0")),
     "EXCEPTION_HANDLER": "cuentas.presentacion.errores.manejar_excepcion",
 }
 
