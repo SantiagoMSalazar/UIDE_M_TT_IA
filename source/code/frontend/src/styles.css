@@ -1,8 +1,29 @@
+:root {
+  --gm-blue: #1a73e8;
+  --gm-blue-dark: #1557b0;
+  --gm-blue-soft: #e8f0fe;
+  --gm-tonal: #d3e3fd;
+  --gm-tonal-ink: #0b57d0;
+  --gm-ink: #202124;
+  --gm-ink-2: #5f6368;
+  --gm-ink-3: #80868b;
+  --gm-line: #dadce0;
+  --gm-bg: #f1f3f4;
+  --gm-surface: #fff;
+  --gm-green: #188038;
+  --gm-green-soft: #e6f4ea;
+  --gm-red: #d93025;
+  --gm-red-soft: #fce8e6;
+  --gm-sombra: 0 1px 3px #3c40434d, 0 4px 8px 3px #3c404326;
+  --gm-font: 'Figtree', 'Roboto', system-ui, sans-serif;
+  --gm-font-body: 'Roboto', system-ui, sans-serif;
+}
+
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
-  color: #1f2933;
-  background: #f5f7fa;
+  font-family: var(--gm-font-body);
+  color: var(--gm-ink);
+  background: var(--gm-bg);
 }
 
 .pagina-salud {
@@ -49,5 +70,311 @@ body {
 }
 
 .mensaje-error {
-  color: #8a1c1c;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--gm-red);
+  background: var(--gm-red-soft);
+}
+
+.plantilla-mapa {
+  position: fixed;
+  inset: 0;
+}
+
+.mapa-rutas {
+  position: absolute;
+  inset: 0;
+  background: #f4f2ee;
+}
+
+.panel-flotante {
+  position: absolute;
+  z-index: 1000;
+  top: 16px;
+  bottom: 16px;
+  left: 16px;
+  box-sizing: border-box;
+  width: 408px;
+  padding: 22px 24px;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--gm-surface);
+  box-shadow: var(--gm-sombra);
+}
+
+.panel-flotante__encabezado h1 {
+  margin: 4px 0 16px;
+  font: 600 24px var(--gm-font);
+}
+
+.sobretitulo {
+  margin: 16px 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gm-blue);
+}
+
+.formulario-ejecucion {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.formulario-ejecucion__campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.campo {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.campo__etiqueta {
+  font-weight: 600;
+  color: var(--gm-ink-2);
+}
+
+.campo__entrada {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #747775;
+  border-radius: 8px;
+  font: 14px var(--gm-font-body);
+  color: var(--gm-ink);
+}
+
+.campo__entrada:focus {
+  outline: 2px solid var(--gm-blue);
+  border-color: transparent;
+}
+
+.campo.invalido .campo__entrada {
+  border-color: var(--gm-red);
+}
+
+.campo__error {
+  color: var(--gm-red);
+}
+
+.boton-relleno {
+  height: 40px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 20px;
+  font: 500 14px var(--gm-font-body);
+  color: #fff;
+  background: var(--gm-blue);
+  cursor: pointer;
+}
+
+.boton-relleno:hover {
+  background: var(--gm-blue-dark);
+}
+
+.boton-relleno:disabled {
+  color: var(--gm-ink-2);
+  background: #e8eaed;
+  cursor: progress;
+}
+
+.resumen-ejecucion {
+  padding-top: 16px;
+  border-top: 1px solid var(--gm-line);
+}
+
+.resumen-ejecucion__datos {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.dato-resumen {
+  display: grid;
+  gap: 2px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--gm-bg);
+}
+
+.dato-resumen__valor {
+  font: 600 15px var(--gm-font);
+}
+
+.dato-resumen__etiqueta {
+  font-size: 11px;
+  color: var(--gm-ink-2);
+}
+
+.estado-solucion {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.estado-solucion.factible {
+  color: var(--gm-green);
+  background: var(--gm-green-soft);
+}
+
+.estado-solucion.no-factible {
+  color: var(--gm-red);
+  background: var(--gm-red-soft);
+}
+
+.resumen-ejecucion__incumplimientos {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--gm-red);
+}
+
+.panel-rutas {
+  margin-top: 16px;
+}
+
+.filtro-dias {
+  display: flex;
+  gap: 8px;
+  padding: 2px 2px 8px;
+  overflow-x: auto;
+}
+
+.chip {
+  flex: none;
+  white-space: nowrap;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--gm-line);
+  border-radius: 16px;
+  font: 500 14px var(--gm-font-body);
+  color: var(--gm-ink);
+  background: var(--gm-surface);
+  cursor: pointer;
+}
+
+.chip.activo {
+  border-color: var(--gm-tonal);
+  color: var(--gm-tonal-ink);
+  background: var(--gm-tonal);
+}
+
+.panel-rutas__lista {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.fila-ruta {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  text-align: left;
+  color: var(--gm-ink);
+  background: none;
+  cursor: pointer;
+}
+
+.fila-ruta:hover {
+  background: var(--gm-bg);
+}
+
+.fila-ruta.seleccionada {
+  background: var(--gm-blue-soft);
+}
+
+.fila-ruta__color {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.fila-ruta__texto,
+.fila-parada__texto {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--gm-ink-2);
+}
+
+.fila-ruta__texto strong,
+.fila-parada__texto strong {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--gm-ink);
+}
+
+.panel-rutas__paradas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fila-parada {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 6px 0 10px;
+}
+
+.fila-parada__hora {
+  flex: none;
+  width: 44px;
+  padding-top: 4px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.marcador-parada {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  font: 700 11px var(--gm-font-body);
+  color: #fff;
+  box-shadow: 0 1px 3px #3c40434d;
+}
+
+.marcador-bodega {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border: 1px solid #b31412;
+  border-radius: 50% 50% 50% 0;
+  background: #ea4335;
+  box-shadow: 0 1px 3px #3c40434d;
+  transform: rotate(-45deg);
+}
+
+@media (max-width: 640px) {
+  .panel-flotante {
+    top: auto;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    width: auto;
+    max-height: 55vh;
+  }
 }

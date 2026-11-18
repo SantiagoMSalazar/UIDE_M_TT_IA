@@ -1,0 +1,7 @@
+<button type="button" class="fila-ruta" [class.seleccionada]="seleccionada()" (click)="elegir.emit()">
+  <span class="fila-ruta__color" [style.background]="colorVehiculo(ruta().vehiculo)"></span>
+  <span class="fila-ruta__texto">
+    <strong>Día {{ ruta().dia }} · Vehículo {{ ruta().vehiculo }}</strong>
+    <span>{{ formatear(ruta().distancia_km) }} km · {{ ruta().paradas.length }} escuelas</span>
+  </span>
+</button>

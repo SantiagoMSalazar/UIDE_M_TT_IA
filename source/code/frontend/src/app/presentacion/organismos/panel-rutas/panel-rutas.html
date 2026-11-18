@@ -1,0 +1,22 @@
+<section class="panel-rutas">
+  <app-filtro-dias [dias]="dias()" [dia]="dia()" (elegir)="elegirDia.emit($event)" />
+  <div class="panel-rutas__lista">
+    @for (ruta of rutas(); track ruta.numero) {
+      <app-fila-ruta
+        [ruta]="ruta"
+        [seleccionada]="ruta.numero === seleccionada()"
+        (elegir)="elegirRuta.emit(ruta.numero)"
+      />
+    }
+  </div>
+  @if (rutaSeleccionada(); as ruta) {
+    <h2 class="sobretitulo">Paradas de la ruta {{ ruta.numero }}</h2>
+    <ol class="panel-rutas__paradas">
+      @for (parada of ruta.paradas; track parada.amie; let orden = $index) {
+        <li>
+          <app-fila-parada [parada]="parada" [orden]="orden + 1" [color]="colorVehiculo(ruta.vehiculo)" />
+        </li>
+      }
+    </ol>
+  }
+</section>

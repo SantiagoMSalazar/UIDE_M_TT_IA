@@ -7,9 +7,12 @@ from rest_framework.views import APIView
 
 from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas
 from ruteo.aplicacion.puertos import ErrorFuenteMatriz
+from ruteo.aplicacion.trazar_geometrias import EjecucionInexistente
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario
-from ruteo.infraestructura.fabrica import construir_ejecutar_ruteo, construir_repositorio_ejecuciones
+from ruteo.infraestructura.fabrica import (
+    construir_ejecutar_ruteo, construir_repositorio_ejecuciones, construir_trazar_geometrias,
+)
 from ruteo.presentacion.serializadores import SerializadorPeticion, serializar_ejecucion
 
 
@@ -43,3 +46,17 @@ class VistaEjecucion(APIView):
         if ejecucion is None:
             return Response({"detalle": f"no existe la ejecución {ejecucion_id}"}, status=status.HTTP_404_NOT_FOUND)
         return Response(serializar_ejecucion(ejecucion))
+
+
+class VistaGeometrias(APIView):
+    fabrica_caso_uso = staticmethod(construir_trazar_geometrias)
+
+    def get(self, peticion: Request, ejecucion_id: int) -> Response:
+        """Devuelve la polilínea por calles de cada ruta en orden de número; 404 si no existe y 503 si OSRM falla."""
+        try:
+            geometrias = self.fabrica_caso_uso().ejecutar(ejecucion_id)
+        except EjecucionInexistente as error:
+            return Response({"detalle": str(error)}, status=status.HTTP_404_NOT_FOUND)
+        except ErrorFuenteMatriz as error:
+            return Response({"detalle": str(error)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response([{"numero": g.numero, "coordenadas": [list(c) for c in g.coordenadas]} for g in geometrias])

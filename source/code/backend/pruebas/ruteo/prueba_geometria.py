@@ -1,0 +1,147 @@
+"""Pruebas de la geometría por calles de las rutas: adaptador OSRM route, caso de uso y GET .../geometrias/."""
+import httpx
+import pytest
+from django.urls import resolve
+from rest_framework.test import APIRequestFactory
+
+from pruebas.ruteo.prueba_ejecutar_ruteo import DEPOSITO, ESCUELAS, RepositorioEjecucionesMemoria
+from ruteo.aplicacion.puertos import Ejecucion, ErrorFuenteMatriz, FuenteGeometria, Parada, RutaProgramada
+from ruteo.aplicacion.trazar_geometrias import EjecucionInexistente, Geometria, TrazarGeometrias
+from ruteo.dominio.aco import ParametrosAco
+from ruteo.dominio.modelo import Escenario, Punto
+from ruteo.infraestructura.fuente_geometria_osrm import FuenteGeometriaOsrm
+from ruteo.presentacion.vistas import VistaGeometrias
+
+PUNTOS = (Punto(0.3517, -78.1222), Punto(0.3243, -78.2132))
+
+
+def crear_fuente(manejador) -> FuenteGeometriaOsrm:
+    """Crea el adaptador con un transporte HTTP simulado."""
+    return FuenteGeometriaOsrm(httpx.Client(base_url="http://osrm:5000", transport=httpx.MockTransport(manejador)))
+
+
+def prueba_pide_la_ruta_completa_en_geojson_y_devuelve_latitud_longitud() -> None:
+    """Consulta route/v1/driving en orden longitud,latitud y voltea cada par GeoJSON a (latitud, longitud)."""
+    peticiones = []
+
+    def manejador(peticion: httpx.Request) -> httpx.Response:
+        """Registra la petición y devuelve una ruta GeoJSON."""
+        peticiones.append(peticion)
+        geometria = {"type": "LineString", "coordinates": [[-78.1222, 0.3517], [-78.15, 0.34], [-78.2132, 0.3243]]}
+        return httpx.Response(200, json={"code": "Ok", "routes": [{"geometry": geometria}]})
+
+    coordenadas = crear_fuente(manejador).trazar(PUNTOS)
+
+    assert coordenadas == [(0.3517, -78.1222), (0.34, -78.15), (0.3243, -78.2132)]
+    assert peticiones[0].url.path == "/route/v1/driving/-78.1222,0.3517;-78.2132,0.3243"
+    assert dict(peticiones[0].url.params) == {"overview": "full", "geometries": "geojson"}
+
+
+def prueba_falla_si_osrm_no_devuelve_la_ruta() -> None:
+    """Un código distinto de Ok se informa con el estado, el código y el mensaje de OSRM."""
+    respuesta = httpx.Response(400, json={"code": "NoRoute", "message": "Impossible route between points"})
+
+    with pytest.raises(
+        ErrorFuenteMatriz, match=r"^OSRM no devolvió la ruta: respondió 400 con código NoRoute: Impossible route between points$"
+    ):
+        crear_fuente(lambda peticion: respuesta).trazar(PUNTOS)
+
+
+def prueba_falla_si_osrm_no_responde() -> None:
+    """Un error de conexión se traduce en un error de la fuente con mensaje en español."""
+
+    def manejador(peticion: httpx.Request) -> httpx.Response:
+        """Simula que OSRM está caído."""
+        raise httpx.ConnectError("conexión rechazada")
+
+    with pytest.raises(ErrorFuenteMatriz, match=r"^no se pudo consultar la ruta en OSRM: conexión rechazada$"):
+        crear_fuente(manejador).trazar(PUNTOS)
+
+
+class FuenteRecta(FuenteGeometria):
+    def __init__(self) -> None:
+        """Registra los puntos de cada trazado."""
+        self.trazados: list[list[Punto]] = []
+
+    def trazar(self, puntos):
+        """Devuelve los mismos puntos como (latitud, longitud)."""
+        self.trazados.append(list(puntos))
+        return [(p.latitud, p.longitud) for p in puntos]
+
+
+class FuenteCaida(FuenteGeometria):
+    def trazar(self, puntos):
+        """Simula que OSRM no responde."""
+        raise ErrorFuenteMatriz("OSRM no responde")
+
+
+def guardar_ejecucion() -> RepositorioEjecucionesMemoria:
+    """Guarda una ejecución con dos rutas en desorden: la 2 con una escuela y la 1 con dos."""
+    rutas = (
+        RutaProgramada(2, 1, 2, 5000.0, (Parada(ESCUELAS[2], 27000),)),
+        RutaProgramada(1, 1, 1, 9000.0, (Parada(ESCUELAS[1], 27000), Parada(ESCUELAS[0], 28800))),
+    )
+    ejecuciones = RepositorioEjecucionesMemoria()
+    ejecuciones.guardar(Ejecucion(Escenario(), ParametrosAco(), True, 14000.0, 1.0, (), rutas))
+    return ejecuciones
+
+
+def prueba_traza_cada_ruta_del_deposito_a_sus_escuelas_y_de_vuelta_en_orden_de_numero() -> None:
+    """Cada ruta va depósito → paradas en orden → depósito y las geometrías salen ordenadas por número."""
+    fuente = FuenteRecta()
+
+    geometrias = TrazarGeometrias(guardar_ejecucion(), fuente, DEPOSITO).ejecutar(1)
+
+    uno = [DEPOSITO, ESCUELAS[1].ubicacion, ESCUELAS[0].ubicacion, DEPOSITO]
+    dos = [DEPOSITO, ESCUELAS[2].ubicacion, DEPOSITO]
+    assert [g.numero for g in geometrias] == [1, 2]
+    assert sorted(fuente.trazados, key=len, reverse=True) == [uno, dos]
+    assert geometrias[0] == Geometria(1, [(p.latitud, p.longitud) for p in uno])
+
+
+def prueba_falla_si_la_ejecucion_no_existe() -> None:
+    """Un id desconocido se informa con el mensaje exacto."""
+    with pytest.raises(EjecucionInexistente, match=r"^no existe la ejecución 99$"):
+        TrazarGeometrias(RepositorioEjecucionesMemoria(), FuenteRecta(), DEPOSITO).ejecutar(99)
+
+
+def consultar(identificador: int, ejecuciones, fuente):
+    """Invoca la vista de geometrías con adaptadores falsos y devuelve la respuesta."""
+    vista = VistaGeometrias.as_view(fabrica_caso_uso=lambda: TrazarGeometrias(ejecuciones, fuente, DEPOSITO))
+    return vista(APIRequestFactory().get(f"/api/ruteo/ejecuciones/{identificador}/geometrias/"), ejecucion_id=identificador)
+
+
+def prueba_la_ruta_de_geometrias_apunta_a_su_vista() -> None:
+    """La URL de geometrías resuelve a VistaGeometrias con el id entero."""
+    coincidencia = resolve("/api/ruteo/ejecuciones/7/geometrias/")
+
+    assert coincidencia.func.view_class is VistaGeometrias
+    assert coincidencia.kwargs == {"ejecucion_id": 7}
+    assert coincidencia.url_name == "geometrias"
+
+
+def prueba_get_responde_200_con_una_geometria_por_ruta() -> None:
+    """Devuelve numero y coordenadas [lat, lon] de cada ruta en orden de número."""
+    respuesta = consultar(1, guardar_ejecucion(), FuenteRecta())
+
+    assert respuesta.status_code == 200
+    assert respuesta.data == [
+        {"numero": 1, "coordenadas": [[p.latitud, p.longitud] for p in (DEPOSITO, ESCUELAS[1].ubicacion, ESCUELAS[0].ubicacion, DEPOSITO)]},
+        {"numero": 2, "coordenadas": [[p.latitud, p.longitud] for p in (DEPOSITO, ESCUELAS[2].ubicacion, DEPOSITO)]},
+    ]
+
+
+def prueba_get_responde_404_si_la_ejecucion_no_existe() -> None:
+    """Un id desconocido responde 404 con el detalle exacto."""
+    respuesta = consultar(99, RepositorioEjecucionesMemoria(), FuenteRecta())
+
+    assert respuesta.status_code == 404
+    assert respuesta.data == {"detalle": "no existe la ejecución 99"}
+
+
+def prueba_get_responde_503_si_osrm_falla() -> None:
+    """Un fallo de OSRM al trazar se informa como servicio no disponible."""
+    respuesta = consultar(1, guardar_ejecucion(), FuenteCaida())
+
+    assert respuesta.status_code == 503
+    assert respuesta.data == {"detalle": "OSRM no responde"}

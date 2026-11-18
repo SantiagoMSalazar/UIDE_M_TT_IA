@@ -29,7 +29,7 @@ docker compose up -d --build
 | `osrm-preparacion` | — | Preprocesa la red vial (`osrm-extract`, `osrm-partition`, `osrm-customize`) y termina |
 | `osrm` | 5000 | Servidor de ruteo OSRM (algoritmo MLD, matrices de hasta 500 puntos) |
 | `backend` | 8000 | API Django; aplica las migraciones al iniciar |
-| `frontend` | 4200 | Angular (`ng serve`); reenvía `/api` al backend. Abre http://localhost:4200 |
+| `frontend` | 4200 | Angular (`ng serve`); reenvía `/api` al backend. http://localhost:4200 abre la planificación de rutas (`/rutas`); la salud está en `/salud` |
 
 El primer arranque tarda varios minutos por la descarga y el preprocesamiento. Los siguientes reutilizan el volumen `datos_osrm`.
 Para actualizar el mapa: `docker compose down` y `docker volume rm pae-ruteo_datos_osrm`.
@@ -66,6 +66,12 @@ Consultar una ejecución guardada (mismo JSON que devolvió el `POST`; `404` con
 
 ```bash
 curl http://localhost:8000/api/ruteo/ejecuciones/1/
+```
+
+Geometría por calles de cada ruta de una ejecución, para dibujarla en el mapa (servicio `route` de OSRM, depósito → escuelas en orden → depósito; no se guarda). Responde `200` con `[{"numero": 1, "coordenadas": [[lat, lon], ...]}, ...]` en el orden de `numero`, `404` con `{"detalle": "no existe la ejecución <id>"}` y `503` con `{"detalle": "<mensaje>"}` si OSRM falla:
+
+```bash
+curl http://localhost:8000/api/ruteo/ejecuciones/1/geometrias/
 ```
 
 Comparar ACO con Clarke-Wright + 2-opt sobre la misma matriz (unos 30 s por semilla; no guarda ejecuciones). La comparación de la tesis usa 30 corridas (semillas 0 a 29, unos 15 minutos) y guarda el CSV en `source/code/backend/resultados/`, que está en `.gitignore`:
@@ -132,7 +138,7 @@ source/code/frontend/src/app/
   dominio/            modelos de la vista
   aplicacion/         puertos
   infraestructura/    adaptadores HTTP
-  presentacion/       atomos/, moleculas/, paginas/
+  presentacion/       atomos/, moleculas/, organismos/, plantillas/, paginas/
 ```
 
 ## Arquitectura del backend

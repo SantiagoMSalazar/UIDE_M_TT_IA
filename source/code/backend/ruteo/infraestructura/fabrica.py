@@ -8,8 +8,10 @@ from ruteo.aplicacion.comparar_algoritmos import CompararAlgoritmos
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.importar_instituciones import ImportarInstituciones
 from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEjecuciones, RepositorioEscuelas
+from ruteo.aplicacion.trazar_geometrias import TrazarGeometrias
 from ruteo.dominio.modelo import Punto
 from ruteo.infraestructura.cache_matriz import CacheMatrizPostgres
+from ruteo.infraestructura.fuente_geometria_osrm import FuenteGeometriaOsrm
 from ruteo.infraestructura.fuente_matriz_osrm import FuenteMatrizOsrm
 from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
 from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
@@ -51,6 +53,11 @@ def construir_ejecutar_ruteo() -> EjecutarRuteo:
     return EjecutarRuteo(
         construir_repositorio_escuelas(), construir_fuente_matriz(), construir_repositorio_ejecuciones(), deposito()
     )
+
+
+def construir_trazar_geometrias() -> TrazarGeometrias:
+    """Arma el trazado de geometrías con las ejecuciones en PostgreSQL, el servicio route de OSRM y el depósito configurado."""
+    return TrazarGeometrias(construir_repositorio_ejecuciones(), FuenteGeometriaOsrm(cliente_osrm()), deposito())
 
 
 def construir_comparar_algoritmos() -> CompararAlgoritmos:

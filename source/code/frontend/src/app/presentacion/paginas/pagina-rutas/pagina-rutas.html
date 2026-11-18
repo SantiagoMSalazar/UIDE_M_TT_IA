@@ -1,0 +1,26 @@
+<app-plantilla-mapa>
+  <app-mapa-rutas mapa [rutas]="rutasVisibles()" [geometrias]="geometrias()" [seleccionada]="seleccionada()" />
+  <header class="panel-flotante__encabezado">
+    <span class="sobretitulo">Planificación de rutas · ACO</span>
+    <h1>{{ ejecucion() ? 'Ejecución ' + ejecucion()!.id : 'Nueva ejecución' }}</h1>
+  </header>
+  <app-formulario-ejecucion
+    [calculando]="calculando()"
+    [erroresServidor]="error()?.campos ?? {}"
+    (ejecutar)="ejecutar($event)"
+  />
+  @if (error(); as error) {
+    <p class="mensaje-error">{{ error.mensaje }}</p>
+  }
+  @if (ejecucion(); as ejecucion) {
+    <app-resumen-ejecucion [ejecucion]="ejecucion" />
+    <app-panel-rutas
+      [rutas]="rutasVisibles()"
+      [dias]="dias()"
+      [dia]="dia()"
+      [seleccionada]="seleccionada()"
+      (elegirDia)="elegirDia($event)"
+      (elegirRuta)="elegirRuta($event)"
+    />
+  }
+</app-plantilla-mapa>
