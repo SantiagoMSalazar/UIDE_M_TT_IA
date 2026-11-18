@@ -7,18 +7,22 @@ import certifi
 import httpx
 from django.conf import settings
 
+from ruteo.aplicacion.bodegas import GestionarBodegas
 from ruteo.aplicacion.comparar_algoritmos import CompararAlgoritmos
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.importar_instituciones import ImportarInstituciones
 from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEjecuciones, RepositorioEscuelas, ResolvedorReferencia
 from ruteo.aplicacion.trazar_geometrias import TrazarGeometrias
 from ruteo.aplicacion.vias import AplicarVelocidades, CalcularVelocidades, ConsultarVias, ForzarEstadoVia, TrazarCorredores
+from ruteo.dominio.bodegas import Rectangulo
 from ruteo.dominio.modelo import Punto
 from ruteo.infraestructura.aplicador_velocidades import AplicadorVelocidadesArchivo
 from ruteo.infraestructura.cache_matriz import CacheMatrizPostgres
 from ruteo.infraestructura.fuente_estado_vias_ecu911 import FuenteEstadoViasEcu911
 from ruteo.infraestructura.fuente_geometria_osrm import FuenteGeometriaOsrm
 from ruteo.infraestructura.fuente_matriz_osrm import FuenteMatrizOsrm
+from ruteo.infraestructura.red_vial_osrm import RedVialOsrm
+from ruteo.infraestructura.repositorio_bodegas import RepositorioBodegasPostgres
 from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
 from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
 from ruteo.infraestructura.repositorio_vias import RepositorioViasPostgres
@@ -89,6 +93,17 @@ def construir_trazar_geometrias() -> TrazarGeometrias:
     """Arma el trazado de geometrías con las ejecuciones en PostgreSQL, el servicio route de OSRM, el depósito y las velocidades de vías."""
     return TrazarGeometrias(
         construir_repositorio_ejecuciones(), FuenteGeometriaOsrm(cliente_osrm()), deposito(), construir_aplicar_velocidades()
+    )
+
+
+def construir_gestionar_bodegas() -> GestionarBodegas:
+    """Arma las bodegas sobre PostgreSQL con el servicio nearest de OSRM, el rectángulo de Imbabura y la distancia máxima configurados."""
+    imbabura = Rectangulo(
+        settings.RUTEO_IMBABURA_LATITUD_MIN, settings.RUTEO_IMBABURA_LATITUD_MAX,
+        settings.RUTEO_IMBABURA_LONGITUD_MIN, settings.RUTEO_IMBABURA_LONGITUD_MAX,
+    )
+    return GestionarBodegas(
+        RepositorioBodegasPostgres(), RedVialOsrm(cliente_osrm()), imbabura, settings.RUTEO_BODEGA_DISTANCIA_MAXIMA_RED_M
     )
 
 

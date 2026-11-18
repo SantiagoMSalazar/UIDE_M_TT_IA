@@ -25,6 +25,14 @@ class LimiteInicioSesion(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(peticion)}
 
 
+def perfil_de_peticion(peticion) -> Perfil | None:
+    """Devuelve el perfil del usuario de la petición y lo guarda en el usuario para consultarlo una sola vez."""
+    usuario = peticion.user
+    if not hasattr(usuario, "perfil"):
+        usuario.perfil = perfil_de(usuario)
+    return usuario.perfil
+
+
 def con_perfil(*perfiles: Perfil) -> type[BasePermission]:
     """Crea un permiso que exige uno de los perfiles dados: sin sesión responde 401 y con otro perfil 403."""
 
@@ -33,6 +41,6 @@ def con_perfil(*perfiles: Perfil) -> type[BasePermission]:
 
         def has_permission(self, peticion, vista) -> bool:
             """Permite el acceso solo a los usuarios con uno de los perfiles indicados."""
-            return perfil_de(peticion.user) in perfiles
+            return perfil_de_peticion(peticion) in perfiles
 
     return PermisoPerfil
