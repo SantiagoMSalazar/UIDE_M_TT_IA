@@ -2,6 +2,8 @@
 
 Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py` y `0005_recorte_poblados.py` con `python manage.py migrate`.
 
+Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; no aparecen en el diagrama.
+
 ```mermaid
 erDiagram
     canton ||--o{ parroquia : "agrupa"
