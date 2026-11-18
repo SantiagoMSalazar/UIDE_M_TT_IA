@@ -6,6 +6,7 @@
     [seleccionada]="seleccionada()"
     [corredores]="vias()?.corredores ?? []"
   />
+  <app-menu-usuario barra />
   <header class="panel-flotante__encabezado">
     <span class="sobretitulo">Planificación de rutas · ACO</span>
     <h1>{{ ejecucion() ? 'Ejecución ' + ejecucion()!.id : 'Nueva ejecución' }}</h1>

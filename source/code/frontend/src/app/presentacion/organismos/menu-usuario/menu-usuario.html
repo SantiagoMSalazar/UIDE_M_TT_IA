@@ -1,0 +1,23 @@
+@if (usuario(); as usuario) {
+  <div class="menu-usuario">
+    <button
+      type="button"
+      class="menu-usuario__avatar"
+      [attr.aria-label]="'Cuenta de ' + usuario.nombre"
+      [attr.aria-expanded]="abierto()"
+      (click)="alternar()"
+    >
+      {{ iniciales() }}
+    </button>
+    @if (abierto()) {
+      <div class="menu-usuario__lista" role="menu">
+        <div class="menu-usuario__usuario">
+          <strong>{{ usuario.nombre }}</strong>
+          <span>{{ usuario.identificador }}</span>
+          <span class="menu-usuario__rol">{{ rol() }}</span>
+        </div>
+        <button type="button" role="menuitem" class="menu-usuario__opcion" (click)="cerrarSesion()">Cerrar sesión</button>
+      </div>
+    }
+  </div>
+}

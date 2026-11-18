@@ -2,8 +2,11 @@ import { Component, input } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
-import { Observable, Subject, of, throwError } from 'rxjs';
+import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { RepositorioEjecuciones } from '../../../aplicacion/repositorio-ejecuciones';
+import { RepositorioSesion } from '../../../aplicacion/repositorio-sesion';
+import { ServicioSesion } from '../../../aplicacion/servicio-sesion';
+import { Usuario } from '../../../dominio/sesion';
 import { RepositorioVias } from '../../../aplicacion/repositorio-vias';
 import { Corredor, EstadoVias } from '../../../dominio/via';
 import { Ejecucion, GeometriaRuta, PARAMETROS_POR_DEFECTO, Ruta } from '../../../dominio/ejecucion';
@@ -75,6 +78,8 @@ const vias: EstadoVias = {
   corredores: [corredor('a', 'IBARRA - IMBAYA - URCUQUI'), corredor('b', 'QUIROGA -OTAVALO', 'CERRADA')],
 };
 
+const usuario: Usuario = { identificador: 'logistica@alimentosandinos.ec', nombre: 'Alimentos Andinos', rol: 'proveedor' };
+
 const geometrias: GeometriaRuta[] = [{ numero: 1, coordenadas: [[0.3517, -78.1222], [0.3, -78.1]] }];
 
 interface Repositorio {
@@ -97,23 +102,27 @@ async function renderizar(repositorio: Partial<Repositorio>, id?: string) {
     quitarForzado: vi.fn(() => of(vias.corredores[1])),
     ...repositorio,
   };
+  const sesion = { consultar: vi.fn(() => of(usuario)), salir: vi.fn(() => of(undefined)) };
   TestBed.configureTestingModule({
     imports: [PaginaRutas],
     providers: [
       provideRouter([]),
       { provide: RepositorioEjecuciones, useValue: completo },
       { provide: RepositorioVias, useValue: completo },
+      { provide: RepositorioSesion, useValue: sesion },
     ],
   });
   TestBed.overrideComponent(PaginaRutas, {
     remove: { imports: [MapaRutas] },
     add: { imports: [MapaFalso] },
   });
+  await firstValueFrom(TestBed.inject(ServicioSesion).comprobar());
   const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  const navegarA = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   const fixture = TestBed.createComponent(PaginaRutas);
   if (id) fixture.componentRef.setInput('id', id);
   await fixture.whenStable();
-  return { fixture, pagina: fixture.nativeElement as HTMLElement, repositorio: completo, navegar };
+  return { fixture, pagina: fixture.nativeElement as HTMLElement, repositorio: completo, navegar, navegarA, sesion };
 }
 
 /** Escribe un valor en el campo numérico indicado. */
@@ -369,5 +378,32 @@ describe('PaginaRutas', () => {
   it('no lista vías en el resumen cuando todas estaban habilitadas', async () => {
     const { pagina } = await renderizar({ obtener: () => of({ ...ejecucion, vias: [ejecucion.vias[0]] }) }, '7');
     expect(pagina.querySelector('.resumen-ejecucion__vias')).toBeNull();
+  });
+
+  it('muestra el avatar con las iniciales y su menú con el usuario y "Cerrar sesión"', async () => {
+    const { fixture, pagina } = await renderizar({});
+    const avatar = pagina.querySelector<HTMLButtonElement>('.menu-usuario__avatar')!;
+    expect(avatar.textContent!.trim()).toBe('AA');
+    expect(pagina.querySelector('.menu-usuario__lista')).toBeNull();
+    avatar.click();
+    await fixture.whenStable();
+    const menu = pagina.querySelector('.menu-usuario__lista')!.textContent!;
+    expect(menu).toContain('Alimentos Andinos');
+    expect(menu).toContain('logistica@alimentosandinos.ec');
+    expect(menu).toContain('Proveedor');
+    expect(menu).toContain('Cerrar sesión');
+  });
+
+  it('cierra la sesión y lleva a /ingresar', async () => {
+    const { fixture, pagina, sesion, navegarA } = await renderizar({});
+    pagina.querySelector<HTMLButtonElement>('.menu-usuario__avatar')!.click();
+    await fixture.whenStable();
+    [...pagina.querySelectorAll<HTMLButtonElement>('.menu-usuario__lista button')]
+      .find((boton) => boton.textContent!.trim() === 'Cerrar sesión')!
+      .click();
+    await fixture.whenStable();
+    expect(sesion.salir).toHaveBeenCalledTimes(1);
+    expect(navegarA).toHaveBeenCalledWith('/ingresar');
+    expect(TestBed.inject(ServicioSesion).usuario()).toBeNull();
   });
 });

@@ -13,6 +13,7 @@ import {
 } from '../../../dominio/ejecucion';
 import { FormularioEjecucion } from '../../organismos/formulario-ejecucion/formulario-ejecucion';
 import { MapaRutas } from '../../organismos/mapa-rutas/mapa-rutas';
+import { MenuUsuario } from '../../organismos/menu-usuario/menu-usuario';
 import { PanelRutas } from '../../organismos/panel-rutas/panel-rutas';
 import { PanelVias } from '../../organismos/panel-vias/panel-vias';
 import { ResumenEjecucion } from '../../organismos/resumen-ejecucion/resumen-ejecucion';
@@ -20,7 +21,7 @@ import { PlantillaMapa } from '../../plantillas/plantilla-mapa/plantilla-mapa';
 
 @Component({
   selector: 'app-pagina-rutas',
-  imports: [PlantillaMapa, MapaRutas, FormularioEjecucion, ResumenEjecucion, PanelRutas, PanelVias],
+  imports: [PlantillaMapa, MapaRutas, MenuUsuario, FormularioEjecucion, ResumenEjecucion, PanelRutas, PanelVias],
   templateUrl: './pagina-rutas.html',
 })
 export class PaginaRutas {
