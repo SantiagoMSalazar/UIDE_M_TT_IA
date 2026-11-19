@@ -1,6 +1,6 @@
 # Esquema de la base de datos
 
-Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py`, `0010_vehiculos.py` y `0011_flota_ejecucion.py` con `python manage.py migrate`.
+Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py`, `0010_vehiculos.py`, `0011_flota_ejecucion.py` y `0012_configuracion.py` con `python manage.py migrate`.
 
 Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega`, `vehiculo` y `ejecucion_ruteo` la referencian.
 
@@ -139,6 +139,18 @@ erDiagram
         text conductor "NOT NULL, 1 a 80 caracteres"
         integer capacidad_kits "NOT NULL, CHECK >= 1"
     }
+    configuracion_ruteo {
+        boolean id PK "DEFAULT true, CHECK id: una sola fila"
+        integer dias_habiles "NOT NULL, CHECK 1 a 60"
+        integer hormigas "NOT NULL, CHECK >= 1"
+        integer iteraciones "NOT NULL, CHECK >= 1"
+        double alfa "NOT NULL, CHECK >= 0"
+        double beta "NOT NULL, CHECK >= 0"
+        double rho "NOT NULL, CHECK > 0 y <= 1"
+        double p_mejor "NOT NULL, CHECK > 0 y < 1"
+        integer semilla "NOT NULL, CHECK >= 0"
+        integer comparacion_id "NULL si no se publicó ninguna; sin FK hasta la tabla de comparaciones"
+    }
     incumplimiento_ejecucion {
         integer id PK
         integer ejecucion_id FK "NOT NULL"
@@ -204,6 +216,8 @@ Desde la migración `0009`, cada ejecución guarda `capacidad_camion` y cada par
 
 Desde la migración `0011`, cada ejecución guarda en `vehiculo_ejecucion` una copia de la flota usada: los vehículos disponibles del proveedor numerados 1..K en orden de id, con nombre, tipo, placa, conductor y capacidad tal como eran al ejecutar. `ruta_ejecucion.vehiculo` es ese `numero`. Es una copia sin clave foránea a `vehiculo`, como `bodega_ejecucion`, porque el vehículo se puede editar o borrar después; sus datos dependen de la ejecución y del número, lo que mantiene la tercera forma normal. `ejecucion_ruteo.vehiculos` guarda K y `capacidad_camion` la capacidad mayor de la flota, que es la que se usa para dividir las escuelas cuya demanda la supera. La API la devuelve `null` en las ejecuciones con flota, porque ya no hay una sola capacidad, y se obtiene como el máximo de `capacidad_kits` de `vehiculo_ejecucion`. Así, la columna significa cosas distintas según la época de la ejecución: antes de la `0009` es NULL; entre la `0009` y la `0011` es la capacidad de cada uno de los camiones, que eran todos iguales; desde la `0011` es la del vehículo más grande de la flota. Para saber de qué época es una fila, hay que ver si tiene filas en `vehiculo_ejecucion`. Las ejecuciones anteriores no tienen filas y conservan sus parámetros.
 
+Desde la migración `0012`, `configuracion_ruteo` guarda la configuración vigente única de la planificación, la misma para todos los proveedores: los días hábiles del ciclo que fija el especialista TI, los parámetros de ACO publicados (`hormigas`, `iteraciones`, `alfa`, `beta`, `rho`, `p_mejor`) con la `semilla` de producción y la comparación de la que salieron. La clave `id` es un booleano que solo admite `true`, así que la tabla tiene a lo sumo una fila; sin fila rige la configuración por defecto del dominio (`ruteo/dominio/configuracion.py`): 15 días hábiles, los `ParametrosAco` y ninguna comparación. Las reglas viven en el dominio y el esquema las repite con `CHECK`. Cada `POST /api/ruteo/ejecuciones/` lee esta configuración; la ejecución sigue guardando sus propios `dias_habiles`, `hormigas`, `iteraciones` y `semilla`, así que cambiar la configuración no altera las ejecuciones guardadas. Todas las columnas dependen solo de la configuración única, lo que mantiene la tercera forma normal.
+
 Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ejecucion` una copia de la bodega de salida (id, nombre, coordenadas y hora) tal como era al ejecutar. Es una copia y no una clave foránea a `bodega` porque la bodega se puede mover, renombrar o borrar después, y la ejecución debe seguir mostrando y trazando sus rutas desde donde realmente salió; por eso `bodega_id` no referencia `bodega` y los demás campos dependen de la ejecución, no de `bodega_id` (la misma bodega puede aparecer con datos distintos en dos ejecuciones), lo que mantiene la tercera forma normal. La relación es 1 a 0..1 en tabla aparte para no dejar en `ejecucion_ruteo` cinco columnas nulas a la vez: las ejecuciones anteriores a las bodegas no tienen fila ni dueño y se trazan desde `RUTEO_DEPOSITO_*`.
 
 ## Funciones de acceso a datos
@@ -245,3 +259,6 @@ Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ej
 | `fn_obtener_ejecucion_ruteo_capacidad(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_bodega` con `capacidad_camion`, cada ruta con `carga` (suma de kits) y paradas con `kits` (NULL en las anteriores) y `pendientes` por AMIE, o NULL si no existe |
 | `fn_guardar_ejecucion_ruteo_flota(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_capacidad` y la copia de cada vehículo de `flota`; devuelve su id |
 | `fn_obtener_ejecucion_ruteo_flota(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_capacidad` con `flota` ordenada por número (`[]` en las anteriores), o NULL si no existe |
+| `fn_obtener_configuracion_ruteo()` | La configuración vigente (días hábiles, parámetros de ACO, semilla y comparación), o ninguna fila si nunca se guardó |
+| `fn_guardar_configuracion_ruteo(dias_habiles, hormigas, iteraciones, alfa, beta, rho, p_mejor, semilla, comparacion_id)` | Crea la única fila de la configuración o reemplaza todos sus campos |
+| `fn_bloquear_configuracion_ruteo()` | Toma hasta el fin de la transacción el cerrojo consultivo de la configuración (`pg_advisory_xact_lock`); fijar los días y publicar ACO lo toman antes de leerla para que dos cambios simultáneos no se pisen |

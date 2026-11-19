@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "PAE Ruteo - API local",
-    "description": "Pruebas manuales del backend local (docker compose up). Antes de ejecutar: importar las escuelas con `docker compose exec backend python manage.py importar_instituciones /bd/datos/dataset_final.xlsx`. La ejecución usa la flota del proveedor: registrar antes al menos un vehículo disponible (sin ninguno responde 409 con `Registra al menos un vehículo disponible antes de ejecutar.`). La ejecución de ACO tarda unos 30 s.",
+    "description": "Pruebas manuales del backend local (docker compose up). Antes de ejecutar: importar las escuelas con `docker compose exec backend python manage.py importar_instituciones /bd/datos/dataset_final.xlsx`. La ejecución usa la flota del proveedor: registrar antes al menos un vehículo disponible (sin ninguno responde 409 con `Registra al menos un vehículo disponible antes de ejecutar.`). Los días hábiles y los parámetros de ACO salen de la configuración vigente, que fija el especialista TI. La ejecución de ACO tarda unos 30 s.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -9,7 +9,8 @@
     { "key": "ejecucionId", "value": "" },
     { "key": "corredorId", "value": "" },
     { "key": "vehiculoId", "value": "" },
-    { "key": "csrfToken", "value": "" }
+    { "key": "csrfToken", "value": "" },
+    { "key": "configuracion", "value": "" }
   ],
   "item": [
     {
@@ -22,6 +23,28 @@
             "type": "text/javascript",
             "exec": [
               "pm.test('200: PostgreSQL y OSRM disponibles', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Configuración vigente",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/configuracion/" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con los días hábiles, los parámetros de ACO y la comparación de origen', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion');",
+              "  pm.expect(datos.aco).to.have.all.keys('hormigas', 'iteraciones', 'alfa', 'beta', 'rho', 'p_mejor', 'semilla');",
+              "  pm.expect(datos.dias_habiles).to.be.within(1, 60);",
+              "  pm.collectionVariables.set('configuracion', JSON.stringify(datos));",
+              "});"
             ]
           }
         }
@@ -68,13 +91,13 @@
       ]
     },
     {
-      "name": "Ejecutar ACO (parámetros propios; vehiculos y capacidad_camion se ignoran)",
+      "name": "Ejecutar ACO (dias_habiles, hormigas, iteraciones, semilla, vehiculos y capacidad_camion se ignoran)",
       "request": {
         "method": "POST",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"vehiculos\": 40,\n  \"dias_habiles\": 10,\n  \"capacidad_camion\": 3000,\n  \"hormigas\": 10,\n  \"iteraciones\": 50,\n  \"semilla\": 7\n}"
+          "raw": "{\n  \"vehiculos\": 40,\n  \"dias_habiles\": 0,\n  \"capacidad_camion\": 3000,\n  \"hormigas\": 500,\n  \"iteraciones\": 5000,\n  \"semilla\": 7\n}"
         },
         "url": "{{baseUrl}}/api/ruteo/ejecuciones/"
       },
@@ -84,10 +107,11 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('201 con los parámetros del ACO y la flota en lugar de vehiculos y capacidad_camion', () => {",
+              "pm.test('201 con los días y el ACO de la configuración vigente y la flota en lugar de los del cuerpo', () => {",
               "  pm.response.to.have.status(201);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos.parametros).to.eql({ vehiculos: datos.flota.length, dias_habiles: 10, capacidad_camion: null, hormigas: 10, iteraciones: 50, semilla: 7 });",
+              "  const vigente = JSON.parse(pm.collectionVariables.get('configuracion'));",
+              "  pm.expect(datos.parametros).to.eql({ vehiculos: datos.flota.length, dias_habiles: vigente.dias_habiles, capacidad_camion: null, hormigas: vigente.aco.hormigas, iteraciones: vigente.aco.iteraciones, semilla: vigente.aco.semilla });",
               "  datos.rutas.forEach(r => pm.expect(r.carga).to.be.at.most(datos.flota[r.vehiculo - 1].capacidad_kits));",
               "  datos.pendientes.forEach(p => pm.expect(p.kits_pendientes).to.be.above(0));",
               "});"
@@ -171,11 +195,11 @@
       ]
     },
     {
-      "name": "Parámetros inválidos (400)",
+      "name": "Bodega no entera (400)",
       "request": {
         "method": "POST",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": { "mode": "raw", "raw": "{\n  \"dias_habiles\": 0,\n  \"iteraciones\": 5000,\n  \"capacidad_camion\": 0\n}" },
+        "body": { "mode": "raw", "raw": "{\n  \"bodega\": \"central\",\n  \"dias_habiles\": 0,\n  \"iteraciones\": 5000\n}" },
         "url": "{{baseUrl}}/api/ruteo/ejecuciones/"
       },
       "event": [
@@ -184,9 +208,9 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('400 que señala dias_habiles e iteraciones (capacidad_camion se ignora)', () => {",
+              "pm.test('400 que señala solo bodega (dias_habiles e iteraciones se ignoran)', () => {",
               "  pm.response.to.have.status(400);",
-              "  pm.expect(Object.keys(pm.response.json()).sort()).to.eql(['dias_habiles', 'iteraciones']);",
+              "  pm.expect(Object.keys(pm.response.json())).to.eql(['bodega']);",
               "});"
             ]
           }
@@ -205,6 +229,80 @@
               "pm.test('200 con las instituciones PAE y los kits pedidos', () => {",
               "  pm.response.to.have.status(200);",
               "  pm.expect(pm.response.json()).to.eql({ instituciones: 229, kits: 99933 });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cambiar días hábiles como proveedor (403)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "description": "Con la sesión de proveedor: solo el especialista TI fija los días hábiles.",
+        "body": { "mode": "raw", "raw": "{\n  \"dias_habiles\": 20\n}" },
+        "url": "{{baseUrl}}/api/ruteo/configuracion/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('403 con el detalle exacto', () => {",
+              "  pm.response.to.have.status(403);",
+              "  pm.expect(pm.response.json()).to.eql({ detalle: 'Tu perfil no tiene acceso a esta sección.' });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fijar días hábiles (especialista TI)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "description": "Requiere una sesión de especialista TI (POST /api/cuentas/sesion/) y su cookie csrftoken en la variable csrfToken.",
+        "body": { "mode": "raw", "raw": "{\n  \"dias_habiles\": 15\n}" },
+        "url": "{{baseUrl}}/api/ruteo/configuracion/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con la configuración y los días fijados', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion');",
+              "  pm.expect(datos.dias_habiles).to.eql(15);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Días hábiles fuera de rango (400; especialista TI)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "description": "Requiere una sesión de especialista TI (POST /api/cuentas/sesion/) y su cookie csrftoken en la variable csrfToken.",
+        "body": { "mode": "raw", "raw": "{\n  \"dias_habiles\": 61\n}" },
+        "url": "{{baseUrl}}/api/ruteo/configuracion/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 con el mensaje exacto en dias_habiles', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json()).to.eql({ dias_habiles: ['Los días hábiles deben estar entre 1 y 60.'] });",
               "});"
             ]
           }
