@@ -66,21 +66,23 @@ def planificar_cronograma(numero_rutas: int, escenario: Escenario, cargas: Seque
     """Da a las rutas un día (1..D) y un vehículo, uno por día, que las lleve; las que no entran no se asignan. Sale ordenado por día y vehículo.
 
     La clase de una ruta es la menor capacidad de la flota que la lleva; la que supera al más grande cuenta como si lo llenara, para que `evaluar`
-    la reporte. Primero se eligen las rutas en orden mientras todas sigan cabiendo en los turnos de su clase o mayores; después se ubican de la
-    clase mayor a la menor, cada una en el primer día con un vehículo libre que la lleve, el más chico. Con flota homogénea las primeras K × D
-    rutas van en orden día 1 vehículos 1..K, día 2…
+    la reporte. Primero se eligen las rutas de mayor a menor carga (a igual carga, en orden) mientras todas sigan cabiendo en los turnos de su
+    clase o mayores, así los turnos escasos llevan la mayor cantidad de kits; después se ubican de la clase mayor a la menor y de mayor a menor
+    carga, cada una en el primer día con un vehículo libre que la lleve, el más chico. Sin cargas, o con cargas iguales y flota homogénea, las
+    primeras K × D rutas van en orden día 1 vehículos 1..K, día 2…
     """
     clases = sorted(set(escenario.capacidades))
     turnos = [escenario.dias_habiles * sum(capacidad >= clase for capacidad in escenario.capacidades) for clase in clases]
+    carga = [cargas[indice] if cargas else 0 for indice in range(numero_rutas)]
     ocupados, elegidas = [0] * len(clases), []
-    for indice in range(numero_rutas):
-        clase = bisect_left(clases, min(cargas[indice] if cargas else 0, escenario.capacidad_camion))
+    for indice in sorted(range(numero_rutas), key=lambda indice: -carga[indice]):
+        clase = bisect_left(clases, min(carga[indice], escenario.capacidad_camion))
         if all(ocupados[menor] < turnos[menor] for menor in range(clase + 1)):
             ocupados[: clase + 1] = [ocupado + 1 for ocupado in ocupados[: clase + 1]]
-            elegidas.append((-clase, indice))
+            elegidas.append((-clase, -carga[indice], indice))
     libres = [sorted((capacidad, vehiculo) for vehiculo, capacidad in enumerate(escenario.capacidades, start=1)) for _ in range(escenario.dias_habiles)]
     asignaciones = []
-    for menos_clase, indice in sorted(elegidas):
+    for menos_clase, _, indice in sorted(elegidas):
         capacidad = clases[-menos_clase]
         dia = next(dia for dia, vehiculos in enumerate(libres) if vehiculos and vehiculos[-1][0] >= capacidad)
         _, vehiculo = libres[dia].pop(bisect_left(libres[dia], (capacidad,)))

@@ -86,24 +86,24 @@ def prueba_las_rutas_llenan_el_primer_dia_antes_de_pasar_al_siguiente() -> None:
     assert [(a.ruta, a.dia, a.vehiculo) for a in cronograma] == [(3, 1, 1), (2, 1, 2), (1, 1, 3)]
 
 
-def prueba_si_faltan_turnos_se_quedan_las_primeras_rutas_que_entran() -> None:
-    """Flota de 10 y 5 en un día con rutas de 5, 10 y 5: entran la primera y la segunda; la tercera no tiene turno."""
+def prueba_si_faltan_turnos_se_quedan_las_rutas_de_mayor_carga_que_entran() -> None:
+    """Flota de 10 y 5 en un día con rutas de 5, 10 y 5: entran la de 10 y, por orden, la primera de 5; la tercera no tiene turno."""
     cronograma = planificar_cronograma(3, Escenario(vehiculos=2, dias_habiles=1, capacidades=(10, 5)), (5, 10, 5))
 
     assert [(a.ruta, a.dia, a.vehiculo) for a in cronograma] == [(2, 1, 1), (1, 1, 2)]
 
 
 def prueba_programar_respeta_la_capacidad_de_cada_vehiculo_y_deja_pendiente_lo_que_no_entra() -> None:
-    """Con 12 y 5 kits en un día, la ruta de 9 va en el vehículo 1, la de 2 en el 2 y la de 12 queda pendiente."""
+    """Con 12 y 5 kits en un día, la ruta de 12 va en el vehículo 1, la de 2 en el 2 y la de 7, sin vehículo libre que la lleve, queda pendiente."""
     original = crear_instancia_fija(Escenario(vehiculos=2, dias_habiles=1, capacidades=(12, 5)), (12, 2, 7))
     a, b, c = original.escuelas
     instancia = dividir_entregas(original)
 
     programacion = programar(instancia, ((2,), (3,), (1,)))
 
-    assert [(r.numero, r.dia, r.vehiculo, r.carga) for r in programacion.rutas] == [(1, 1, 1, 7), (2, 1, 2, 2)]
-    assert [r.entregas[0].escuela for r in programacion.rutas] == [c, b]
-    assert programacion.pendientes == (Pendiente(a, 12),)
+    assert [(r.numero, r.dia, r.vehiculo, r.carga) for r in programacion.rutas] == [(1, 1, 1, 12), (2, 1, 2, 2)]
+    assert [r.entregas[0].escuela for r in programacion.rutas] == [a, b]
+    assert programacion.pendientes == (Pendiente(c, 7),)
 
 
 def prueba_evaluar_reporta_la_ruta_que_no_cabe_en_ningun_vehiculo() -> None:

@@ -103,15 +103,15 @@ def prueba_programa_una_ruta_por_vehiculo_y_dia_y_deja_pendiente_lo_que_no_cabe(
 
 def prueba_suma_los_pendientes_por_escuela_ordenados_por_amie_y_queda_vacio_si_todo_cabe() -> None:
     """Las entregas pendientes de una misma escuela se suman; si todas las rutas caben no hay pendientes."""
-    original = crear_instancia_fija(Escenario(vehiculos=1, dias_habiles=1, capacidad_camion=12), (20, 2, 7))
+    original = crear_instancia_fija(Escenario(vehiculos=1, dias_habiles=1, capacidad_camion=12), (24, 2, 12))
     a, b, c = original.escuelas
     instancia = dividir_entregas(original)
 
     escasa = programar(instancia, ((4,), (3,), (1,), (2,)))
     holgada = programar(replace(instancia, escenario=Escenario(vehiculos=2, dias_habiles=2, capacidad_camion=12)), ((4,), (3,), (1,), (2,)))
 
-    assert [ruta.entregas for ruta in escasa.rutas] == [(Entrega(c, 7, 27000.0),)]
-    assert escasa.pendientes == (Pendiente(a, 20), Pendiente(b, 2))
+    assert [ruta.entregas for ruta in escasa.rutas] == [(Entrega(c, 12, 27000.0),)]
+    assert escasa.pendientes == (Pendiente(a, 24), Pendiente(b, 2))
     assert [(ruta.numero, ruta.dia, ruta.vehiculo) for ruta in holgada.rutas] == [(1, 1, 1), (2, 1, 2), (3, 2, 1), (4, 2, 2)]
     assert holgada.pendientes == ()
 

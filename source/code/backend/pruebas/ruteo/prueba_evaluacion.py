@@ -131,6 +131,20 @@ def prueba_cronograma_no_pasa_del_ultimo_dia_habil() -> None:
     ]
 
 
+def prueba_cronograma_con_turnos_escasos_programa_primero_las_rutas_de_mayor_carga() -> None:
+    """Un vehículo de 10 kits en dos días con rutas de 3, 10 y 7: va la de 10 el día 1, la de 7 el día 2 y la de 3 queda fuera."""
+    cronograma = planificar_cronograma(3, Escenario(vehiculos=1, dias_habiles=2, capacidad_camion=10), (3, 10, 7))
+
+    assert [(asignacion.ruta, asignacion.dia, asignacion.vehiculo) for asignacion in cronograma] == [(2, 1, 1), (3, 2, 1)]
+
+
+def prueba_cronograma_con_cargas_iguales_conserva_el_orden_de_las_rutas() -> None:
+    """Con la misma carga desempata el orden de las rutas: 1 y 2 el día 1, 3 el día 2."""
+    cronograma = planificar_cronograma(3, Escenario(vehiculos=2, dias_habiles=2, capacidad_camion=10), (5, 5, 5))
+
+    assert [(asignacion.ruta, asignacion.dia, asignacion.vehiculo) for asignacion in cronograma] == [(1, 1, 1), (2, 1, 2), (3, 2, 1)]
+
+
 def prueba_cronograma_asigna_hasta_k_rutas_por_dia() -> None:
     """Las rutas se reparten en orden: K por día, una por vehículo."""
     cronograma = planificar_cronograma(4, Escenario(vehiculos=3))
