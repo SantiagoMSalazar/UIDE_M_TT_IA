@@ -2,6 +2,7 @@ import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/
 import { provideHttpClient, withInterceptors, withXsrfConfiguration } from '@angular/common/http';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RepositorioBodegas } from './aplicacion/repositorio-bodegas';
+import { RepositorioComparaciones } from './aplicacion/repositorio-comparaciones';
 import { RepositorioConfiguracion } from './aplicacion/repositorio-configuracion';
 import { RepositorioEjecuciones } from './aplicacion/repositorio-ejecuciones';
 import { RepositorioSalud } from './aplicacion/repositorio-salud';
@@ -10,6 +11,7 @@ import { RepositorioVehiculos } from './aplicacion/repositorio-vehiculos';
 import { RepositorioVias } from './aplicacion/repositorio-vias';
 import { interceptorSesion } from './infraestructura/interceptor-sesion';
 import { RepositorioBodegasHttp } from './infraestructura/repositorio-bodegas-http';
+import { RepositorioComparacionesHttp } from './infraestructura/repositorio-comparaciones-http';
 import { RepositorioConfiguracionHttp } from './infraestructura/repositorio-configuracion-http';
 import { RepositorioEjecucionesHttp } from './infraestructura/repositorio-ejecuciones-http';
 import { RepositorioSaludHttp } from './infraestructura/repositorio-salud-http';
@@ -33,5 +35,6 @@ export const appConfig: ApplicationConfig = {
     { provide: RepositorioBodegas, useClass: RepositorioBodegasHttp },
     { provide: RepositorioVehiculos, useClass: RepositorioVehiculosHttp },
     { provide: RepositorioConfiguracion, useClass: RepositorioConfiguracionHttp },
+    { provide: RepositorioComparaciones, useClass: RepositorioComparacionesHttp },
   ],
 };
