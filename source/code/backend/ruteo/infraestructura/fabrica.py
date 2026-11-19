@@ -9,6 +9,7 @@ from django.conf import settings
 
 from ruteo.aplicacion.bodegas import GestionarBodegas
 from ruteo.aplicacion.comparar_algoritmos import CompararAlgoritmos
+from ruteo.aplicacion.demanda import ConsultarDemanda
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.importar_instituciones import ImportarInstituciones
 from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEjecuciones, RepositorioEscuelas, ResolvedorReferencia
@@ -89,6 +90,11 @@ def construir_ejecutar_ruteo() -> EjecutarRuteo:
         construir_repositorio_escuelas(), construir_fuente_matriz(), construir_repositorio_ejecuciones(), deposito(),
         construir_aplicar_velocidades(),
     )
+
+
+def construir_consultar_demanda() -> ConsultarDemanda:
+    """Arma la consulta de la demanda del ciclo sobre las escuelas en PostgreSQL."""
+    return ConsultarDemanda(construir_repositorio_escuelas())
 
 
 def construir_trazar_geometrias() -> TrazarGeometrias:
