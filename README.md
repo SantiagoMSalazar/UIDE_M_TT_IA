@@ -95,6 +95,28 @@ curl -b cookies.txt -X DELETE http://localhost:8000/api/ruteo/bodegas/1/ -H "X-C
 
 `GET` lista las bodegas (`200`), `POST` crea (`201` con la bodega), `PUT` cambia todos los campos (`200` con la bodega; sin mover el punto no vuelve a consultar OSRM), `POST .../principal/` la marca como principal (`200` con la bodega) y `DELETE` la borra (`204`). La verificación en vivo responde `200` con `{"dentro_imbabura": true, "distancia_red_m": 19.9, "conectada": true}` (`conectada`: a 500 m o menos de una vía) o `400` por campo si faltan las coordenadas.
 
+### Flota del proveedor
+
+Cada proveedor registra sus vehículos; la flota puede ser mixta, con la capacidad en kits de cada vehículo. Solo el perfil `proveedor` usa `/api/ruteo/vehiculos/` (otro perfil → `403`, sin sesión → `401`) y siempre sobre sus propios vehículos: uno ajeno o inexistente responde `404` con `{"detalle": "No existe el vehículo <id>."}`. Cada vehículo es `{"id", "nombre", "tipo", "placa", "conductor", "capacidad_kits", "disponible"}`:
+
+- `nombre`: 1 a 40 caracteres, único por proveedor (si no, `{"nombre": ["El nombre debe tener entre 1 y 40 caracteres."]}` o `{"nombre": ["Ya tienes un vehículo con ese nombre."]}`).
+- `tipo`: `Camión`, `Furgón` o `Camioneta` (si no, `{"tipo": ["El tipo debe ser Camión, Furgón o Camioneta."]}`).
+- `placa`: `ABC-1234` o `ABC-123`, guardada en mayúsculas (`ibx-123` → `IBX-123`) y única por proveedor sin importar mayúsculas (si no, `{"placa": ["La placa debe tener el formato ABC-1234 o ABC-123."]}` o `{"placa": ["Ya tienes un vehículo con esa placa."]}`). Otro proveedor puede repetir nombre y placa.
+- `conductor`: 1 a 80 caracteres (si no, `{"conductor": ["El conductor debe tener entre 1 y 80 caracteres."]}`).
+- `capacidad_kits`: entero de 500 a 50000 (si no, `{"capacidad_kits": ["La capacidad debe estar entre 500 y 50000 kits."]}`).
+- `disponible`: booleano, `true` si no llega.
+
+Los errores son `400` por campo, todos a la vez; un campo que falta o con un tipo que no corresponde responde `400` con el mensaje de DRF. Los cambios del mismo proveedor esperan su turno (cerrojo por proveedor), así que dos altas simultáneas con la misma placa dan `201` y `400`, nunca `500`.
+
+```bash
+curl -b cookies.txt http://localhost:8000/api/ruteo/vehiculos/
+curl -b cookies.txt -X POST http://localhost:8000/api/ruteo/vehiculos/ -H "Content-Type: application/json" -H "X-CSRFToken: $(csrf)" -d '{"nombre": "Camión 1", "tipo": "Camión", "placa": "IBA-1234", "conductor": "Juan Pérez", "capacidad_kits": 15000}'
+curl -b cookies.txt -X PUT http://localhost:8000/api/ruteo/vehiculos/1/ -H "Content-Type: application/json" -H "X-CSRFToken: $(csrf)" -d '{"nombre": "Camión 1", "tipo": "Camión", "placa": "IBA-1234", "conductor": "Ana Torres", "capacidad_kits": 9000, "disponible": false}'
+curl -b cookies.txt -X DELETE http://localhost:8000/api/ruteo/vehiculos/1/ -H "X-CSRFToken: $(csrf)"
+```
+
+`GET` lista los vehículos ordenados por id (`200`), `POST` crea (`201` con el vehículo), `PUT` cambia todos los campos (`200` con el vehículo) y `DELETE` lo borra (`204`).
+
 ### Motor de ruteo (ACO)
 
 Para probarlo a mano hay una colección de Postman con sus pruebas en `source/docs/postman/pae-ruteo.postman_collection.json`.
