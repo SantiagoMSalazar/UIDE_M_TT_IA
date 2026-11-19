@@ -1,0 +1,38 @@
+<ul class="lista-vehiculos">
+  @for (vehiculo of vehiculos(); track vehiculo.id; let indice = $index) {
+    <li class="tarjeta-vehiculo" [class.no-disponible]="!vehiculo.disponible">
+      <span class="tarjeta-vehiculo__icono" [style.background]="color(indice + 1)" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z" stroke-linejoin="round" />
+          <circle cx="7" cy="17.5" r="1.8" />
+          <circle cx="17" cy="17.5" r="1.8" />
+        </svg>
+      </span>
+      <div class="tarjeta-vehiculo__datos">
+        <strong class="tarjeta-vehiculo__nombre">{{ vehiculo.nombre }}</strong>
+        <span class="tarjeta-vehiculo__descripcion">{{ descripcion(vehiculo) }}</span>
+        <span class="tarjeta-vehiculo__carga">Carga máxima: {{ formatear(vehiculo.capacidad_kits) }} kits</span>
+        @if (acciones()) {
+          @if (confirmando() === vehiculo.id) {
+            <div class="tarjeta-vehiculo__confirmacion" role="alert">
+              <span>¿Eliminar {{ vehiculo.nombre }}? Las ejecuciones guardadas no cambian.</span>
+              <button type="button" class="enlace" (click)="pedirConfirmacion(null)">Cancelar</button>
+              <button type="button" class="enlace enlace--peligro" (click)="confirmarEliminacion(vehiculo)">Sí, eliminar</button>
+            </div>
+          } @else {
+            <div class="tarjeta-vehiculo__acciones">
+              <button type="button" class="enlace" (click)="editar.emit(vehiculo)">Editar</button>
+              <button type="button" class="enlace" (click)="alternar.emit(vehiculo)">
+                {{ vehiculo.disponible ? 'Marcar no disponible' : 'Marcar disponible' }}
+              </button>
+              <button type="button" class="enlace enlace--peligro" (click)="pedirConfirmacion(vehiculo.id)">Eliminar</button>
+            </div>
+          }
+        }
+      </div>
+      <span class="tarjeta-vehiculo__estado" [class.disponible]="vehiculo.disponible">
+        {{ vehiculo.disponible ? 'Disponible' : 'No disponible' }}
+      </span>
+    </li>
+  }
+</ul>

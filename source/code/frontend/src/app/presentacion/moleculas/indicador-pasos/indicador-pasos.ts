@@ -1,7 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, input } from '@angular/core';
 
 @Component({
   selector: 'app-indicador-pasos',
   templateUrl: './indicador-pasos.html',
 })
-export class IndicadorPasos {}
+export class IndicadorPasos {
+  readonly paso = input<1 | 2>(1);
+}
