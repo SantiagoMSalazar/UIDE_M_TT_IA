@@ -1,0 +1,131 @@
+"""Pruebas del caso de uso de la configuración vigente con un repositorio en memoria."""
+from contextlib import contextmanager
+
+import pytest
+
+from ruteo.aplicacion.configuracion import GestionarConfiguracion
+from ruteo.aplicacion.puertos import RepositorioConfiguracion
+from ruteo.dominio.aco import ParametrosAco
+from ruteo.dominio.configuracion import Configuracion, ConfiguracionInvalida
+
+DIAS_FUERA_DE_RANGO = "Los días hábiles deben estar entre 1 y 60."
+
+
+class RepositorioConfiguracionMemoria(RepositorioConfiguracion):
+    def __init__(self, configuracion: Configuracion | None = None) -> None:
+        """Arranca con la configuración dada o sin ninguna guardada."""
+        self.configuracion = configuracion
+
+    def obtener(self) -> Configuracion | None:
+        """Devuelve la configuración guardada o None."""
+        return self.configuracion
+
+    def guardar(self, configuracion: Configuracion) -> None:
+        """Reemplaza la configuración guardada."""
+        self.configuracion = configuracion
+
+
+class Exclusiva:
+    def __init__(self) -> None:
+        """Cuenta las veces que se abre la unidad de trabajo exclusiva y si está abierta."""
+        self.veces, self.abierta = 0, False
+
+    @contextmanager
+    def __call__(self):
+        """Marca la unidad de trabajo como abierta mientras dura."""
+        self.veces, self.abierta = self.veces + 1, True
+        try:
+            yield
+        finally:
+            self.abierta = False
+
+
+class RepositorioVigilado(RepositorioConfiguracionMemoria):
+    def __init__(self, exclusiva: Exclusiva) -> None:
+        """Recuerda la unidad de trabajo para comprobar que lee y guarda dentro de ella."""
+        super().__init__()
+        self.exclusiva, self.fuera = exclusiva, []
+
+    def obtener(self) -> Configuracion | None:
+        """Anota si se leyó fuera de la unidad de trabajo exclusiva."""
+        self.fuera.append(("obtener", self.exclusiva.abierta))
+        return super().obtener()
+
+    def guardar(self, configuracion: Configuracion) -> None:
+        """Anota si se guardó fuera de la unidad de trabajo exclusiva."""
+        self.fuera.append(("guardar", self.exclusiva.abierta))
+        super().guardar(configuracion)
+
+
+def prueba_sin_configuracion_guardada_la_vigente_son_15_dias_parametros_aco_y_sin_comparacion() -> None:
+    """Sin nada guardado la vigente es de 15 días hábiles, los ParametrosAco por defecto con semilla 0 y comparación None."""
+    repositorio = RepositorioConfiguracionMemoria()
+
+    configuracion = GestionarConfiguracion(repositorio).obtener()
+
+    assert configuracion == Configuracion(15, ParametrosAco(), None)
+    assert configuracion.aco.semilla == 0
+    assert repositorio.configuracion is None
+
+
+def prueba_obtener_devuelve_la_guardada() -> None:
+    """Con una configuración guardada, la vigente es esa."""
+    guardada = Configuracion(20, ParametrosAco(hormigas=30, iteraciones=200, alfa=2.0), 4)
+
+    assert GestionarConfiguracion(RepositorioConfiguracionMemoria(guardada)).obtener() == guardada
+
+
+@pytest.mark.parametrize("dias", [1, 15, 20, 60])
+def prueba_fijar_dias_habiles_guarda_y_conserva_aco_y_comparacion(dias: int) -> None:
+    """Los días entre 1 y 60 se guardan sin tocar los parámetros de ACO ni la comparación de origen."""
+    aco = ParametrosAco(hormigas=30, iteraciones=200)
+    repositorio = RepositorioConfiguracionMemoria(Configuracion(15, aco, 4))
+
+    configuracion = GestionarConfiguracion(repositorio).fijar_dias_habiles(dias)
+
+    assert configuracion == repositorio.configuracion == Configuracion(dias, aco, 4)
+
+
+@pytest.mark.parametrize("dias", [0, 61, -1, 1000])
+def prueba_dias_fuera_de_1_a_60_se_rechazan_sin_guardar(dias: int) -> None:
+    """Fuera de 1–60 lanza ConfiguracionInvalida en dias_habiles con el mensaje exacto y no guarda nada."""
+    repositorio = RepositorioConfiguracionMemoria()
+
+    with pytest.raises(ConfiguracionInvalida) as error:
+        GestionarConfiguracion(repositorio).fijar_dias_habiles(dias)
+
+    assert (error.value.campo, str(error.value)) == ("dias_habiles", DIAS_FUERA_DE_RANGO)
+    assert repositorio.configuracion is None
+
+
+def prueba_publicar_aco_guarda_los_seis_parametros_con_semilla_0_y_la_comparacion() -> None:
+    """Publicar toma hormigas, iteraciones, alfa, beta, rho y p_mejor, fija la semilla en 0 y anota la comparación; los días no cambian."""
+    repositorio = RepositorioConfiguracionMemoria(Configuracion(20))
+    publicados = ParametrosAco(hormigas=30, iteraciones=250, alfa=1.5, beta=3.0, rho=0.1, p_mejor=0.2, semilla=9, busqueda_local=False)
+
+    configuracion = GestionarConfiguracion(repositorio).publicar_aco(publicados, 7)
+
+    esperada = Configuracion(20, ParametrosAco(hormigas=30, iteraciones=250, alfa=1.5, beta=3.0, rho=0.1, p_mejor=0.2), 7)
+    assert configuracion == repositorio.configuracion == esperada
+
+
+def prueba_publicar_sin_configuracion_guardada_parte_de_15_dias() -> None:
+    """La primera publicación conserva los 15 días hábiles por defecto."""
+    repositorio = RepositorioConfiguracionMemoria()
+
+    GestionarConfiguracion(repositorio).publicar_aco(ParametrosAco(hormigas=5), 1)
+
+    assert repositorio.configuracion == Configuracion(15, ParametrosAco(hormigas=5), 1)
+
+
+def prueba_cada_cambio_lee_y_guarda_dentro_de_la_unidad_de_trabajo_exclusiva() -> None:
+    """Fijar días y publicar leen la vigente y la guardan con la unidad exclusiva abierta, para que no se pisen."""
+    exclusiva = Exclusiva()
+    repositorio = RepositorioVigilado(exclusiva)
+    caso = GestionarConfiguracion(repositorio, exclusiva)
+
+    caso.fijar_dias_habiles(20)
+    caso.publicar_aco(ParametrosAco(hormigas=5), 1)
+
+    assert exclusiva.veces == 2
+    assert repositorio.fuera == [("obtener", True), ("guardar", True)] * 2

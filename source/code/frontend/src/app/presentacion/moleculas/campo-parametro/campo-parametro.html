@@ -1,7 +1,0 @@
-<label class="campo" [class.invalido]="mensaje()">
-  <span class="campo__etiqueta">{{ etiqueta() }}</span>
-  <input class="campo__entrada" type="number" [formField]="campo()" />
-  @if (mensaje(); as mensaje) {
-    <span class="campo__error">{{ mensaje }}</span>
-  }
-</label>

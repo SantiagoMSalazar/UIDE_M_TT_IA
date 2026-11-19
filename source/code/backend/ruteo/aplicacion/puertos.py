@@ -7,6 +7,7 @@ from datetime import datetime
 
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.bodegas import Bodega
+from ruteo.dominio.configuracion import Configuracion
 from ruteo.dominio.entregas import Pendiente
 from ruteo.dominio.modelo import Escenario, Escuela, Instancia, Punto, Ruta
 from ruteo.dominio.vehiculos import Vehiculo
@@ -255,6 +256,16 @@ class RepositorioVehiculos(ABC):
     @abstractmethod
     def eliminar(self, usuario_id: int, identificador: int) -> None:
         """Borra el vehículo del usuario."""
+
+
+class RepositorioConfiguracion(ABC):
+    @abstractmethod
+    def obtener(self) -> Configuracion | None:
+        """Devuelve la configuración vigente guardada o None si nunca se guardó."""
+
+    @abstractmethod
+    def guardar(self, configuracion: Configuracion) -> None:
+        """Reemplaza la configuración vigente con todos sus campos."""
 
 
 class FuenteRedVial(ABC):
