@@ -7,7 +7,9 @@
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:8000" },
     { "key": "ejecucionId", "value": "" },
-    { "key": "corredorId", "value": "" }
+    { "key": "corredorId", "value": "" },
+    { "key": "vehiculoId", "value": "" },
+    { "key": "csrfToken", "value": "" }
   ],
   "item": [
     {
@@ -308,6 +310,241 @@
               "pm.test('404 con el detalle', () => {",
               "  pm.response.to.have.status(404);",
               "  pm.expect(pm.response.json()).to.eql({ detalle: 'no existe el corredor no-existe' });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Crear vehículo",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRFToken",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/ruteo/vehiculos/",
+        "description": "Requiere una sesión de proveedor (POST /api/cuentas/sesion/) y su cookie csrftoken en la variable csrfToken.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Camión Postman\",\n  \"tipo\": \"Camión\",\n  \"placa\": \"pst-1234\",\n  \"conductor\": \"Juan Pérez\",\n  \"capacidad_kits\": 15000\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 con la placa en mayúsculas y disponible por defecto', () => {",
+              "  pm.response.to.have.status(201);",
+              "  const v = pm.response.json();",
+              "  pm.expect(v).to.have.keys('id', 'nombre', 'tipo', 'placa', 'conductor', 'capacidad_kits', 'disponible');",
+              "  pm.expect(v.placa).to.eql('PST-1234');",
+              "  pm.expect(v.disponible).to.eql(true);",
+              "  pm.collectionVariables.set('vehiculoId', v.id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Listar vehículos",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/ruteo/vehiculos/",
+        "description": "Requiere una sesión de proveedor (POST /api/cuentas/sesion/) y su cookie csrftoken en la variable csrfToken."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con los vehículos del proveedor ordenados por id', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const ids = pm.response.json().map(v => v.id);",
+              "  pm.expect(ids).to.eql([...ids].sort((a, b) => a - b));",
+              "  pm.expect(ids).to.include(Number(pm.collectionVariables.get('vehiculoId')));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Placa repetida (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRFToken",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/ruteo/vehiculos/",
+        "description": "Requiere una sesión de proveedor (POST /api/cuentas/sesion/) y su cookie csrftoken en la variable csrfToken.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Otro nombre\",\n  \"tipo\": \"Camión\",\n  \"placa\": \"pst-1234\",\n  \"conductor\": \"Juan Pérez\",\n  \"capacidad_kits\": 15000\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 con el mensaje de placa repetida', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json()).to.eql({ placa: ['Ya tienes un vehículo con esa placa.'] });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Capacidad fuera de rango (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRFToken",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/ruteo/vehiculos/",
+        "description": "Requiere una sesión de proveedor (POST /api/cuentas/sesion/) y su cookie csrftoken en la variable csrfToken.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Chico\",\n  \"tipo\": \"Camión\",\n  \"placa\": \"CHI-123\",\n  \"conductor\": \"Juan Pérez\",\n  \"capacidad_kits\": 499\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 con el rango de capacidad', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json()).to.eql({ capacidad_kits: ['La capacidad debe estar entre 500 y 50000 kits.'] });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Actualizar vehículo",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRFToken",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/ruteo/vehiculos/{{vehiculoId}}/",
+        "description": "Requiere una sesión de proveedor (POST /api/cuentas/sesion/) y su cookie csrftoken en la variable csrfToken.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Camión Postman\",\n  \"tipo\": \"Camión\",\n  \"placa\": \"pst-1234\",\n  \"conductor\": \"Ana Torres\",\n  \"capacidad_kits\": 9000,\n  \"disponible\": false\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con los datos nuevos', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().capacidad_kits).to.eql(9000);",
+              "  pm.expect(pm.response.json().disponible).to.eql(false);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Eliminar vehículo",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRFToken",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/ruteo/vehiculos/{{vehiculoId}}/",
+        "description": "Requiere una sesión de proveedor (POST /api/cuentas/sesion/) y su cookie csrftoken en la variable csrfToken."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('204 sin cuerpo', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Eliminar vehículo inexistente (404)",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRFToken",
+            "value": "{{csrfToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/ruteo/vehiculos/{{vehiculoId}}/",
+        "description": "Requiere una sesión de proveedor (POST /api/cuentas/sesion/) y su cookie csrftoken en la variable csrfToken."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('404 con el detalle', () => {",
+              "  pm.response.to.have.status(404);",
+              "  pm.expect(pm.response.json()).to.eql({ detalle: `No existe el vehículo ${pm.collectionVariables.get('vehiculoId')}.` });",
               "});"
             ]
           }

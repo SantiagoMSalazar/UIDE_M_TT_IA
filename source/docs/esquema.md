@@ -1,8 +1,8 @@
 # Esquema de la base de datos
 
-Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py` y `0009_capacidad_camion.py` con `python manage.py migrate`.
+Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py` y `0010_vehiculos.py` con `python manage.py migrate`.
 
-Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega` y `ejecucion_ruteo` la referencian.
+Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega`, `vehiculo` y `ejecucion_ruteo` la referencian.
 
 ```mermaid
 erDiagram
@@ -23,6 +23,7 @@ erDiagram
     corredor_vial ||--o{ via_ejecucion : "en"
     estado_via |o--o{ via_ejecucion : "efectivo"
     auth_user ||--o{ bodega : "tiene"
+    auth_user ||--o{ vehiculo : "tiene"
     auth_user |o--o{ ejecucion_ruteo : "ejecutó"
     ejecucion_ruteo ||--o| bodega_ejecucion : "salió de"
     ejecucion_ruteo ||--o{ pendiente_ejecucion : "deja pendiente"
@@ -39,6 +40,16 @@ erDiagram
         double longitud "NOT NULL, CHECK -180 a 180"
         integer hora_salida_s "NOT NULL, segundos desde las 00:00, CHECK 0 a 86399"
         boolean principal "NOT NULL, una sola true por usuario_id (índice único parcial)"
+    }
+    vehiculo {
+        integer id PK
+        integer usuario_id FK "NOT NULL, borra en cascada"
+        text nombre "NOT NULL, 1 a 40 caracteres, UNIQUE con usuario_id"
+        text tipo "NOT NULL, CHECK Camión, Furgón o Camioneta"
+        text placa "NOT NULL, CHECK ABC-1234 o ABC-123 en mayúsculas, UNIQUE con usuario_id"
+        text conductor "NOT NULL, 1 a 80 caracteres"
+        integer capacidad_kits "NOT NULL, CHECK 500 a 50000"
+        boolean disponible "NOT NULL, DEFAULT true"
     }
     bodega_ejecucion {
         integer ejecucion_id PK, FK
@@ -179,6 +190,8 @@ Desde la migración `0009`, cada ejecución guarda `capacidad_camion` y cada par
 
 `bodega` guarda las bodegas de cada proveedor (`auth_user`); borrar el usuario borra sus bodegas. Las reglas (la primera es la principal, al borrar la principal pasa a serlo la de menor id, hora anterior a las 16:00, dentro de Imbabura y a 500 m o menos de una vía) viven en `ruteo/dominio/bodegas.py`; el esquema solo garantiza el nombre único por proveedor y una principal como máximo.
 
+`vehiculo` guarda la flota de cada proveedor (`auth_user`), que puede ser mixta: cada vehículo tiene su capacidad en kits. Borrar el usuario borra sus vehículos. Las reglas (nombre de 1 a 40 caracteres, tipo, placa `ABC-1234` o `ABC-123` guardada en mayúsculas, conductor de 1 a 80 caracteres, capacidad de 500 a 50000 kits, nombre y placa únicos por proveedor) viven en `ruteo/dominio/vehiculos.py`; el esquema las repite con `CHECK` y `UNIQUE (usuario_id, nombre)` y `UNIQUE (usuario_id, placa)`, cuyas violaciones el repositorio traduce a los mensajes del dominio. El tipo es uno de tres valores fijos y depende solo del vehículo, así que un `CHECK` basta y mantiene la tercera forma normal sin una tabla de catálogo.
+
 Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ejecucion` una copia de la bodega de salida (id, nombre, coordenadas y hora) tal como era al ejecutar. Es una copia y no una clave foránea a `bodega` porque la bodega se puede mover, renombrar o borrar después, y la ejecución debe seguir mostrando y trazando sus rutas desde donde realmente salió; por eso `bodega_id` no referencia `bodega` y los demás campos dependen de la ejecución, no de `bodega_id` (la misma bodega puede aparecer con datos distintos en dos ejecuciones), lo que mantiene la tercera forma normal. La relación es 1 a 0..1 en tabla aparte para no dejar en `ejecucion_ruteo` cinco columnas nulas a la vez: las ejecuciones anteriores a las bodegas no tienen fila ni dueño y se trazan desde `RUTEO_DEPOSITO_*`.
 
 ## Funciones de acceso a datos
@@ -210,6 +223,10 @@ Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ej
 | `fn_eliminar_bodega(usuario_id, id)` | Borra una bodega del usuario |
 | `fn_marcar_bodega_principal(usuario_id, id)` | Deja esa bodega del usuario como su única principal |
 | `fn_bloquear_bodegas_usuario(usuario_id)` | Toma hasta el fin de la transacción el cerrojo consultivo de las bodegas del usuario (`pg_advisory_xact_lock`); cada alta, cambio, baja o marca de principal lo toma primero para que dos peticiones simultáneas del mismo proveedor no se crucen |
+| `fn_listar_vehiculos(usuario_id)` | Vehículos del usuario ordenados por id |
+| `fn_guardar_vehiculo(usuario_id, id, nombre, tipo, placa, conductor, capacidad_kits, disponible)` | Con `id` NULL da de alta el vehículo; si no, reemplaza los datos del vehículo del usuario con ese id. Devuelve el id |
+| `fn_eliminar_vehiculo(usuario_id, id)` | Borra un vehículo del usuario |
+| `fn_bloquear_vehiculos_usuario(usuario_id)` | Toma hasta el fin de la transacción el cerrojo consultivo de los vehículos del usuario (`pg_advisory_xact_lock`); cada alta, cambio o baja lo toma antes de leer la flota para que dos peticiones simultáneas del mismo proveedor no se crucen |
 | `fn_guardar_ejecucion_ruteo_bodega(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_vias`, su `usuario_id` y, si trae `bodega`, su copia; devuelve su id |
 | `fn_obtener_ejecucion_ruteo_bodega(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_vias` con `usuario_id` y `bodega` (NULL si no tiene), o NULL si no existe |
 | `fn_guardar_ejecucion_ruteo_capacidad(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_bodega`, su `capacidad_camion`, los `kits` de cada parada y los `pendientes` (AMIE y kits); devuelve su id |
