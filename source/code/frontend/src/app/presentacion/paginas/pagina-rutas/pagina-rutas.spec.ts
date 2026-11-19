@@ -254,6 +254,23 @@ describe('PaginaRutas', () => {
     expect(error.querySelector('a')?.getAttribute('href')).toBe('/flota');
   });
 
+  it('sin vehículos disponibles, el 409 al ejecutar no repite el aviso que ya muestra el formulario', async () => {
+    const { fixture, pagina } = await renderizar(
+      {
+        ejecutar: vi.fn(() =>
+          throwError(() => ({ mensaje: 'Registra al menos un vehículo disponible antes de ejecutar.', campos: {} })),
+        ),
+      },
+      undefined,
+      { vehiculos: [vehiculo(1, 15000, false)] },
+    );
+    await enviar(fixture);
+    const texto = pagina.textContent ?? '';
+    expect(texto.split('Registra al menos un vehículo disponible antes de ejecutar.')).toHaveLength(2);
+    expect(pagina.querySelector('.mensaje-error')).toBeNull();
+    expect(pagina.querySelectorAll('a[href="/flota"]')).toHaveLength(1);
+  });
+
   it('el detalle de la ruta nombra el vehículo de la flota con su placa y conductor', async () => {
     const { fixture, pagina } = await renderizar({ obtener: () => of({ ...ejecucion, flota: flotaEjecucion }) }, '7');
     pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[1].click();

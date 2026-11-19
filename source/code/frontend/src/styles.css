@@ -1161,6 +1161,11 @@ app-pagina-bodegas .panel-flotante {
   justify-content: space-between;
 }
 
+.pagina-flota__encabezado > button {
+  flex: none;
+  white-space: nowrap;
+}
+
 .pagina-flota__encabezado .sobretitulo {
   display: block;
   margin: 0;
@@ -1211,6 +1216,22 @@ app-pagina-bodegas .panel-flotante {
 
 app-pagina-bodegas .lista-vehiculos {
   margin-bottom: 20px;
+}
+
+app-pagina-bodegas .tarjeta-vehiculo {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  column-gap: 16px;
+  row-gap: 10px;
+}
+
+app-pagina-bodegas .tarjeta-vehiculo__icono {
+  grid-row: span 2;
+}
+
+app-pagina-bodegas .tarjeta-vehiculo__estado {
+  grid-column: 2;
+  justify-self: start;
 }
 
 .tarjeta-vehiculo {

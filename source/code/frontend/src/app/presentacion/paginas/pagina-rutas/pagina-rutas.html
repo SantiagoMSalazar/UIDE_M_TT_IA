@@ -23,7 +23,7 @@
   } @else {
     <p class="aviso-rol">Solo el proveedor ejecuta rutas. Como especialista TI puedes revisar las ejecuciones guardadas.</p>
   }
-  @if (error(); as error) {
+  @if (errorVisible(); as error) {
     <div class="mensaje-error">
       <p>{{ error.mensaje }}</p>
       @if (error.mensaje === sinBodega) {

@@ -7,7 +7,7 @@ import { RepositorioVehiculos } from '../../../aplicacion/repositorio-vehiculos'
 import { RepositorioVias } from '../../../aplicacion/repositorio-vias';
 import { ServicioSesion } from '../../../aplicacion/servicio-sesion';
 import { Bodega, MENSAJE_SIN_BODEGA } from '../../../dominio/bodega';
-import { MENSAJE_SIN_FLOTA, Vehiculo } from '../../../dominio/vehiculo';
+import { MENSAJE_SIN_FLOTA, Vehiculo, disponibles } from '../../../dominio/vehiculo';
 import { EstadoVia, EstadoVias } from '../../../dominio/via';
 import { ErrorRuteo, Ejecucion, GeometriaRuta, SolicitudEjecucion, diasConRutas } from '../../../dominio/ejecucion';
 import { FormularioEjecucion } from '../../organismos/formulario-ejecucion/formulario-ejecucion';
@@ -36,6 +36,14 @@ export class PaginaRutas {
   protected readonly esProveedor = computed(() => this.usuario()?.rol === 'proveedor');
   protected readonly bodegas = signal<Bodega[]>([]);
   protected readonly vehiculos = signal<Vehiculo[] | null>(null);
+  protected readonly formularioAvisaSinFlota = computed(() => {
+    const vehiculos = this.vehiculos();
+    return vehiculos !== null && disponibles(vehiculos).length === 0;
+  });
+  protected readonly errorVisible = computed(() => {
+    const error = this.error();
+    return error?.mensaje === MENSAJE_SIN_FLOTA && this.formularioAvisaSinFlota() ? null : error;
+  });
   protected readonly ejecucion = signal<Ejecucion | null>(null);
   protected readonly geometrias = signal<GeometriaRuta[]>([]);
   protected readonly calculando = signal(false);
