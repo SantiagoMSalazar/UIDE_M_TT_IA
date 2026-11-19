@@ -1,5 +1,6 @@
 """Pruebas de la comparación de Clarke-Wright, ACO, GWO y OR-Tools sobre la misma instancia y del comando que la imprime."""
 from collections.abc import Sequence
+from dataclasses import replace
 from io import StringIO
 
 import pytest
@@ -12,7 +13,7 @@ from ruteo.aplicacion.comparar_algoritmos import (
 )
 from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas
 from ruteo.aplicacion.puertos import ErrorResolvedorReferencia, ResolvedorReferencia
-from ruteo.dominio.modelo import Instancia, Ruta
+from ruteo.dominio.modelo import Escenario, Instancia, Ruta
 from ruteo.management.commands import comparar_algoritmos
 
 
@@ -57,6 +58,21 @@ def prueba_corre_clarke_wright_y_or_tools_una_vez_y_aco_y_gwo_por_semilla_sobre_
     ortools = comparacion.ortools
     assert (ortools.distancia_m, ortools.rutas, ortools.dias, ortools.factible) == (30000.0, 3, 1, True)
     assert all(r.duracion_s >= 0 for r in (*metaheuristicas, ortools))
+
+
+def prueba_los_cuatro_motores_comparan_la_misma_instancia_con_la_demanda_dividida_por_capacidad() -> None:
+    """Con 25, 5 y 5 kits y camión de 10, la primera escuela son tres entregas y cada motor carga a lo sumo 10 kits por ruta."""
+    escuelas = tuple(replace(escuela, demanda=demanda) for escuela, demanda in zip(ESCUELAS, (25, 5, 5)))
+    referencia = ReferenciaFija()
+
+    comparacion = _caso(escuelas, referencia).ejecutar((0,), Escenario(capacidad_camion=10))
+
+    primera = escuelas[0]
+    assert [(i.escuelas, i.kits) for i in referencia.instancias] == [((primera, primera, primera, *escuelas[1:]), (10, 10, 5, 5, 5))]
+    resultados = (comparacion.clarke_wright, *comparacion.aco, *comparacion.gwo, comparacion.ortools)
+    assert all(r.factible for r in resultados)
+    assert min(r.rutas for r in resultados) == 4
+    assert comparacion.ortools.rutas == 5
 
 
 def prueba_falla_si_no_hay_escuelas_registradas() -> None:

@@ -22,8 +22,9 @@ def resolver_gwo(instancia: Instancia, parametros: ParametrosGwo = ParametrosGwo
     """Acerca los lobos a los líderes α, β y δ; cada lobo ordena las escuelas por sus claves y Split las parte en rutas."""
     distancias = np.asarray(instancia.distancias_m, dtype=float)
     tiempos = np.asarray(instancia.tiempos_s, dtype=float)
-    escenario = instancia.escenario
+    escenario, cargas = instancia.escenario, np.array((0, *instancia.kits))
     servibles = escenario.hora_salida_s + (tiempos[0] + escenario.tiempo_servicio_s) <= escenario.hora_limite_servicio_s
+    servibles &= cargas <= escenario.capacidad_camion
     servibles[0] = False
     nodos = np.flatnonzero(servibles)
     solas = tuple((int(nodo),) for nodo in np.flatnonzero(~servibles)[1:])
@@ -32,7 +33,7 @@ def resolver_gwo(instancia: Instancia, parametros: ParametrosGwo = ParametrosGwo
     lideres, aptitud_lideres = lobos[:0], np.empty(0)
     mejor, mejor_distancia = (), np.inf
     for iteracion in range(parametros.iteraciones):
-        soluciones = dividir(nodos[np.argsort(lobos, axis=1, kind="stable")], distancias, tiempos, escenario)
+        soluciones = dividir(nodos[np.argsort(lobos, axis=1, kind="stable")], distancias, tiempos, cargas, escenario)
         aptitud = np.array([costo for _, costo in soluciones])
         primero = int(np.argmin(aptitud))
         rutas = _mejorar(instancia, distancias, tiempos, soluciones[primero][0], parametros.busqueda_local)
@@ -55,4 +56,5 @@ def resolver_gwo(instancia: Instancia, parametros: ParametrosGwo = ParametrosGwo
 def _mejorar(instancia: Instancia, distancias, tiempos, rutas: tuple[Ruta, ...], entre_rutas: bool) -> tuple[Ruta, ...]:
     """Aplica 2-opt a cada ruta y, si se pide, relocates y swaps entre rutas, igual que ACO."""
     rutas = tuple(dos_opt(instancia, ruta) for ruta in rutas)
-    return mejorar_entre_rutas(distancias, tiempos, instancia.escenario, rutas) if entre_rutas else rutas
+    cargas = np.array((0, *instancia.kits))
+    return mejorar_entre_rutas(distancias, tiempos, cargas, instancia.escenario, rutas) if entre_rutas else rutas

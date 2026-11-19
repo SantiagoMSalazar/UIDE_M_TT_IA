@@ -1,4 +1,4 @@
-"""Pruebas del GWO con claves aleatorias y Split: factibilidad, reproducibilidad, escuelas inalcanzables y calidad."""
+"""Pruebas del GWO con claves aleatorias y Split: factibilidad, capacidad, reproducibilidad, escuelas inalcanzables y calidad."""
 import math
 
 from pruebas.ruteo.prueba_aco import crear_instancia, optimo_por_fuerza_bruta
@@ -15,8 +15,8 @@ def prueba_parametros_por_defecto_igualan_el_presupuesto_de_aco() -> None:
 
 
 def prueba_solucion_factible_visita_cada_escuela_una_vez() -> None:
-    """Con Q y hora límite activos, la solución es factible y cubre cada escuela exactamente una vez."""
-    escenario = Escenario(max_escuelas_por_ruta=4, hora_limite_servicio_s=7 * 3600 + 2 * 3600)
+    """Con capacidad y hora límite activas, la solución es factible y cubre cada escuela exactamente una vez."""
+    escenario = Escenario(capacidad_camion=4, hora_limite_servicio_s=7 * 3600 + 2 * 3600)
     instancia = crear_instancia(25, escenario)
 
     rutas = resolver_gwo(instancia, RAPIDOS)
@@ -27,7 +27,7 @@ def prueba_solucion_factible_visita_cada_escuela_una_vez() -> None:
 
 def prueba_sin_busqueda_local_tambien_es_factible() -> None:
     """Sin búsqueda local entre rutas el Split y el 2-opt ya dan una solución factible."""
-    escenario = Escenario(max_escuelas_por_ruta=4, hora_limite_servicio_s=7 * 3600 + 2 * 3600)
+    escenario = Escenario(capacidad_camion=4, hora_limite_servicio_s=7 * 3600 + 2 * 3600)
     instancia = crear_instancia(25, escenario)
 
     rutas = resolver_gwo(instancia, ParametrosGwo(lobos=5, iteraciones=5, busqueda_local=False))
@@ -36,16 +36,26 @@ def prueba_sin_busqueda_local_tambien_es_factible() -> None:
     assert sorted(nodo for ruta in rutas for nodo in ruta) == list(range(1, 26))
 
 
+def prueba_la_carga_de_cada_ruta_no_supera_la_capacidad() -> None:
+    """Con 40 kits por escuela y capacidad de 100 ninguna ruta lleva más de dos escuelas."""
+    instancia = crear_instancia(15, Escenario(capacidad_camion=100), demanda=40)
+
+    rutas = resolver_gwo(instancia, RAPIDOS)
+
+    assert evaluar(instancia, rutas).incumplimientos == ()
+    assert max(sum(instancia.kits[nodo - 1] for nodo in ruta) for ruta in rutas) <= 100
+
+
 def prueba_misma_semilla_da_las_mismas_rutas() -> None:
     """El GWO es reproducible: misma instancia y misma semilla producen las mismas rutas."""
-    instancia = crear_instancia(30, Escenario(max_escuelas_por_ruta=5))
+    instancia = crear_instancia(30, Escenario(capacidad_camion=5))
 
     assert resolver_gwo(instancia, RAPIDOS) == resolver_gwo(instancia, RAPIDOS)
 
 
 def prueba_encuentra_el_optimo_en_una_instancia_pequena() -> None:
-    """En cinco escuelas con Q = 3 alcanza el óptimo de la fuerza bruta."""
-    instancia = crear_instancia(5, Escenario(max_escuelas_por_ruta=3), semilla=3)
+    """En cinco escuelas con capacidad para tres alcanza el óptimo de la fuerza bruta."""
+    instancia = crear_instancia(5, Escenario(capacidad_camion=3), semilla=3)
 
     rutas = resolver_gwo(instancia, RAPIDOS)
 
@@ -55,7 +65,7 @@ def prueba_encuentra_el_optimo_en_una_instancia_pequena() -> None:
 
 def prueba_escuela_inalcanzable_queda_sola_y_se_reporta() -> None:
     """Una escuela que no se puede atender ni sola no se descarta: va en su propia ruta y el evaluador la reporta."""
-    instancia = crear_instancia(8, Escenario(max_escuelas_por_ruta=4), lejana=3)
+    instancia = crear_instancia(8, Escenario(capacidad_camion=4), lejana=3)
 
     rutas = resolver_gwo(instancia, RAPIDOS)
 

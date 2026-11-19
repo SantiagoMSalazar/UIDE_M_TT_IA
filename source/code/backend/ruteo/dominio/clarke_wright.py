@@ -5,7 +5,7 @@ from ruteo.dominio.modelo import Instancia, Ruta
 
 
 def resolver_clarke_wright(instancia: Instancia) -> tuple[Ruta, ...]:
-    """Une el final de una ruta con el inicio de otra por ahorro descendente si cabe en Q y hora límite, y aplica 2-opt."""
+    """Une el final de una ruta con el inicio de otra por ahorro descendente si cabe en el camión y la hora límite, y aplica 2-opt."""
     d, escuelas = instancia.distancias_m, instancia.escuelas
     ruta_de = {nodo: (nodo,) for nodo in range(1, len(escuelas) + 1)}
     servibles = [nodo for nodo in ruta_de if _cabe(instancia, (nodo,))]
@@ -24,9 +24,9 @@ def resolver_clarke_wright(instancia: Instancia) -> tuple[Ruta, ...]:
 
 
 def _cabe(instancia: Instancia, ruta: Ruta) -> bool:
-    """Indica si la ruta respeta Q y termina el servicio de su última escuela antes de la hora límite."""
+    """Indica si los kits de la ruta caben en el camión y termina el servicio de su última escuela antes de la hora límite."""
     escenario = instancia.escenario
     return (
-        len(ruta) <= escenario.max_escuelas_por_ruta
+        sum(instancia.kits[nodo - 1] for nodo in ruta) <= escenario.capacidad_camion
         and fines_de_servicio_s(instancia, ruta)[-1] <= escenario.hora_limite_servicio_s
     )
