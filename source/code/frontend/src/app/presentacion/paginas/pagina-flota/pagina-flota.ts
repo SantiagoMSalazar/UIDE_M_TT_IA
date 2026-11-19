@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
+import { RepositorioConfiguracion } from '../../../aplicacion/repositorio-configuracion';
 import { RepositorioVehiculos } from '../../../aplicacion/repositorio-vehiculos';
 import { DatosVehiculo, ErrorVehiculo, VEHICULO_NUEVO, Vehiculo, datosDeVehiculo } from '../../../dominio/vehiculo';
 import { FormularioVehiculo } from '../../organismos/formulario-vehiculo/formulario-vehiculo';
@@ -15,8 +16,10 @@ import { PlantillaPagina } from '../../plantillas/plantilla-pagina/plantilla-pag
 })
 export class PaginaFlota {
   private readonly repositorio = inject(RepositorioVehiculos);
+  private readonly repositorioConfiguracion = inject(RepositorioConfiguracion);
   protected readonly vehiculos = signal<Vehiculo[] | null>(null);
   protected readonly demanda = signal<number | null>(null);
+  protected readonly diasHabiles = signal<number | null>(null);
   protected readonly agregando = signal(false);
   protected readonly editando = signal<Vehiculo | null>(null);
   protected readonly enviando = signal(false);
@@ -29,12 +32,16 @@ export class PaginaFlota {
     return editando ? datosDeVehiculo(editando) : VEHICULO_NUEVO;
   });
 
-  /** Carga los vehículos del proveedor y la demanda total del ciclo; si la demanda falla, el panel muestra solo la capacidad. */
+  /** Carga los vehículos del proveedor, la demanda total y los días hábiles vigentes del ciclo; si la demanda o los días fallan, el panel no los usa. */
   constructor() {
     this.cargar();
     this.repositorio.demanda().subscribe({
       next: (demanda) => this.demanda.set(demanda.kits),
       error: () => this.demanda.set(null),
+    });
+    this.repositorioConfiguracion.obtener().subscribe({
+      next: (configuracion) => this.diasHabiles.set(configuracion.dias_habiles),
+      error: () => this.diasHabiles.set(null),
     });
   }
 
