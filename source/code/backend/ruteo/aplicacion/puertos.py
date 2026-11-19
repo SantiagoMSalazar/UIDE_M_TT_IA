@@ -7,6 +7,7 @@ from datetime import datetime
 
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.bodegas import Bodega
+from ruteo.dominio.entregas import Pendiente
 from ruteo.dominio.modelo import Escenario, Escuela, Instancia, Punto, Ruta
 from ruteo.dominio.vias import Fila, Par, estado_efectivo
 
@@ -19,12 +20,14 @@ class Institucion:
     canton: str
     parroquia: str
     sostenimiento: str
+    estudiantes: int = 0
 
 
 @dataclass(frozen=True, slots=True)
 class Parada:
     escuela: Escuela
     fin_servicio_s: int
+    kits: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +37,7 @@ class RutaProgramada:
     vehiculo: int
     distancia_m: float
     paradas: tuple[Parada, ...]
+    carga: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +61,8 @@ class Ejecucion:
     version_velocidades: str = ""
     usuario_id: int | None = None
     bodega: Bodega | None = None
+    pendientes: tuple[Pendiente, ...] = ()
+    con_capacidad: bool = True
 
 
 @dataclass(frozen=True, slots=True)

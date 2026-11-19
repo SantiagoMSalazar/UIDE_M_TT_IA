@@ -11,19 +11,25 @@ class RepositorioEscuelasPostgres(RepositorioEscuelas):
         self._alias = alias
 
     def registrar(self, institucion: Institucion) -> None:
-        """Invoca fn_registrar_institucion con los datos de la institución."""
+        """Invoca fn_registrar_institucion_estudiantes con los datos de la institución."""
         escuela = institucion.escuela
         with connections[self._alias].cursor() as cursor:
             cursor.execute(
-                "SELECT fn_registrar_institucion(%s, %s, %s, %s, %s, %s, %s)",
+                "SELECT fn_registrar_institucion_estudiantes(%s, %s, %s, %s, %s, %s, %s, %s)",
                 [
                     escuela.amie, escuela.nombre, institucion.canton, institucion.parroquia,
                     institucion.sostenimiento, escuela.ubicacion.latitud, escuela.ubicacion.longitud,
+                    institucion.estudiantes,
                 ],
             )
 
     def listar(self) -> tuple[Escuela, ...]:
-        """Lee las escuelas con fn_listar_instituciones."""
+        """Lee las escuelas con fn_listar_instituciones_estudiantes; su demanda son sus estudiantes."""
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT amie, nombre, latitud, longitud FROM fn_listar_instituciones()")
-            return tuple(Escuela(amie, nombre, Punto(lat, lon)) for amie, nombre, lat, lon in cursor.fetchall())
+            cursor.execute(
+                "SELECT amie, nombre, latitud, longitud, estudiantes FROM fn_listar_instituciones_estudiantes()"
+            )
+            return tuple(
+                Escuela(amie, nombre, Punto(lat, lon), demanda=estudiantes)
+                for amie, nombre, lat, lon, estudiantes in cursor.fetchall()
+            )

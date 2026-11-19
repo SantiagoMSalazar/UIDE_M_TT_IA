@@ -1,4 +1,4 @@
-"""Caso de uso que importa las instituciones educativas PAE leídas de un Excel."""
+"""Caso de uso que importa las instituciones educativas PAE leídas de la hoja Nodos de un Excel."""
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Mapping
@@ -7,16 +7,21 @@ from dataclasses import dataclass
 from ruteo.aplicacion.puertos import Institucion, RepositorioEscuelas
 from ruteo.dominio.modelo import Escuela, Punto
 
-SOSTENIMIENTOS_PAE = ("Fiscal", "Fiscomisional", "Municipal")
-SOSTENIMIENTOS_NO_PAE = ("Particular",)
+HOJA = "Nodos"
+TIPO_INSTITUCION = "institucion"
+SOSTENIMIENTOS = ("Fiscal", "Fiscomisional", "Municipal", "Particular")
+VALORES_VERDADEROS = ("true", "verdadero", "si", "1")
 COLUMNAS = {
+    "tipo_nodo": "tipo_nodo",
     "amie": "AMIE",
-    "nombre": "Nombre de la Institución",
-    "canton": "Cantón",
-    "parroquia": "Parroquia",
-    "sostenimiento": "Sostenimiento",
-    "latitud": "Latitud",
-    "longitud": "Longitud",
+    "nombre": "nombre",
+    "canton": "canton",
+    "parroquia": "parroquia",
+    "sostenimiento": "sostenimiento",
+    "latitud": "lat",
+    "longitud": "lon",
+    "estudiantes": "estudiantes",
+    "atendida_pae": "atendida_pae",
 }
 LATITUDES_ECUADOR = (-5.1, 1.7)
 LONGITUDES_ECUADOR = (-92.1, -75.1)
@@ -48,22 +53,40 @@ def leer_coordenada(valor: object, rango: tuple[float, float]) -> float | None:
     return numero if rango[0] <= numero <= rango[1] else None
 
 
+def leer_estudiantes(valor: object) -> int | None:
+    """Devuelve el valor como entero mayor o igual a cero, o None si no lo es."""
+    if isinstance(valor, bool):
+        return None
+    try:
+        numero = float(valor)
+    except (TypeError, ValueError):
+        return None
+    return int(numero) if numero.is_integer() and numero >= 0 else None
+
+
+def es_verdadero(valor: object) -> bool:
+    """Indica si la celda marca verdadero, como booleano o como texto."""
+    return valor is True or normalizar(valor) in VALORES_VERDADEROS
+
+
 class ImportarInstituciones:
     def __init__(self, repositorio: RepositorioEscuelas) -> None:
         """Recibe el repositorio donde se registran las escuelas."""
         self._repositorio = repositorio
 
     def ejecutar(self, filas: Iterable[Mapping[str, object]]) -> ResultadoImportacion:
-        """Valida cada fila, registra las PAE válidas y reporta cada fila rechazada."""
+        """Toma las instituciones de las filas, registra las atendidas por el PAE válidas y reporta cada fila rechazada."""
         registradas: Counter[str] = Counter()
         primera_fila_por_amie: dict[str, int] = {}
         problemas: list[str] = []
         omitidas = 0
         for fila in filas:
-            sostenimiento = self._sostenimiento(fila["sostenimiento"])
-            if sostenimiento in SOSTENIMIENTOS_NO_PAE:
+            if normalizar(fila["tipo_nodo"]) != TIPO_INSTITUCION:
+                continue
+            if not es_verdadero(fila["atendida_pae"]):
                 omitidas += 1
                 continue
+            sostenimiento = self._sostenimiento(fila["sostenimiento"])
             problema = self._validar(fila, sostenimiento, primera_fila_por_amie)
             if problema:
                 problemas.append(f"Fila {fila['numero']}: {problema}")
@@ -73,14 +96,15 @@ class ImportarInstituciones:
             ubicacion = Punto(float(fila["latitud"]), float(fila["longitud"]))
             escuela = Escuela(amie, str(fila["nombre"]).strip(), ubicacion)
             canton, parroquia = str(fila["canton"]).strip(), str(fila["parroquia"]).strip()
-            self._repositorio.registrar(Institucion(escuela, canton, parroquia, sostenimiento))
+            estudiantes = leer_estudiantes(fila["estudiantes"])
+            self._repositorio.registrar(Institucion(escuela, canton, parroquia, sostenimiento, estudiantes))
             registradas[sostenimiento] += 1
         return ResultadoImportacion(dict(registradas), omitidas, tuple(problemas))
 
     @staticmethod
     def _sostenimiento(valor: object) -> str | None:
         """Devuelve el nombre canónico del sostenimiento o None si no se reconoce."""
-        conocidos = {normalizar(nombre): nombre for nombre in SOSTENIMIENTOS_PAE + SOSTENIMIENTOS_NO_PAE}
+        conocidos = {normalizar(nombre): nombre for nombre in SOSTENIMIENTOS}
         return conocidos.get(normalizar(valor))
 
     @staticmethod
@@ -98,4 +122,6 @@ class ImportarInstituciones:
         amie = str(fila["amie"]).strip()
         if amie in primeras:
             return f"AMIE {amie!r} duplicado (ya está en la fila {primeras[amie]})"
+        if leer_estudiantes(fila["estudiantes"]) is None:
+            return f"estudiantes inválidos {fila['estudiantes']!r}"
         return None
