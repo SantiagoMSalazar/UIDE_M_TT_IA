@@ -5,19 +5,16 @@ from rest_framework import serializers
 
 from ruteo.aplicacion.puertos import CorredorVial, Ejecucion, EscuelasSinAcceso
 from ruteo.aplicacion.vias import EstadoVias
-from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.bodegas import Bodega, Verificacion
-from ruteo.dominio.modelo import Escenario
-
-ESCENARIO, ACO = Escenario(), ParametrosAco()
+from ruteo.dominio.configuracion import Configuracion
 
 
 class SerializadorPeticion(serializers.Serializer):
-    dias_habiles = serializers.IntegerField(min_value=1, default=ESCENARIO.dias_habiles)
-    hormigas = serializers.IntegerField(min_value=1, max_value=100, default=ACO.hormigas)
-    iteraciones = serializers.IntegerField(min_value=1, max_value=1000, default=ACO.iteraciones)
-    semilla = serializers.IntegerField(min_value=0, default=ACO.semilla)
     bodega = serializers.IntegerField(required=False)
+
+
+class SerializadorDiasHabiles(serializers.Serializer):
+    dias_habiles = serializers.IntegerField()
 
 
 class SerializadorPunto(serializers.Serializer):
@@ -52,6 +49,19 @@ def serializar_bodega(bodega: Bodega | None, con_principal: bool = True) -> dict
         "longitud": bodega.ubicacion.longitud, "hora_salida": hora(bodega.hora_salida_s),
     }
     return datos | {"principal": bodega.principal} if con_principal else datos
+
+
+def serializar_configuracion(configuracion: Configuracion) -> dict:
+    """Convierte la configuración vigente en JSON con los días hábiles, los parámetros de ACO con su semilla y la comparación de origen."""
+    aco = configuracion.aco
+    return {
+        "dias_habiles": configuracion.dias_habiles,
+        "aco": {
+            "hormigas": aco.hormigas, "iteraciones": aco.iteraciones, "alfa": aco.alfa, "beta": aco.beta, "rho": aco.rho,
+            "p_mejor": aco.p_mejor, "semilla": aco.semilla,
+        },
+        "comparacion": configuracion.comparacion,
+    }
 
 
 def serializar_verificacion(verificacion: Verificacion) -> dict:

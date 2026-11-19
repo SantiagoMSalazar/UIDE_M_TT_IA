@@ -5,6 +5,7 @@ from ruteo.presentacion.vistas import (
     VistaDemanda, VistaEjecucion, VistaEjecuciones, VistaForzadoVia, VistaGeometrias, VistaVias,
 )
 from ruteo.presentacion.vistas_bodegas import VistaBodega, VistaBodegaPrincipal, VistaBodegas, VistaVerificacionBodega
+from ruteo.presentacion.vistas_configuracion import VistaConfiguracion
 from ruteo.presentacion.vistas_vehiculos import VistaVehiculo, VistaVehiculos
 
 urlpatterns = [
@@ -20,4 +21,5 @@ urlpatterns = [
     path("bodegas/<int:bodega_id>/principal/", VistaBodegaPrincipal.as_view(), name="bodega_principal"),
     path("vehiculos/", VistaVehiculos.as_view(), name="vehiculos"),
     path("vehiculos/<int:vehiculo_id>/", VistaVehiculo.as_view(), name="vehiculo"),
+    path("configuracion/", VistaConfiguracion.as_view(), name="configuracion"),
 ]

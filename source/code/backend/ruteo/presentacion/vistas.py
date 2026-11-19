@@ -12,11 +12,10 @@ from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas, SinVehiculos
 from ruteo.aplicacion.puertos import ErrorFuenteMatriz, EscuelasSinAcceso
 from ruteo.aplicacion.trazar_geometrias import EjecucionInexistente, obtener_visible
 from ruteo.aplicacion.vias import CorredorInexistente, EstadoInvalido
-from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario
 from ruteo.infraestructura.fabrica import (
     construir_consultar_demanda, construir_consultar_vias, construir_ejecutar_ruteo, construir_forzar_estado_via,
-    construir_gestionar_bodegas, construir_gestionar_vehiculos, construir_repositorio_ejecuciones, construir_trazar_geometrias,
+    construir_gestionar_bodegas, construir_gestionar_configuracion, construir_gestionar_vehiculos, construir_repositorio_ejecuciones, construir_trazar_geometrias,
 )
 from ruteo.presentacion.serializadores import (
     SerializadorPeticion, serializar_corredor, serializar_ejecucion, serializar_estado_vias, serializar_sin_acceso,
@@ -33,19 +32,19 @@ class VistaEjecuciones(APIView):
     fabrica_caso_uso = staticmethod(construir_ejecutar_ruteo)
     fabrica_bodegas = staticmethod(construir_gestionar_bodegas)
     fabrica_vehiculos = staticmethod(construir_gestionar_vehiculos)
+    fabrica_configuracion = staticmethod(construir_gestionar_configuracion)
 
     def post(self, peticion: Request) -> Response:
-        """Ejecuta ACO con los vehículos disponibles del proveedor desde la bodega indicada o la principal y la guarda; 201 con su id, 400 si los parámetros o la bodega son inválidos, 409 sin bodegas, sin vehículos disponibles, sin escuelas o con escuelas sin acceso y 503 sin matriz."""
+        """Ejecuta ACO con los días hábiles y los parámetros de la configuración vigente y los vehículos disponibles del proveedor, desde la bodega indicada o la principal, y la guarda; 201 con su id, 400 si la bodega es inválida, 409 sin bodegas, sin vehículos disponibles, sin escuelas o con escuelas sin acceso y 503 sin matriz."""
         serializador = SerializadorPeticion(data=peticion.data)
         if not serializador.is_valid():
             return Response(serializador.errors, status=status.HTTP_400_BAD_REQUEST)
-        datos = serializador.validated_data
-        parametros = ParametrosAco(hormigas=datos["hormigas"], iteraciones=datos["iteraciones"], semilla=datos["semilla"])
+        configuracion = self.fabrica_configuracion().obtener()
         try:
-            bodega = self.fabrica_bodegas().para_ejecutar(peticion.user.id, datos.get("bodega"))
+            bodega = self.fabrica_bodegas().para_ejecutar(peticion.user.id, serializador.validated_data.get("bodega"))
             flota = flota_disponible(self.fabrica_vehiculos().listar(peticion.user.id))
-            escenario = Escenario(dias_habiles=datos["dias_habiles"])
-            ejecucion = self.fabrica_caso_uso().ejecutar(escenario, parametros, bodega, peticion.user.id, flota)
+            escenario = Escenario(dias_habiles=configuracion.dias_habiles)
+            ejecucion = self.fabrica_caso_uso().ejecutar(escenario, configuracion.aco, bodega, peticion.user.id, flota)
         except BodegaInexistente as error:
             return Response({"bodega": [str(error)]}, status=status.HTTP_400_BAD_REQUEST)
         except (SinBodegas, SinVehiculosDisponibles, SinEscuelasRegistradas) as error:
