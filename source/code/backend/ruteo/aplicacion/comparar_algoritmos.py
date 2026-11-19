@@ -118,7 +118,7 @@ class CompararAlgoritmos:
         self._velocidades = velocidades
 
     def ejecutar(self, semillas: Sequence[int], escenario: Escenario = Escenario()) -> Comparacion:
-        """Arma la instancia una vez con la demanda dividida por capacidad, corre OR-Tools primero para fallar pronto, Clarke-Wright, y ACO y GWO por semilla."""
+        """Arma la instancia una vez con la demanda dividida por la mayor capacidad de la flota, corre OR-Tools primero para fallar pronto, Clarke-Wright, y ACO y GWO por semilla."""
         instancia, _ = armar_instancia(self._repositorio, self._fuente, self._deposito, escenario, self._velocidades)
         instancia = dividir_entregas(instancia)
         ortools = _medir(instancia, "OR-Tools", None, self._referencia.resolver)
@@ -144,5 +144,6 @@ def _medir(
     rutas = resolver(instancia)
     duracion = perf_counter() - inicio
     evaluacion = evaluar(instancia, rutas)
-    dias = max((asignacion.dia for asignacion in planificar_cronograma(len(rutas), instancia.escenario)), default=0)
+    cargas = [sum(instancia.kits[nodo - 1] for nodo in ruta) for ruta in rutas]
+    dias = max((asignacion.dia for asignacion in planificar_cronograma(len(rutas), instancia.escenario, cargas)), default=0)
     return Resultado(algoritmo, semilla, evaluacion.distancia_total_m, len(rutas), dias, evaluacion.factible, duracion)
