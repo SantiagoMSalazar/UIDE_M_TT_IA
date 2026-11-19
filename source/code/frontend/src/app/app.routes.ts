@@ -22,5 +22,10 @@ export const routes: Routes = [
     canActivate: [conSesion, soloProveedor],
     loadComponent: () => import('./presentacion/paginas/pagina-bodegas/pagina-bodegas').then((modulo) => modulo.PaginaBodegas),
   },
+  {
+    path: 'flota',
+    canActivate: [conSesion, soloProveedor],
+    loadComponent: () => import('./presentacion/paginas/pagina-flota/pagina-flota').then((modulo) => modulo.PaginaFlota),
+  },
   { path: '**', redirectTo: 'rutas' },
 ];
