@@ -14,7 +14,7 @@ Cada vehículo hace a lo sumo una ruta por día durante los `dias_habiles` del c
 
 Cuando la flota no alcanza para entregar toda la demanda en el ciclo, alguien tiene que decidir qué rutas salen y cuáles quedan pendientes. Antes de esta decisión, el cronograma tomaba las rutas en el orden en que las devolvía el algoritmo de ruteo (ACO u otro), un orden sin un criterio explícito.
 
-Ese orden desperdiciaba capacidad. Datos medidos en el stack real con la demanda de Imbabura (229 escuelas PAE, 99.933 kits):
+Ese orden desperdiciaba capacidad. Datos medidos en el stack real con la demanda de Imbabura (229 escuelas PAE, 99.933 kits), saliendo de una bodega en Otavalo:
 
 | Escenario | Ejecución | Kits entregados | Kits pendientes | Escuelas con pendientes |
 |---|---|---|---|---|
@@ -42,14 +42,16 @@ Justificación: el objetivo del PAE es que los kits lleguen a la mayor cantidad 
 
 ### Consecuencias medidas
 
-Mismos escenarios, con la ACO por defecto (20 hormigas, 150 iteraciones, semilla 0):
+Comparación directa en el stack real: mismo proveedor, misma bodega (Ibarra, salida 07:00), misma demanda y ACO por defecto (20 hormigas, 150 iteraciones, semilla 0). Solo cambia el criterio del cronograma. Las cifras de B se repitieron en dos corridas (ejecuciones 69/70 y 73/74) con resultados idénticos.
 
-| Escenario | Antes (A) | Después (B) | Diferencia |
+| Escenario | A, orden del algoritmo | B, mayor carga primero | Diferencia |
 |---|---|---|---|
-| 1 × 2.000 kits, 1 día | 1.851 entregados (ejec. 66) | 2.000 entregados (ejec. 69) | +149 kits; la escuela 10H00120 recibe un camión lleno |
-| 3 × 2.000 kits, 10 días | 55.714 entregados, 81 escuelas con pendientes (ejec. 65) | 59.698 entregados (99,5 % de la capacidad), 107 escuelas con pendientes (ejec. 70) | +3.984 kits; +26 escuelas con algo pendiente |
+| 1 × 2.000 kits, 1 día | 1.910 entregados; 227 escuelas con pendientes (ejec. 71) | 2.000 entregados; 229 escuelas con pendientes (ejec. 73) | +90 kits; 2 escuelas más con algo pendiente |
+| 3 × 2.000 kits, 10 días (capacidad 60.000) | 57.297 entregados (95,5 %); 121 escuelas con pendientes (ejec. 72) | 59.698 entregados (99,5 %); 107 escuelas con pendientes (ejec. 74) | +2.401 kits; 14 escuelas menos con pendientes |
 
-Este es el costo de la decisión: con flota escasa se entregan más kits, pero quedan **más escuelas** con alguna parte pendiente. Las rutas pequeñas, que reúnen escuelas con poca demanda, son las que se postergan.
+Con una flota muy escasa (un solo viaje), B elige un camión lleno para una sola escuela y deja algo pendiente en todas las demás. Con una flota escasa pero de varios días, B entrega más kits y además deja menos escuelas con pendientes: completar primero los camiones llenos de las escuelas grandes libera turnos que antes se repartían de forma arbitraria.
+
+La evaluación de la ACO también usa el cronograma (`evaluar`), así que el criterio puede cambiar las rutas que el algoritmo elige, y no solo su orden. Por eso la comparación se hizo corriendo el sistema completo con cada criterio.
 
 ### Riesgo de equidad y trabajo futuro
 
