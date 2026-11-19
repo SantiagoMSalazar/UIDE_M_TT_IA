@@ -1,11 +1,13 @@
 """Traducción entre JSON y los objetos del motor de ruteo."""
 import re
+from collections.abc import Sequence
 
 from rest_framework import serializers
 
-from ruteo.aplicacion.puertos import CorredorVial, Ejecucion, EscuelasSinAcceso
+from ruteo.aplicacion.puertos import CorredorVial, Ejecucion, EscuelasSinAcceso, RutaProgramada
 from ruteo.aplicacion.vias import EstadoVias
 from ruteo.dominio.bodegas import Bodega, Verificacion
+from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.configuracion import Configuracion
 
 
@@ -53,15 +55,44 @@ def serializar_bodega(bodega: Bodega | None, con_principal: bool = True) -> dict
 
 def serializar_configuracion(configuracion: Configuracion) -> dict:
     """Convierte la configuración vigente en JSON con los días hábiles, los parámetros de ACO con su semilla y la comparación de origen."""
-    aco = configuracion.aco
     return {
         "dias_habiles": configuracion.dias_habiles,
-        "aco": {
-            "hormigas": aco.hormigas, "iteraciones": aco.iteraciones, "alfa": aco.alfa, "beta": aco.beta, "rho": aco.rho,
-            "p_mejor": aco.p_mejor, "semilla": aco.semilla,
-        },
+        "aco": serializar_aco(configuracion.aco),
         "comparacion": configuracion.comparacion,
     }
+
+
+def serializar_aco(aco: ParametrosAco) -> dict:
+    """Convierte los parámetros de ACO en JSON con hormigas, iteraciones, alfa, beta, rho, p_mejor y semilla."""
+    return {
+        "hormigas": aco.hormigas, "iteraciones": aco.iteraciones, "alfa": aco.alfa, "beta": aco.beta, "rho": aco.rho,
+        "p_mejor": aco.p_mejor, "semilla": aco.semilla,
+    }
+
+
+def serializar_rutas(rutas: Sequence[RutaProgramada]) -> list[dict]:
+    """Convierte las rutas en JSON con número, día, vehículo, kilómetros, carga y paradas con coordenadas, fin de servicio HH:MM y kits."""
+    return [
+        {
+            "numero": ruta.numero,
+            "dia": ruta.dia,
+            "vehiculo": ruta.vehiculo,
+            "distancia_km": round(ruta.distancia_m / 1000, 3),
+            "carga": ruta.carga,
+            "paradas": [
+                {
+                    "amie": parada.escuela.amie,
+                    "nombre": parada.escuela.nombre,
+                    "latitud": parada.escuela.ubicacion.latitud,
+                    "longitud": parada.escuela.ubicacion.longitud,
+                    "fin_servicio": hora(parada.fin_servicio_s),
+                    "kits": parada.kits,
+                }
+                for parada in ruta.paradas
+            ],
+        }
+        for ruta in rutas
+    ]
 
 
 def serializar_verificacion(verificacion: Verificacion) -> dict:
@@ -123,27 +154,7 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
             "iteraciones": parametros.iteraciones,
             "semilla": parametros.semilla,
         },
-        "rutas": [
-            {
-                "numero": ruta.numero,
-                "dia": ruta.dia,
-                "vehiculo": ruta.vehiculo,
-                "distancia_km": round(ruta.distancia_m / 1000, 3),
-                "carga": ruta.carga,
-                "paradas": [
-                    {
-                        "amie": parada.escuela.amie,
-                        "nombre": parada.escuela.nombre,
-                        "latitud": parada.escuela.ubicacion.latitud,
-                        "longitud": parada.escuela.ubicacion.longitud,
-                        "fin_servicio": hora(parada.fin_servicio_s),
-                        "kits": parada.kits,
-                    }
-                    for parada in ruta.paradas
-                ],
-            }
-            for ruta in ejecucion.rutas
-        ],
+        "rutas": serializar_rutas(ejecucion.rutas),
         "pendientes": [
             {"amie": p.escuela.amie, "nombre": p.escuela.nombre, "kits_pendientes": p.kits_pendientes}
             for p in sorted(ejecucion.pendientes, key=lambda p: p.escuela.amie)
