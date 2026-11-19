@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { conSesion, sinSesion, soloProveedor } from './presentacion/guardas-sesion';
+import { conSesion, sinSesion, soloEspecialista, soloProveedor } from './presentacion/guardas-sesion';
 
 /** Carga la página de rutas bajo demanda. */
 const paginaRutas = () => import('./presentacion/paginas/pagina-rutas/pagina-rutas').then((modulo) => modulo.PaginaRutas);
@@ -26,6 +26,12 @@ export const routes: Routes = [
     path: 'flota',
     canActivate: [conSesion, soloProveedor],
     loadComponent: () => import('./presentacion/paginas/pagina-flota/pagina-flota').then((modulo) => modulo.PaginaFlota),
+  },
+  {
+    path: 'comparacion',
+    canActivate: [conSesion, soloEspecialista],
+    loadComponent: () =>
+      import('./presentacion/paginas/pagina-comparacion/pagina-comparacion').then((modulo) => modulo.PaginaComparacion),
   },
   { path: '**', redirectTo: 'rutas' },
 ];

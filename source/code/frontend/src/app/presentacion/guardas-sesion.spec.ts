@@ -5,7 +5,7 @@ import { RepositorioBodegas } from '../aplicacion/repositorio-bodegas';
 import { RepositorioSesion } from '../aplicacion/repositorio-sesion';
 import { Bodega } from '../dominio/bodega';
 import { Usuario } from '../dominio/sesion';
-import { conSesion, sinSesion, soloProveedor } from './guardas-sesion';
+import { conSesion, sinSesion, soloEspecialista, soloProveedor } from './guardas-sesion';
 
 const proveedor: Usuario = { identificador: '1790012345001', nombre: 'Alimentos Andinos', rol: 'proveedor' };
 const especialista: Usuario = { identificador: 'ti@educacion.gob.ec', nombre: 'Ana Pérez', rol: 'especialista_ti' };
@@ -79,5 +79,23 @@ describe('soloProveedor', () => {
 
   it('lleva a /ingresar sin sesión', async () => {
     expect(await evaluar(soloProveedor, of(null))).toBe('/ingresar');
+  });
+});
+
+describe('soloEspecialista', () => {
+  it('deja pasar al especialista TI', async () => {
+    expect(await evaluar(soloEspecialista, of(especialista))).toBe(true);
+  });
+
+  it('lleva al proveedor a /rutas aunque no tenga bodegas', async () => {
+    expect(await evaluar(soloEspecialista, of(proveedor))).toBe('/rutas');
+    TestBed.resetTestingModule();
+    expect(await evaluar(soloEspecialista, of(proveedor), [])).toBe('/rutas');
+  });
+
+  it('lleva a /ingresar sin sesión o si no se puede consultar', async () => {
+    expect(await evaluar(soloEspecialista, of(null))).toBe('/ingresar');
+    TestBed.resetTestingModule();
+    expect(await evaluar(soloEspecialista, throwError(() => ({ mensaje: 'x', campos: {} })))).toBe('/ingresar');
   });
 });

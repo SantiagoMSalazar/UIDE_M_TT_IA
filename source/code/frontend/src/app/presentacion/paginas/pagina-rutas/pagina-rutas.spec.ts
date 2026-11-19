@@ -682,9 +682,12 @@ describe('PaginaRutas', () => {
     expect(navegarA).toHaveBeenCalledWith('/flota');
   });
 
-  it('no ofrece "Mis bodegas" al especialista TI', async () => {
-    const { fixture } = await renderizar({}, undefined, { usuario: especialista });
-    expect((await opcionesMenu(fixture)).map((boton) => boton.textContent!.trim())).toEqual(['Cerrar sesión']);
+  it('ofrece "Comparar algoritmos" al especialista TI en lugar de "Mis bodegas" y lleva a /comparacion', async () => {
+    const { fixture, navegarA } = await renderizar({}, undefined, { usuario: especialista });
+    const opciones = await opcionesMenu(fixture);
+    expect(opciones.map((boton) => boton.textContent!.trim())).toEqual(['Comparar algoritmos', 'Cerrar sesión']);
+    opciones[0].click();
+    expect(navegarA).toHaveBeenCalledWith('/comparacion');
   });
 
   it('cierra la sesión y lleva a /ingresar', async () => {
