@@ -75,6 +75,18 @@ def prueba_los_cuatro_motores_comparan_la_misma_instancia_con_la_demanda_dividid
     assert comparacion.ortools.rutas == 5
 
 
+def prueba_con_flota_mixta_divide_por_el_camion_mas_grande_y_cuenta_los_dias_por_vehiculo() -> None:
+    """Con 25, 5 y 5 kits y flota de 10 y 5, la primera escuela son tres entregas de hasta 10; las 5 rutas de OR-Tools entran en 3 días."""
+    escuelas = tuple(replace(escuela, demanda=demanda) for escuela, demanda in zip(ESCUELAS, (25, 5, 5)))
+    referencia = ReferenciaFija()
+
+    comparacion = _caso(escuelas, referencia).ejecutar((0,), Escenario(vehiculos=2, capacidades=(10, 5)))
+
+    assert [i.kits for i in referencia.instancias] == [(10, 10, 5, 5, 5)]
+    assert all(r.factible for r in (comparacion.clarke_wright, *comparacion.aco, *comparacion.gwo, comparacion.ortools))
+    assert (comparacion.ortools.rutas, comparacion.ortools.dias) == (5, 3)
+
+
 def prueba_falla_si_no_hay_escuelas_registradas() -> None:
     """Sin escuelas no hay instancia que comparar ni se llama a OR-Tools."""
     referencia = ReferenciaFija()

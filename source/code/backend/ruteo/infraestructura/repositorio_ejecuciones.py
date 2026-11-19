@@ -4,7 +4,9 @@ from dataclasses import replace
 
 from django.db import connections
 
-from ruteo.aplicacion.puertos import Ejecucion, Parada, RepositorioEjecuciones, RutaProgramada, ViaEjecucion
+from ruteo.aplicacion.puertos import (
+    Ejecucion, Parada, RepositorioEjecuciones, RutaProgramada, VehiculoEjecucion, ViaEjecucion,
+)
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.entregas import Pendiente
@@ -17,7 +19,7 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
         self._alias = alias
 
     def guardar(self, ejecucion: Ejecucion) -> int:
-        """Invoca fn_guardar_ejecucion_ruteo_capacidad con la ejecución, la capacidad, los kits, los pendientes, el estado de vías, el dueño y la bodega en JSON y devuelve su id."""
+        """Invoca fn_guardar_ejecucion_ruteo_flota con la ejecución, la capacidad, los kits, los pendientes, el estado de vías, el dueño, la bodega y la flota en JSON y devuelve su id."""
         escenario, parametros, bodega = ejecucion.escenario, ejecucion.parametros, ejecucion.bodega
         documento = {
             "vehiculos": escenario.vehiculos,
@@ -50,15 +52,22 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
                 "id": bodega.id, "nombre": bodega.nombre, "latitud": bodega.ubicacion.latitud,
                 "longitud": bodega.ubicacion.longitud, "hora_salida_s": bodega.hora_salida_s,
             },
+            "flota": [
+                {
+                    "numero": v.numero, "nombre": v.nombre, "tipo": v.tipo, "placa": v.placa, "conductor": v.conductor,
+                    "capacidad_kits": v.capacidad_kits,
+                }
+                for v in ejecucion.flota
+            ],
         }
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_guardar_ejecucion_ruteo_capacidad(%s::jsonb)", [json.dumps(documento)])
+            cursor.execute("SELECT fn_guardar_ejecucion_ruteo_flota(%s::jsonb)", [json.dumps(documento)])
             return cursor.fetchone()[0]
 
     def obtener(self, identificador: int) -> Ejecucion | None:
-        """Lee la ejecución con su capacidad, carga, kits, pendientes, estado de vías, dueño y bodega con fn_obtener_ejecucion_ruteo_capacidad (sin capacidad en las anteriores) o devuelve None si no existe."""
+        """Lee la ejecución con su capacidad, carga, kits, pendientes, estado de vías, dueño, bodega y flota con fn_obtener_ejecucion_ruteo_flota (sin capacidad ni flota en las anteriores) o devuelve None si no existe; con flota, el escenario lleva su capacidad por vehículo."""
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_obtener_ejecucion_ruteo_capacidad(%s)", [identificador])
+            cursor.execute("SELECT fn_obtener_ejecucion_ruteo_flota(%s)", [identificador])
             fila = cursor.fetchone()[0]
         if fila is None:
             return None
@@ -77,7 +86,11 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
         b = d["bodega"]
         bodega = b and Bodega(b["id"], b["nombre"], Punto(b["latitud"], b["longitud"]), b["hora_salida_s"])
         capacidad = d["capacidad_camion"]
-        escenario = Escenario(d["vehiculos"], d["dias_habiles"], **({} if capacidad is None else {"capacidad_camion": capacidad}))
+        flota = tuple(VehiculoEjecucion(**v) for v in d["flota"])
+        if flota:
+            escenario = Escenario(len(flota), d["dias_habiles"], capacidades=tuple(v.capacidad_kits for v in flota))
+        else:
+            escenario = Escenario(d["vehiculos"], d["dias_habiles"], **({} if capacidad is None else {"capacidad_camion": capacidad}))
         pendientes = tuple(
             Pendiente(Escuela(p["amie"], p["nombre"], Punto(p["latitud"], p["longitud"])), p["kits_pendientes"])
             for p in d["pendientes"]
@@ -87,5 +100,5 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
             ParametrosAco(hormigas=d["hormigas"], iteraciones=d["iteraciones"], semilla=d["semilla"]),
             d["factible"], d["distancia_total_m"], d["duracion_s"], tuple(d["incumplimientos"]), rutas, d["id"],
             tuple(ViaEjecucion(v["id"], v["descripcion"], v["estado"]) for v in d["vias"]), d["version_velocidades"],
-            d["usuario_id"], bodega, pendientes, capacidad is not None,
+            d["usuario_id"], bodega, pendientes, capacidad is not None, flota,
         )

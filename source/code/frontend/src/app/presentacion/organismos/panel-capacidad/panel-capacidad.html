@@ -1,0 +1,39 @@
+<section class="panel-capacidad">
+  <h2>Capacidad del ciclo</h2>
+  <p class="panel-capacidad__subtitulo">{{ diasHabiles }} días hábiles por defecto · solo vehículos disponibles</p>
+  <p class="panel-capacidad__capacidad"><strong>{{ formatear(capacidad()) }}</strong> kits por día</p>
+  @if (demanda(); as demanda) {
+    <p class="panel-capacidad__demanda">{{ formatear(demanda) }} kits pedidos</p>
+  }
+  @if (dias(); as dias) {
+    <p class="panel-capacidad__dias">Días mínimos estimados: <strong>{{ dias }}</strong></p>
+  }
+  @if (capacidad()) {
+    <div class="panel-capacidad__barra" aria-hidden="true">
+      @for (vehiculo of vehiculos(); track vehiculo.id; let indice = $index) {
+        @if (vehiculo.disponible) {
+          <span [style.flex-grow]="vehiculo.capacidad_kits" [style.background]="color(indice + 1)"></span>
+        }
+      }
+    </div>
+    <ul class="panel-capacidad__vehiculos">
+      @for (vehiculo of vehiculos(); track vehiculo.id; let indice = $index) {
+        @if (vehiculo.disponible) {
+          <li>
+            <span class="panel-capacidad__punto" [style.background]="color(indice + 1)"></span>
+            <span>{{ vehiculo.nombre }}</span>
+            <span class="panel-capacidad__kits">{{ formatear(vehiculo.capacidad_kits) }} kits</span>
+          </li>
+        }
+      }
+    </ul>
+  } @else {
+    <p class="panel-capacidad__aviso" role="status">{{ sinFlota }}</p>
+  }
+  @if (excede()) {
+    <p class="panel-capacidad__aviso" role="status">
+      Con esta flota necesitas al menos {{ dias() }} días hábiles y el ciclo tiene {{ diasHabiles }}. Lo que no alcance quedará
+      pendiente.
+    </p>
+  }
+</section>

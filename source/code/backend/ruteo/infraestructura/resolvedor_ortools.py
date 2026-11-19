@@ -1,4 +1,6 @@
-"""Adaptador del resolvedor de referencia con OR-Tools Routing: K × D vehículos virtuales, carga en kits hasta la capacidad del camión y hora límite de servicio.
+"""Adaptador del resolvedor de referencia con OR-Tools Routing: K × D vehículos virtuales, carga en kits y hora límite de servicio.
+
+El vehículo virtual i es el turno i (día 1 vehículos 1..K, día 2…) y su capacidad de carga es la del vehículo real de ese turno.
 
 Las escuelas que no se pueden atender ni solas, por tiempo o por kits, quedan fuera del modelo y se agregan como rutas propias para que
 `evaluar` las reporte. Los tiempos se redondean hacia arriba, así lo factible para OR-Tools lo es para `evaluar`.
@@ -31,7 +33,8 @@ class ResolvedorOrTools(ResolvedorReferencia):
         distancia = modelo.RegisterTransitMatrix([[round(instancia.distancias_m[i][j]) for j in nodos] for i in nodos])
         modelo.SetArcCostEvaluatorOfAllVehicles(distancia)
         carga = modelo.RegisterUnaryTransitVector([kits[nodo] for nodo in nodos])
-        modelo.AddDimension(carga, 0, escenario.capacidad_camion, True, "carga")
+        topes = [escenario.capacidad_turno(turno) for turno in range(escenario.max_rutas)]
+        modelo.AddDimensionWithVehicleCapacity(carga, 0, topes, True, "carga")
         servicio = [0] + [escenario.tiempo_servicio_s] * (len(nodos) - 1)
         transito = modelo.RegisterTransitMatrix([[tiempos[i][j] + servicio[a] for j in nodos] for a, i in enumerate(nodos)])
         modelo.AddDimension(transito, 0, 10**9, True, "tiempo")

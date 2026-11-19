@@ -1,4 +1,4 @@
-"""Entregas por capacidad del camión: divide las escuelas que no caben y programa las rutas por vehículo y día con sus pendientes."""
+"""Entregas por capacidad de la flota: divide las escuelas que no caben y programa las rutas por vehículo y día con sus pendientes."""
 from dataclasses import dataclass
 
 from ruteo.dominio.evaluacion import distancia_ruta_m, fines_de_servicio_s, planificar_cronograma
@@ -35,7 +35,7 @@ class Programacion:
 
 
 def dividir_entregas(instancia: Instancia) -> Instancia:
-    """Parte cada parada con más kits que el camión en camiones llenos y un resto; las partes comparten la fila de su escuela."""
+    """Parte cada parada con más kits que el camión más grande de la flota en camiones llenos y un resto; las partes comparten la fila de su escuela."""
     capacidad = instancia.escenario.capacidad_camion
     origen, kits = [0], []
     for nodo, cantidad in enumerate(instancia.kits, start=1):
@@ -54,21 +54,23 @@ def dividir_entregas(instancia: Instancia) -> Instancia:
 
 
 def programar(instancia: Instancia, rutas: tuple[Ruta, ...]) -> Programacion:
-    """Asigna las rutas en orden a un vehículo y un día hasta agotar vehículos × días hábiles; lo demás queda pendiente por escuela si le faltan kits."""
-    cronograma = planificar_cronograma(len(rutas), instancia.escenario)
+    """Da a cada ruta un vehículo y un día con `planificar_cronograma` y las numera por día y vehículo; lo que no entra queda pendiente por escuela si le faltan kits."""
+    cargas = [sum(instancia.kits[nodo - 1] for nodo in ruta) for ruta in rutas]
+    cronograma = planificar_cronograma(len(rutas), instancia.escenario, cargas)
     programadas = tuple(
         RutaPlanificada(
-            asignacion.ruta, asignacion.dia, asignacion.vehiculo, distancia_ruta_m(instancia, ruta),
-            sum(instancia.kits[nodo - 1] for nodo in ruta),
+            numero, asignacion.dia, asignacion.vehiculo, distancia_ruta_m(instancia, ruta), cargas[asignacion.ruta - 1],
             tuple(
                 Entrega(instancia.escuelas[nodo - 1], instancia.kits[nodo - 1], fin)
                 for nodo, fin in zip(ruta, fines_de_servicio_s(instancia, ruta))
             ),
         )
-        for asignacion, ruta in zip(cronograma, rutas)
+        for numero, asignacion in enumerate(cronograma, start=1)
+        for ruta in (rutas[asignacion.ruta - 1],)
     )
+    asignadas = {asignacion.ruta for asignacion in cronograma}
     pendientes: dict[str, Pendiente] = {}
-    for ruta in rutas[len(cronograma):]:
+    for ruta in (ruta for numero, ruta in enumerate(rutas, start=1) if numero not in asignadas):
         for nodo in ruta:
             escuela = instancia.escuelas[nodo - 1]
             anterior = pendientes.get(escuela.amie, Pendiente(escuela, 0)).kits_pendientes

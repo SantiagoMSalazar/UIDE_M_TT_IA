@@ -1,0 +1,63 @@
+<form class="formulario-vehiculo" novalidate (submit)="enviar($event)">
+  <label class="campo campo--contorno" [class.invalido]="mensaje('nombre')">
+    <span class="campo__etiqueta">Nombre del vehículo</span>
+    <input class="campo__entrada" type="text" placeholder="Camión NHR 1" [formField]="formulario.nombre" />
+    @if (mensaje('nombre'); as mensaje) {
+      <span class="campo__error">{{ mensaje }}</span>
+    }
+  </label>
+  <div class="formulario-vehiculo__fila">
+    <label class="campo campo--contorno" [class.invalido]="mensaje('tipo')">
+      <span class="campo__etiqueta">Tipo</span>
+      <select class="campo__entrada" [formField]="formulario.tipo">
+        @for (tipo of tipos; track tipo) {
+          <option [value]="tipo">{{ tipo }}</option>
+        }
+      </select>
+      @if (mensaje('tipo'); as mensaje) {
+        <span class="campo__error">{{ mensaje }}</span>
+      }
+    </label>
+    <label class="campo campo--contorno" [class.invalido]="mensaje('placa')">
+      <span class="campo__etiqueta">Placa</span>
+      <input class="campo__entrada" type="text" placeholder="ABC-1234" [formField]="formulario.placa" />
+      @if (mensaje('placa'); as mensaje) {
+        <span class="campo__error">{{ mensaje }}</span>
+      }
+    </label>
+  </div>
+  <label class="campo campo--contorno" [class.invalido]="mensaje('conductor')">
+    <span class="campo__etiqueta">Conductor</span>
+    <input class="campo__entrada" type="text" placeholder="Nombre y apellido" [formField]="formulario.conductor" />
+    @if (mensaje('conductor'); as mensaje) {
+      <span class="campo__error">{{ mensaje }}</span>
+    }
+  </label>
+  <div class="formulario-vehiculo__fila">
+    <label class="campo campo--contorno" [class.invalido]="mensaje('capacidad_kits')">
+      <span class="campo__etiqueta">Carga máxima (kits)</span>
+      <input class="campo__entrada" type="number" step="500" [formField]="formulario.capacidad_kits" />
+      @if (mensaje('capacidad_kits'); as mensaje) {
+        <span class="campo__error">{{ mensaje }}</span>
+      }
+    </label>
+    <label class="casilla formulario-vehiculo__disponible">
+      <input type="checkbox" [formField]="formulario.disponible" />
+      Disponible
+    </label>
+  </div>
+  @if (error(); as error) {
+    <p class="mensaje-error" role="alert">{{ error.mensaje }}</p>
+  }
+  <div class="formulario-vehiculo__acciones">
+    <button type="submit" class="boton-contorno" [disabled]="enviando()">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+      </svg>
+      {{ enviando() ? 'Guardando…' : textoConfirmar() }}
+    </button>
+    @if (cancelable()) {
+      <button type="button" class="enlace" (click)="cancelar.emit()">Cancelar</button>
+    }
+  </div>
+</form>

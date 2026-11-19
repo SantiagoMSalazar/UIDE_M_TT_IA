@@ -13,9 +13,7 @@ ESCENARIO, ACO = Escenario(), ParametrosAco()
 
 
 class SerializadorPeticion(serializers.Serializer):
-    vehiculos = serializers.IntegerField(min_value=1, default=ESCENARIO.vehiculos)
     dias_habiles = serializers.IntegerField(min_value=1, default=ESCENARIO.dias_habiles)
-    capacidad_camion = serializers.IntegerField(min_value=1, default=ESCENARIO.capacidad_camion)
     hormigas = serializers.IntegerField(min_value=1, max_value=100, default=ACO.hormigas)
     iteraciones = serializers.IntegerField(min_value=1, max_value=1000, default=ACO.iteraciones)
     semilla = serializers.IntegerField(min_value=0, default=ACO.semilla)
@@ -99,7 +97,7 @@ def serializar_sin_acceso(error: EscuelasSinAcceso) -> dict:
 
 
 def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
-    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM, cada ruta con su día, vehículo, carga y kits por parada, los pendientes por AMIE, el estado de vías y la bodega usados."""
+    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM, cada ruta con su día, vehículo, carga y kits por parada, los pendientes por AMIE, el estado de vías, la bodega y la flota usados; con flota la capacidad del camión es null."""
     escenario, parametros = ejecucion.escenario, ejecucion.parametros
     return {
         "id": ejecucion.id,
@@ -110,7 +108,7 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
         "parametros": {
             "vehiculos": escenario.vehiculos,
             "dias_habiles": escenario.dias_habiles,
-            "capacidad_camion": escenario.capacidad_camion if ejecucion.con_capacidad else None,
+            "capacidad_camion": escenario.capacidad_camion if ejecucion.con_capacidad and not ejecucion.flota else None,
             "hormigas": parametros.hormigas,
             "iteraciones": parametros.iteraciones,
             "semilla": parametros.semilla,
@@ -143,4 +141,11 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
         "version_velocidades": ejecucion.version_velocidades,
         "vias": [{"id": v.id_ecu911, "descripcion": v.descripcion, "estado": v.estado} for v in ejecucion.vias],
         "bodega": serializar_bodega(ejecucion.bodega, con_principal=False),
+        "flota": [
+            {
+                "numero": v.numero, "nombre": v.nombre, "tipo": v.tipo, "placa": v.placa, "conductor": v.conductor,
+                "capacidad_kits": v.capacidad_kits,
+            }
+            for v in ejecucion.flota
+        ],
     }

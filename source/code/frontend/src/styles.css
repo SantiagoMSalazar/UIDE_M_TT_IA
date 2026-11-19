@@ -1095,9 +1095,334 @@ app-pagina-bodegas .panel-flotante {
   margin: 4px 4px 0;
 }
 
+.indicador-pasos__paso.completo .indicador-pasos__numero {
+  color: var(--gm-tonal-ink);
+  background: var(--gm-tonal);
+}
+
+.formulario-ejecucion__flota {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--gm-ink);
+  background: var(--gm-bg);
+}
+
+.formulario-ejecucion__flota.vacia {
+  color: var(--gm-red);
+  background: var(--gm-red-soft);
+}
+
+.formulario-ejecucion__flota .enlace,
+.tarjeta-vehiculo__acciones .enlace,
+.tarjeta-vehiculo__confirmacion .enlace {
+  font-size: 14px;
+}
+
+.panel-rutas__vehiculo {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gm-ink);
+}
+
+.plantilla-pagina {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 24px;
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 32px 88px 32px 40px;
+}
+
+.plantilla-pagina__principal {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.plantilla-pagina__lateral {
+  align-self: start;
+  position: sticky;
+  top: 32px;
+}
+
+.pagina-flota__encabezado {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.pagina-flota__encabezado > button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.pagina-flota__encabezado .sobretitulo {
+  display: block;
+  margin: 0;
+}
+
+.pagina-flota__encabezado h1 {
+  margin: 4px 0 6px;
+  font: 500 32px var(--gm-font);
+}
+
+.pagina-flota__descripcion {
+  margin: 0;
+  font-size: 15px;
+  color: var(--gm-ink-2);
+}
+
+.pagina-flota__vacia {
+  margin: 0;
+  padding: 24px;
+  border: 1px dashed var(--gm-line);
+  border-radius: 16px;
+  font-size: 15px;
+  color: var(--gm-ink-2);
+  background: var(--gm-surface);
+}
+
+.tarjeta-formulario,
+.panel-capacidad {
+  padding: 22px 24px;
+  border: 1px solid var(--gm-line);
+  border-radius: 16px;
+  background: var(--gm-surface);
+}
+
+.tarjeta-formulario h2,
+.panel-capacidad h2 {
+  margin: 0 0 18px;
+  font: 500 20px var(--gm-font);
+}
+
+.lista-vehiculos {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+app-pagina-bodegas .lista-vehiculos {
+  margin-bottom: 20px;
+}
+
+app-pagina-bodegas .tarjeta-vehiculo {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  column-gap: 16px;
+  row-gap: 10px;
+}
+
+app-pagina-bodegas .tarjeta-vehiculo__icono {
+  grid-row: span 2;
+}
+
+app-pagina-bodegas .tarjeta-vehiculo__estado {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.tarjeta-vehiculo {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 18px 20px;
+  border: 1px solid var(--gm-line);
+  border-radius: 16px;
+  background: var(--gm-surface);
+}
+
+.tarjeta-vehiculo.no-disponible .tarjeta-vehiculo__icono {
+  opacity: 0.45;
+}
+
+.tarjeta-vehiculo__icono {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.tarjeta-vehiculo__datos {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--gm-ink-2);
+}
+
+.tarjeta-vehiculo__nombre {
+  font: 500 18px var(--gm-font);
+  color: var(--gm-ink);
+}
+
+.tarjeta-vehiculo__carga {
+  color: var(--gm-ink);
+}
+
+.tarjeta-vehiculo__estado {
+  flex: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gm-ink-2);
+  background: var(--gm-bg);
+}
+
+.tarjeta-vehiculo__estado.disponible {
+  color: var(--gm-green);
+  background: var(--gm-green-soft);
+}
+
+.tarjeta-vehiculo__acciones,
+.tarjeta-vehiculo__confirmacion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.tarjeta-vehiculo__confirmacion {
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: var(--gm-red);
+  background: var(--gm-red-soft);
+}
+
+.formulario-vehiculo {
+  display: grid;
+  gap: 18px;
+}
+
+.formulario-vehiculo__fila {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 12px;
+  align-items: start;
+}
+
+.formulario-vehiculo .campo--contorno .campo__entrada {
+  padding-right: 16px;
+}
+
+.formulario-vehiculo__disponible {
+  height: 56px;
+}
+
+.formulario-vehiculo__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.pagina-bodegas__continuar {
+  margin-top: 20px;
+}
+
+.pagina-bodegas__continuar .boton-relleno:disabled {
+  cursor: not-allowed;
+}
+
+.panel-capacidad__subtitulo,
+.panel-capacidad__demanda,
+.panel-capacidad__dias {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--gm-ink-2);
+}
+
+.panel-capacidad__capacidad {
+  margin: 12px 0 8px;
+  font-size: 16px;
+  color: var(--gm-ink-2);
+}
+
+.panel-capacidad__capacidad strong {
+  font: 500 40px var(--gm-font);
+  color: var(--gm-ink);
+}
+
+.panel-capacidad__dias strong {
+  color: var(--gm-ink);
+}
+
+.panel-capacidad__barra {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin: 16px 0;
+  overflow: hidden;
+  border-radius: 5px;
+}
+
+.panel-capacidad__vehiculos {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.panel-capacidad__vehiculos li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.panel-capacidad__punto {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.panel-capacidad__kits {
+  margin-left: auto;
+  color: var(--gm-ink-2);
+}
+
+.panel-capacidad__aviso {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--gm-amber);
+  background: var(--gm-amber-soft);
+}
+
 @media (max-width: 900px) {
   .indicador-pasos {
     display: none;
+  }
+
+  .plantilla-pagina {
+    grid-template-columns: 1fr;
+    padding: 72px 16px 24px;
+  }
+
+  .plantilla-pagina__lateral {
+    position: static;
   }
 
   .plantilla-ingreso {

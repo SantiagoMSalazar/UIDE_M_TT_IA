@@ -1,0 +1,45 @@
+<app-plantilla-pagina>
+  <app-menu-usuario barra />
+  <header class="pagina-flota__encabezado">
+    <div>
+      <span class="sobretitulo">Flota y capacidad</span>
+      <h1>Tus vehículos</h1>
+      <p class="pagina-flota__descripcion">
+        Cada vehículo lleva hasta su carga máxima en kits por día. Las rutas salen solo con los vehículos disponibles.
+      </p>
+    </div>
+    @if (!formularioAbierto()) {
+      <button type="button" class="boton-contorno" (click)="agregar()">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+        </svg>
+        Agregar vehículo
+      </button>
+    }
+  </header>
+  @if (formularioAbierto()) {
+    <section class="tarjeta-formulario">
+      <h2>{{ editando() ? 'Editar ' + editando()!.nombre : 'Nuevo vehículo' }}</h2>
+      <app-formulario-vehiculo
+        [inicial]="inicial()"
+        [enviando]="enviando()"
+        [error]="error()"
+        [textoConfirmar]="editando() ? 'Guardar cambios' : 'Agregar vehículo'"
+        [cancelable]="true"
+        (guardar)="guardar($event)"
+        (cancelar)="cerrarFormulario()"
+      />
+    </section>
+  }
+  @if (errorLista(); as mensaje) {
+    <p class="mensaje-error" role="alert">{{ mensaje }}</p>
+  }
+  @if (vehiculos(); as vehiculos) {
+    @if (vehiculos.length) {
+      <app-lista-vehiculos [vehiculos]="visibles()" (editar)="editar($event)" (alternar)="alternar($event)" (eliminar)="eliminar($event)" />
+    } @else if (!formularioAbierto()) {
+      <p class="pagina-flota__vacia">Aún no tienes vehículos. Agrega el primero para poder ejecutar rutas.</p>
+    }
+  }
+  <app-panel-capacidad lateral [vehiculos]="vehiculos() ?? []" [demanda]="demanda()" />
+</app-plantilla-pagina>

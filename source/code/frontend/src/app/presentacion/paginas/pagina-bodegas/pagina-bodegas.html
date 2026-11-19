@@ -1,10 +1,31 @@
 <app-plantilla-mapa>
   <app-mapa-bodega mapa [bodegas]="visibles()" [ubicacion]="formularioAbierto() ? ubicacion() : null" (mover)="moverPin($event)" />
-  @if (primeraVez()) {
-    <app-indicador-pasos barra />
+  @if (primeraVez() || paso() === 2) {
+    <app-indicador-pasos barra [paso]="paso()" />
   }
   <app-menu-usuario barra />
-  @if (formularioAbierto()) {
+  @if (paso() === 2) {
+    <header class="panel-flotante__encabezado">
+      <span class="sobretitulo">Paso 2 de 2 · Registrar flota</span>
+      <h1>¿Con qué vehículos entregas?</h1>
+      <p class="panel-flotante__descripcion">
+        Registra cada vehículo con su carga máxima en kits. Las rutas salen con los vehículos disponibles; puedes cambiarlos
+        después en Flota.
+      </p>
+    </header>
+    @if (flota().length) {
+      <app-lista-vehiculos [vehiculos]="flota()" [acciones]="false" />
+    }
+    <app-formulario-vehiculo
+      [inicial]="vehiculoInicial()"
+      [enviando]="enviandoVehiculo()"
+      [error]="errorVehiculo()"
+      (guardar)="agregarVehiculo($event)"
+    />
+    <div class="pagina-bodegas__acciones pagina-bodegas__continuar">
+      <button type="button" class="boton-relleno" [disabled]="!flota().length" (click)="continuar()">Continuar</button>
+    </div>
+  } @else if (formularioAbierto()) {
     <header class="panel-flotante__encabezado">
       <span class="sobretitulo">
         {{ primeraVez() ? 'Paso 1 de 2 · Configuración inicial' : editando() ? 'Editar bodega' : 'Nueva bodega' }}

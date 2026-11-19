@@ -9,6 +9,7 @@ from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.entregas import Pendiente
 from ruteo.dominio.modelo import Escenario, Escuela, Instancia, Punto, Ruta
+from ruteo.dominio.vehiculos import Vehiculo
 from ruteo.dominio.vias import Fila, Par, estado_efectivo
 
 Coordenadas = tuple[tuple[float, float], ...]
@@ -41,6 +42,16 @@ class RutaProgramada:
 
 
 @dataclass(frozen=True, slots=True)
+class VehiculoEjecucion:
+    numero: int
+    nombre: str
+    tipo: str
+    placa: str
+    conductor: str
+    capacidad_kits: int
+
+
+@dataclass(frozen=True, slots=True)
 class ViaEjecucion:
     id_ecu911: str
     descripcion: str
@@ -63,6 +74,7 @@ class Ejecucion:
     bodega: Bodega | None = None
     pendientes: tuple[Pendiente, ...] = ()
     con_capacidad: bool = True
+    flota: tuple[VehiculoEjecucion, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,6 +241,20 @@ class RepositorioBodegas(ABC):
     @abstractmethod
     def marcar_principal(self, usuario_id: int, identificador: int) -> None:
         """Deja esa bodega como la única principal del usuario."""
+
+
+class RepositorioVehiculos(ABC):
+    @abstractmethod
+    def listar(self, usuario_id: int) -> tuple[Vehiculo, ...]:
+        """Devuelve los vehículos del usuario ordenados por id."""
+
+    @abstractmethod
+    def guardar(self, usuario_id: int, vehiculo: Vehiculo) -> int:
+        """Da de alta el vehículo del usuario si no tiene id o reemplaza sus datos si lo tiene; devuelve su id."""
+
+    @abstractmethod
+    def eliminar(self, usuario_id: int, identificador: int) -> None:
+        """Borra el vehículo del usuario."""
 
 
 class FuenteRedVial(ABC):

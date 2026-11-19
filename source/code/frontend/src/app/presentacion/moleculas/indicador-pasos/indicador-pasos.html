@@ -1,5 +1,14 @@
 <ol class="indicador-pasos" aria-label="Configuración inicial">
-  <li class="indicador-pasos__paso activo" aria-current="step"><span class="indicador-pasos__numero">1</span>Ubicar bodega</li>
+  <li class="indicador-pasos__paso" [class.activo]="paso() === 1" [class.completo]="paso() === 2" [attr.aria-current]="paso() === 1 ? 'step' : null">
+    <span class="indicador-pasos__numero">1</span>Ubicar bodega
+  </li>
   <li class="indicador-pasos__separador" aria-hidden="true"></li>
-  <li class="indicador-pasos__paso" aria-disabled="true"><span class="indicador-pasos__numero">2</span>Registrar flota</li>
+  <li
+    class="indicador-pasos__paso"
+    [class.activo]="paso() === 2"
+    [attr.aria-current]="paso() === 2 ? 'step' : null"
+    [attr.aria-disabled]="paso() === 1 ? 'true' : null"
+  >
+    <span class="indicador-pasos__numero">2</span>Registrar flota
+  </li>
 </ol>

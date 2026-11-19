@@ -11,6 +11,9 @@
   </div>
   @if (rutaSeleccionada(); as ruta) {
     <h2 class="sobretitulo">Paradas de la ruta {{ ruta.numero }}</h2>
+    @if (vehiculo(); as vehiculo) {
+      <p class="panel-rutas__vehiculo">{{ vehiculo }}</p>
+    }
     @if (ruta.carga !== null) {
       <p class="panel-rutas__carga">Carga: {{ formatear(ruta.carga) }} kits</p>
     }

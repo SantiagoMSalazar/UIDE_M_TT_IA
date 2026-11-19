@@ -3,9 +3,11 @@ import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { RepositorioBodegas } from '../../../aplicacion/repositorio-bodegas';
 import { RepositorioEjecuciones } from '../../../aplicacion/repositorio-ejecuciones';
+import { RepositorioVehiculos } from '../../../aplicacion/repositorio-vehiculos';
 import { RepositorioVias } from '../../../aplicacion/repositorio-vias';
 import { ServicioSesion } from '../../../aplicacion/servicio-sesion';
 import { Bodega, MENSAJE_SIN_BODEGA } from '../../../dominio/bodega';
+import { MENSAJE_SIN_FLOTA, Vehiculo, disponibles } from '../../../dominio/vehiculo';
 import { EstadoVia, EstadoVias } from '../../../dominio/via';
 import { ErrorRuteo, Ejecucion, GeometriaRuta, SolicitudEjecucion, diasConRutas } from '../../../dominio/ejecucion';
 import { FormularioEjecucion } from '../../organismos/formulario-ejecucion/formulario-ejecucion';
@@ -25,12 +27,23 @@ export class PaginaRutas {
   private readonly repositorio = inject(RepositorioEjecuciones);
   private readonly repositorioVias = inject(RepositorioVias);
   private readonly repositorioBodegas = inject(RepositorioBodegas);
+  private readonly repositorioVehiculos = inject(RepositorioVehiculos);
   private readonly router = inject(Router);
   private readonly usuario = inject(ServicioSesion).usuario;
   readonly id = input<string>();
   protected readonly sinBodega = MENSAJE_SIN_BODEGA;
+  protected readonly sinFlota = MENSAJE_SIN_FLOTA;
   protected readonly esProveedor = computed(() => this.usuario()?.rol === 'proveedor');
   protected readonly bodegas = signal<Bodega[]>([]);
+  protected readonly vehiculos = signal<Vehiculo[] | null>(null);
+  protected readonly formularioAvisaSinFlota = computed(() => {
+    const vehiculos = this.vehiculos();
+    return vehiculos !== null && disponibles(vehiculos).length === 0;
+  });
+  protected readonly errorVisible = computed(() => {
+    const error = this.error();
+    return error?.mensaje === MENSAJE_SIN_FLOTA && this.formularioAvisaSinFlota() ? null : error;
+  });
   protected readonly ejecucion = signal<Ejecucion | null>(null);
   protected readonly geometrias = signal<GeometriaRuta[]>([]);
   protected readonly calculando = signal(false);
@@ -44,10 +57,13 @@ export class PaginaRutas {
     (this.ejecucion()?.rutas ?? []).filter((ruta) => this.dia() === null || ruta.dia === this.dia()),
   );
 
-  /** Carga el estado de las vías, las bodegas del proveedor y abre la ejecución de la URL cada vez que cambia su id. */
+  /** Carga el estado de las vías, las bodegas y la flota del proveedor, y abre la ejecución de la URL cada vez que cambia su id. */
   constructor() {
     this.cargarVias();
-    if (this.esProveedor()) this.cargarBodegas();
+    if (this.esProveedor()) {
+      this.cargarBodegas();
+      this.cargarVehiculos();
+    }
     effect(() => {
       const id = this.id();
       if (id) untracked(() => this.cargar(Number(id)));
@@ -106,6 +122,14 @@ export class PaginaRutas {
     this.repositorioBodegas.listar().subscribe({
       next: (bodegas) => this.bodegas.set(bodegas),
       error: () => this.bodegas.set([]),
+    });
+  }
+
+  /** Consulta la flota del proveedor para mostrar con qué vehículos sale la ejecución; si falla, no la muestra. */
+  private cargarVehiculos(): void {
+    this.repositorioVehiculos.listar().subscribe({
+      next: (vehiculos) => this.vehiculos.set(vehiculos),
+      error: () => this.vehiculos.set(null),
     });
   }
 
