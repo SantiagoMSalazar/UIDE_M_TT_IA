@@ -1,4 +1,4 @@
-"""Caso de uso: arma la instancia con las escuelas registradas y la matriz de OSRM, la resuelve con ACO y guarda la ejecución."""
+"""Caso de uso: arma la instancia con las escuelas registradas y la matriz de OSRM, la divide por capacidad, la resuelve con ACO, la programa y guarda la ejecución."""
 from dataclasses import replace
 from time import perf_counter
 
@@ -9,7 +9,8 @@ from ruteo.aplicacion.puertos import (
 from ruteo.aplicacion.vias import AplicarVelocidades, Velocidades
 from ruteo.dominio.aco import ParametrosAco, resolver_aco
 from ruteo.dominio.bodegas import Bodega
-from ruteo.dominio.evaluacion import distancia_ruta_m, evaluar, fines_de_servicio_s, planificar_cronograma
+from ruteo.dominio.entregas import dividir_entregas, programar
+from ruteo.dominio.evaluacion import evaluar
 from ruteo.dominio.modelo import Escenario, Instancia, Punto
 
 
@@ -55,25 +56,27 @@ class EjecutarRuteo:
     def ejecutar(
         self, escenario: Escenario, parametros: ParametrosAco, bodega: Bodega | None = None, usuario_id: int | None = None,
     ) -> Ejecucion:
-        """Resuelve con ACO saliendo de la bodega a su hora (o del depósito), guarda la solución con su cronograma, el estado de vías, el dueño y la bodega, y la devuelve con su id."""
+        """Divide las escuelas que no caben en el camión, resuelve con ACO saliendo de la bodega a su hora (o del depósito), programa las rutas por vehículo y día y guarda la ejecución con sus kits, pendientes, estado de vías, dueño y bodega; la devuelve con su id."""
         inicio = perf_counter()
         deposito = self._deposito if bodega is None else bodega.ubicacion
         if bodega is not None:
             escenario = replace(escenario, hora_salida_s=bodega.hora_salida_s)
         instancia, velocidades = armar_instancia(self._repositorio, self._fuente, deposito, escenario, self._velocidades)
-        escuelas = instancia.escuelas
+        instancia = dividir_entregas(instancia)
         evaluacion = evaluar(instancia, resolver_aco(instancia, parametros))
+        programacion = programar(instancia, evaluacion.rutas)
         rutas = tuple(
             RutaProgramada(
-                asignacion.ruta, asignacion.dia, asignacion.vehiculo, distancia_ruta_m(instancia, ruta),
-                tuple(Parada(escuelas[nodo - 1], int(fin)) for nodo, fin in zip(ruta, fines_de_servicio_s(instancia, ruta))),
+                ruta.numero, ruta.dia, ruta.vehiculo, ruta.distancia_m,
+                tuple(Parada(e.escuela, int(e.fin_servicio_s), e.kits) for e in ruta.entregas), ruta.carga,
             )
-            for asignacion, ruta in zip(planificar_cronograma(len(evaluacion.rutas), escenario), evaluacion.rutas)
+            for ruta in programacion.rutas
         )
         ejecucion = Ejecucion(
-            escenario, parametros, evaluacion.factible, evaluacion.distancia_total_m,
+            escenario, parametros, evaluacion.factible, sum(ruta.distancia_m for ruta in rutas),
             perf_counter() - inicio, evaluacion.incumplimientos, rutas,
             vias=tuple(ViaEjecucion(c.id_ecu911, c.descripcion, c.estado_efectivo) for c in velocidades.corredores),
             version_velocidades=velocidades.version, usuario_id=usuario_id, bodega=bodega,
+            pendientes=programacion.pendientes,
         )
         return replace(ejecucion, id=self._ejecuciones.guardar(ejecucion))

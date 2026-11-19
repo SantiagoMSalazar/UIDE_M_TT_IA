@@ -15,7 +15,7 @@ ESCENARIO, ACO = Escenario(), ParametrosAco()
 class SerializadorPeticion(serializers.Serializer):
     vehiculos = serializers.IntegerField(min_value=1, default=ESCENARIO.vehiculos)
     dias_habiles = serializers.IntegerField(min_value=1, default=ESCENARIO.dias_habiles)
-    max_escuelas_por_ruta = serializers.IntegerField(min_value=1, default=ESCENARIO.max_escuelas_por_ruta)
+    capacidad_camion = serializers.IntegerField(min_value=1, default=ESCENARIO.capacidad_camion)
     hormigas = serializers.IntegerField(min_value=1, max_value=100, default=ACO.hormigas)
     iteraciones = serializers.IntegerField(min_value=1, max_value=1000, default=ACO.iteraciones)
     semilla = serializers.IntegerField(min_value=0, default=ACO.semilla)
@@ -99,7 +99,7 @@ def serializar_sin_acceso(error: EscuelasSinAcceso) -> dict:
 
 
 def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
-    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM, cada ruta con su día y vehículo, el estado de vías y la bodega usados."""
+    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM, cada ruta con su día, vehículo, carga y kits por parada, los pendientes por AMIE, el estado de vías y la bodega usados."""
     escenario, parametros = ejecucion.escenario, ejecucion.parametros
     return {
         "id": ejecucion.id,
@@ -110,7 +110,7 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
         "parametros": {
             "vehiculos": escenario.vehiculos,
             "dias_habiles": escenario.dias_habiles,
-            "max_escuelas_por_ruta": escenario.max_escuelas_por_ruta,
+            "capacidad_camion": escenario.capacidad_camion if ejecucion.con_capacidad else None,
             "hormigas": parametros.hormigas,
             "iteraciones": parametros.iteraciones,
             "semilla": parametros.semilla,
@@ -121,6 +121,7 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
                 "dia": ruta.dia,
                 "vehiculo": ruta.vehiculo,
                 "distancia_km": round(ruta.distancia_m / 1000, 3),
+                "carga": ruta.carga,
                 "paradas": [
                     {
                         "amie": parada.escuela.amie,
@@ -128,11 +129,16 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
                         "latitud": parada.escuela.ubicacion.latitud,
                         "longitud": parada.escuela.ubicacion.longitud,
                         "fin_servicio": hora(parada.fin_servicio_s),
+                        "kits": parada.kits,
                     }
                     for parada in ruta.paradas
                 ],
             }
             for ruta in ejecucion.rutas
+        ],
+        "pendientes": [
+            {"amie": p.escuela.amie, "nombre": p.escuela.nombre, "kits_pendientes": p.kits_pendientes}
+            for p in sorted(ejecucion.pendientes, key=lambda p: p.escuela.amie)
         ],
         "version_velocidades": ejecucion.version_velocidades,
         "vias": [{"id": v.id_ecu911, "descripcion": v.descripcion, "estado": v.estado} for v in ejecucion.vias],

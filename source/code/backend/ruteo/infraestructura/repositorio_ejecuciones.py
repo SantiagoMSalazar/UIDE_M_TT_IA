@@ -7,6 +7,7 @@ from django.db import connections
 from ruteo.aplicacion.puertos import Ejecucion, Parada, RepositorioEjecuciones, RutaProgramada, ViaEjecucion
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.bodegas import Bodega
+from ruteo.dominio.entregas import Pendiente
 from ruteo.dominio.modelo import Escenario, Escuela, Punto
 
 
@@ -16,12 +17,12 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
         self._alias = alias
 
     def guardar(self, ejecucion: Ejecucion) -> int:
-        """Invoca fn_guardar_ejecucion_ruteo_bodega con la ejecución, el estado de vías, el dueño y la bodega en JSON y devuelve su id."""
+        """Invoca fn_guardar_ejecucion_ruteo_capacidad con la ejecución, la capacidad, los kits, los pendientes, el estado de vías, el dueño y la bodega en JSON y devuelve su id."""
         escenario, parametros, bodega = ejecucion.escenario, ejecucion.parametros, ejecucion.bodega
         documento = {
             "vehiculos": escenario.vehiculos,
             "dias_habiles": escenario.dias_habiles,
-            "max_escuelas_por_ruta": escenario.max_escuelas_por_ruta,
+            "capacidad_camion": escenario.capacidad_camion,
             "hormigas": parametros.hormigas,
             "iteraciones": parametros.iteraciones,
             "semilla": parametros.semilla,
@@ -35,10 +36,13 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
                     "dia": ruta.dia,
                     "vehiculo": ruta.vehiculo,
                     "distancia_m": ruta.distancia_m,
-                    "paradas": [{"amie": p.escuela.amie, "fin_servicio_s": p.fin_servicio_s} for p in ruta.paradas],
+                    "paradas": [
+                        {"amie": p.escuela.amie, "fin_servicio_s": p.fin_servicio_s, "kits": p.kits} for p in ruta.paradas
+                    ],
                 }
                 for ruta in ejecucion.rutas
             ],
+            "pendientes": [{"amie": p.escuela.amie, "kits_pendientes": p.kits_pendientes} for p in ejecucion.pendientes],
             "version_velocidades": ejecucion.version_velocidades,
             "vias": [{"id": via.id_ecu911, "estado": via.estado} for via in ejecucion.vias],
             "usuario_id": ejecucion.usuario_id,
@@ -48,13 +52,13 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
             },
         }
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_guardar_ejecucion_ruteo_bodega(%s::jsonb)", [json.dumps(documento)])
+            cursor.execute("SELECT fn_guardar_ejecucion_ruteo_capacidad(%s::jsonb)", [json.dumps(documento)])
             return cursor.fetchone()[0]
 
     def obtener(self, identificador: int) -> Ejecucion | None:
-        """Lee la ejecución, su estado de vías, su dueño y su bodega con fn_obtener_ejecucion_ruteo_bodega o devuelve None si no existe."""
+        """Lee la ejecución con su capacidad, carga, kits, pendientes, estado de vías, dueño y bodega con fn_obtener_ejecucion_ruteo_capacidad (sin capacidad en las anteriores) o devuelve None si no existe."""
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_obtener_ejecucion_ruteo_bodega(%s)", [identificador])
+            cursor.execute("SELECT fn_obtener_ejecucion_ruteo_capacidad(%s)", [identificador])
             fila = cursor.fetchone()[0]
         if fila is None:
             return None
@@ -63,19 +67,25 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
             RutaProgramada(
                 r["numero"], r["dia"], r["vehiculo"], r["distancia_m"],
                 tuple(
-                    Parada(Escuela(p["amie"], p["nombre"], Punto(p["latitud"], p["longitud"])), p["fin_servicio_s"])
+                    Parada(Escuela(p["amie"], p["nombre"], Punto(p["latitud"], p["longitud"])), p["fin_servicio_s"], p["kits"])
                     for p in r["paradas"]
                 ),
+                r["carga"],
             )
             for r in d["rutas"]
         )
         b = d["bodega"]
         bodega = b and Bodega(b["id"], b["nombre"], Punto(b["latitud"], b["longitud"]), b["hora_salida_s"])
-        escenario = Escenario(d["vehiculos"], d["dias_habiles"], d["max_escuelas_por_ruta"])
+        capacidad = d["capacidad_camion"]
+        escenario = Escenario(d["vehiculos"], d["dias_habiles"], **({} if capacidad is None else {"capacidad_camion": capacidad}))
+        pendientes = tuple(
+            Pendiente(Escuela(p["amie"], p["nombre"], Punto(p["latitud"], p["longitud"])), p["kits_pendientes"])
+            for p in d["pendientes"]
+        )
         return Ejecucion(
             escenario if bodega is None else replace(escenario, hora_salida_s=bodega.hora_salida_s),
             ParametrosAco(hormigas=d["hormigas"], iteraciones=d["iteraciones"], semilla=d["semilla"]),
             d["factible"], d["distancia_total_m"], d["duracion_s"], tuple(d["incumplimientos"]), rutas, d["id"],
             tuple(ViaEjecucion(v["id"], v["descripcion"], v["estado"]) for v in d["vias"]), d["version_velocidades"],
-            d["usuario_id"], bodega,
+            d["usuario_id"], bodega, pendientes, capacidad is not None,
         )
