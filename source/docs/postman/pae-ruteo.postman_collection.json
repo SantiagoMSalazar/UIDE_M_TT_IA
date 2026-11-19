@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "PAE Ruteo - API local",
-    "description": "Pruebas manuales del backend local (docker compose up). Antes de ejecutar: importar las escuelas con `docker compose exec backend python manage.py importar_instituciones /bd/datos/dataset_final.xlsx`. La ejecución de ACO tarda unos 30 s.",
+    "description": "Pruebas manuales del backend local (docker compose up). Antes de ejecutar: importar las escuelas con `docker compose exec backend python manage.py importar_instituciones /bd/datos/dataset_final.xlsx`. La ejecución usa la flota del proveedor: registrar antes al menos un vehículo disponible (sin ninguno responde 409 con `Registra al menos un vehículo disponible antes de ejecutar.`). La ejecución de ACO tarda unos 30 s.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -47,13 +47,17 @@
               "});",
               "const datos = pm.response.json();",
               "pm.collectionVariables.set('ejecucionId', datos.id);",
-              "pm.test('Solución factible con capacidad de 15000 kits y la carga de cada ruta igual a sus kits', () => {",
-              "  pm.expect(datos.factible).to.be.true;",
+              "pm.test('Usa la flota: K vehículos numerados 1..K, capacidad_camion null y cada ruta dentro de la capacidad de su vehículo', () => {",
               "  pm.expect(datos.incumplimientos).to.eql([]);",
-              "  pm.expect(datos.parametros.capacidad_camion).to.eql(15000);",
+              "  pm.expect(datos.parametros.capacidad_camion).to.eql(null);",
+              "  pm.expect(datos.parametros.vehiculos).to.eql(datos.flota.length);",
+              "  datos.flota.forEach((v, i) => {",
+              "    pm.expect(v).to.have.all.keys('numero', 'nombre', 'tipo', 'placa', 'conductor', 'capacidad_kits');",
+              "    pm.expect(v.numero).to.eql(i + 1);",
+              "  });",
               "  datos.rutas.forEach(r => {",
               "    pm.expect(r.carga).to.eql(r.paradas.reduce((suma, p) => suma + p.kits, 0));",
-              "    pm.expect(r.carga).to.be.at.most(15000);",
+              "    pm.expect(r.carga).to.be.at.most(datos.flota[r.vehiculo - 1].capacidad_kits);",
               "  });",
               "  pm.expect(datos.pendientes).to.be.an('array');",
               "});",
@@ -64,13 +68,13 @@
       ]
     },
     {
-      "name": "Ejecutar ACO (parámetros propios)",
+      "name": "Ejecutar ACO (parámetros propios; vehiculos y capacidad_camion se ignoran)",
       "request": {
         "method": "POST",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"vehiculos\": 4,\n  \"dias_habiles\": 10,\n  \"capacidad_camion\": 3000,\n  \"hormigas\": 10,\n  \"iteraciones\": 50,\n  \"semilla\": 7\n}"
+          "raw": "{\n  \"vehiculos\": 40,\n  \"dias_habiles\": 10,\n  \"capacidad_camion\": 3000,\n  \"hormigas\": 10,\n  \"iteraciones\": 50,\n  \"semilla\": 7\n}"
         },
         "url": "{{baseUrl}}/api/ruteo/ejecuciones/"
       },
@@ -80,11 +84,11 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('201 y respeta los parámetros enviados', () => {",
+              "pm.test('201 con los parámetros del ACO y la flota en lugar de vehiculos y capacidad_camion', () => {",
               "  pm.response.to.have.status(201);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos.parametros).to.eql({ vehiculos: 4, dias_habiles: 10, capacidad_camion: 3000, hormigas: 10, iteraciones: 50, semilla: 7 });",
-              "  datos.rutas.forEach(r => pm.expect(r.carga).to.be.at.most(3000));",
+              "  pm.expect(datos.parametros).to.eql({ vehiculos: datos.flota.length, dias_habiles: 10, capacidad_camion: null, hormigas: 10, iteraciones: 50, semilla: 7 });",
+              "  datos.rutas.forEach(r => pm.expect(r.carga).to.be.at.most(datos.flota[r.vehiculo - 1].capacidad_kits));",
               "  datos.pendientes.forEach(p => pm.expect(p.kits_pendientes).to.be.above(0));",
               "});"
             ]
@@ -118,6 +122,9 @@
               "    ruta.paradas.forEach((parada) => pm.expect(parada).to.have.property('kits'));",
               "  });",
               "  datos.pendientes.forEach((p) => pm.expect(p).to.have.all.keys('amie', 'nombre', 'kits_pendientes'));",
+              "});",
+              "pm.test('incluye la copia de la flota usada', () => {",
+              "  pm.expect(pm.response.json().flota).to.be.an('array');",
               "});"
             ]
           }
@@ -168,7 +175,7 @@
       "request": {
         "method": "POST",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": { "mode": "raw", "raw": "{\n  \"vehiculos\": 0,\n  \"iteraciones\": 5000,\n  \"capacidad_camion\": 0\n}" },
+        "body": { "mode": "raw", "raw": "{\n  \"dias_habiles\": 0,\n  \"iteraciones\": 5000,\n  \"capacidad_camion\": 0\n}" },
         "url": "{{baseUrl}}/api/ruteo/ejecuciones/"
       },
       "event": [
@@ -177,9 +184,27 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('400 que señala vehiculos, iteraciones y capacidad_camion', () => {",
+              "pm.test('400 que señala dias_habiles e iteraciones (capacidad_camion se ignora)', () => {",
               "  pm.response.to.have.status(400);",
-              "  pm.expect(Object.keys(pm.response.json()).sort()).to.eql(['capacidad_camion', 'iteraciones', 'vehiculos']);",
+              "  pm.expect(Object.keys(pm.response.json()).sort()).to.eql(['dias_habiles', 'iteraciones']);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Demanda del ciclo",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/demanda/" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con las instituciones PAE y los kits pedidos', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json()).to.eql({ instituciones: 229, kits: 99933 });",
               "});"
             ]
           }
