@@ -8,6 +8,7 @@ import httpx
 from django.conf import settings
 
 from ruteo.aplicacion.bodegas import GestionarBodegas
+from ruteo.aplicacion.comparaciones import ConsultarComparaciones
 from ruteo.aplicacion.comparar_algoritmos import CompararAlgoritmos
 from ruteo.aplicacion.configuracion import GestionarConfiguracion
 from ruteo.aplicacion.demanda import ConsultarDemanda
@@ -26,6 +27,7 @@ from ruteo.infraestructura.fuente_geometria_osrm import FuenteGeometriaOsrm
 from ruteo.infraestructura.fuente_matriz_osrm import FuenteMatrizOsrm
 from ruteo.infraestructura.red_vial_osrm import RedVialOsrm
 from ruteo.infraestructura.repositorio_bodegas import RepositorioBodegasPostgres
+from ruteo.infraestructura.repositorio_comparaciones import RepositorioComparacionesPostgres
 from ruteo.infraestructura.repositorio_configuracion import RepositorioConfiguracionPostgres
 from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
 from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
@@ -160,8 +162,16 @@ def construir_aplicar_velocidades() -> AplicarVelocidades:
 
 
 def construir_comparar_algoritmos() -> CompararAlgoritmos:
-    """Arma la comparación de algoritmos con PostgreSQL, OSRM con caché, OR-Tools como referencia y el depósito configurado."""
+    """Arma la comparación de algoritmos con PostgreSQL, OSRM con caché, OR-Tools como referencia, el depósito configurado y el guardado de comparaciones."""
     return CompararAlgoritmos(
         construir_repositorio_escuelas(), construir_fuente_matriz(), construir_resolvedor_referencia(), deposito(),
+        construir_aplicar_velocidades(), RepositorioComparacionesPostgres(),
+    )
+
+
+def construir_consultar_comparaciones() -> ConsultarComparaciones:
+    """Arma la consulta de comparaciones guardadas con PostgreSQL, la configuración vigente, el servicio route de OSRM y las velocidades de vías."""
+    return ConsultarComparaciones(
+        RepositorioComparacionesPostgres(), construir_gestionar_configuracion(), FuenteGeometriaOsrm(cliente_osrm()),
         construir_aplicar_velocidades(),
     )

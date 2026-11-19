@@ -1,17 +1,29 @@
 """Pruebas de integración de las funciones almacenadas de la configuración vigente sobre PostgreSQL."""
 import threading
+from dataclasses import replace
 
 import pytest
 from django.db import IntegrityError, connection, connections, transaction
 
+from pruebas.ruteo.prueba_comparaciones import COMPARACION
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.configuracion import Configuracion
 from ruteo.infraestructura import fabrica
+from ruteo.infraestructura.repositorio_comparaciones import RepositorioComparacionesPostgres
 from ruteo.infraestructura.repositorio_configuracion import RepositorioConfiguracionPostgres
 
 pytestmark = pytest.mark.integracion
 
 PUBLICADOS = ParametrosAco(hormigas=30, iteraciones=250, alfa=1.5, beta=3.0, rho=0.1, p_mejor=0.2)
+
+
+def crear_comparacion() -> int:
+    """Guarda una comparación sin rutas, para publicar desde ella, y devuelve su id."""
+    c = COMPARACION
+    sin_rutas = [replace(r, rutas_programadas=()) for r in (c.clarke_wright, *c.aco, *c.gwo, c.ortools)]
+    return RepositorioComparacionesPostgres().guardar(
+        replace(c, clarke_wright=sin_rutas[0], aco=tuple(sin_rutas[1:3]), gwo=tuple(sin_rutas[3:5]), ortools=sin_rutas[5])
+    )
 
 
 def filas() -> int:
@@ -24,15 +36,15 @@ def filas() -> int:
 @pytest.mark.django_db
 def prueba_sin_guardar_no_hay_configuracion_y_guardar_reemplaza_la_unica_fila() -> None:
     """Sin guardar, obtener da None; cada guardado reemplaza la única fila con todos sus campos, comparación incluida."""
-    repositorio = RepositorioConfiguracionPostgres()
+    repositorio, comparacion = RepositorioConfiguracionPostgres(), crear_comparacion()
     vacia = repositorio.obtener()
 
     repositorio.guardar(Configuracion(20))
     primera = repositorio.obtener()
-    repositorio.guardar(Configuracion(30, PUBLICADOS, 7))
+    repositorio.guardar(Configuracion(30, PUBLICADOS, comparacion))
 
     assert (vacia, primera) == (None, Configuracion(20, ParametrosAco(), None))
-    assert repositorio.obtener() == Configuracion(30, PUBLICADOS, 7)
+    assert repositorio.obtener() == Configuracion(30, PUBLICADOS, comparacion)
     assert filas() == 1
 
 
@@ -54,13 +66,14 @@ def prueba_el_esquema_rechaza_valores_fuera_de_las_reglas(invalida: Configuracio
 
 @pytest.fixture
 def sin_configuracion(django_db_setup, django_db_blocker):
-    """Permite confirmar transacciones visibles para otras conexiones y al final borra la configuración guardada."""
+    """Permite confirmar transacciones visibles para otras conexiones y al final borra la configuración y las comparaciones guardadas."""
     with django_db_blocker.unblock():
         try:
             yield
         finally:
             with connection.cursor() as cursor:
                 cursor.execute("DELETE FROM configuracion_ruteo")
+                cursor.execute("DELETE FROM comparacion_algoritmos")
 
 
 class RepositorioEnEspera(RepositorioConfiguracionPostgres):
@@ -81,9 +94,9 @@ class RepositorioEnEspera(RepositorioConfiguracionPostgres):
 
 def prueba_fijar_dias_y_publicar_a_la_vez_no_se_pisan(sin_configuracion, monkeypatch) -> None:
     """Fijar los días y publicar ACO a la vez: el cerrojo los ordena y la vigente conserva ambos cambios."""
-    barrera = threading.Barrier(2)
+    barrera, comparacion = threading.Barrier(2), crear_comparacion()
     monkeypatch.setattr(fabrica, "RepositorioConfiguracionPostgres", lambda: RepositorioEnEspera(barrera))
-    acciones = (lambda caso: caso.fijar_dias_habiles(20), lambda caso: caso.publicar_aco(PUBLICADOS, 7))
+    acciones = (lambda caso: caso.fijar_dias_habiles(20), lambda caso: caso.publicar_aco(PUBLICADOS, comparacion))
     errores: list = []
 
     def correr(accion) -> None:
@@ -102,4 +115,4 @@ def prueba_fijar_dias_y_publicar_a_la_vez_no_se_pisan(sin_configuracion, monkeyp
         hilo.join()
 
     assert errores == []
-    assert RepositorioConfiguracionPostgres().obtener() == Configuracion(20, PUBLICADOS, 7)
+    assert RepositorioConfiguracionPostgres().obtener() == Configuracion(20, PUBLICADOS, comparacion)
