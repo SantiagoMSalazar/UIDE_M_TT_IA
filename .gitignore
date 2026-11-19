@@ -1,3 +1,10 @@
+# Solo se versiona source/ y los archivos que ya estaban versionados en la raíz
+/*
+!/source/
+!/.gitignore
+!/.gitattributes
+!/README.md
+
 .env
 .env.*
 __pycache__/
