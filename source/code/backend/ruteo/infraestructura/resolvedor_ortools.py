@@ -1,6 +1,6 @@
-"""Adaptador del resolvedor de referencia con OR-Tools Routing: K × D vehículos virtuales, Q escuelas y hora límite de servicio.
+"""Adaptador del resolvedor de referencia con OR-Tools Routing: K × D vehículos virtuales, carga en kits hasta la capacidad del camión y hora límite de servicio.
 
-Las escuelas que no se pueden atender ni solas quedan fuera del modelo y se agregan como rutas propias para que
+Las escuelas que no se pueden atender ni solas, por tiempo o por kits, quedan fuera del modelo y se agregan como rutas propias para que
 `evaluar` las reporte. Los tiempos se redondean hacia arriba, así lo factible para OR-Tools lo es para `evaluar`.
 """
 import math
@@ -17,19 +17,21 @@ class ResolvedorOrTools(ResolvedorReferencia):
         self._limite_segundos = limite_segundos
 
     def resolver(self, instancia: Instancia) -> tuple[Ruta, ...]:
-        """Resuelve con PATH_CHEAPEST_ARC y GUIDED_LOCAL_SEARCH y agrega sola cada escuela inalcanzable."""
+        """Resuelve con PATH_CHEAPEST_ARC y GUIDED_LOCAL_SEARCH y agrega sola cada escuela inalcanzable o que no cabe en el camión."""
         escenario = instancia.escenario
         limite = escenario.hora_limite_servicio_s - escenario.hora_salida_s - escenario.tiempo_servicio_s
         tiempos = [[math.ceil(valor) for valor in fila] for fila in instancia.tiempos_s]
+        kits = (0, *instancia.kits)
         escuelas = range(1, len(instancia.escuelas) + 1)
-        nodos = [0, *(nodo for nodo in escuelas if tiempos[0][nodo] <= limite)]
-        inalcanzables = tuple((nodo,) for nodo in escuelas if tiempos[0][nodo] > limite)
+        cabe = {nodo: tiempos[0][nodo] <= limite and kits[nodo] <= escenario.capacidad_camion for nodo in escuelas}
+        nodos = [0, *(nodo for nodo in escuelas if cabe[nodo])]
+        inalcanzables = tuple((nodo,) for nodo in escuelas if not cabe[nodo])
         gestor = pywrapcp.RoutingIndexManager(len(nodos), escenario.max_rutas, 0)
         modelo = pywrapcp.RoutingModel(gestor)
         distancia = modelo.RegisterTransitMatrix([[round(instancia.distancias_m[i][j]) for j in nodos] for i in nodos])
         modelo.SetArcCostEvaluatorOfAllVehicles(distancia)
-        conteo = modelo.RegisterUnaryTransitVector([0] + [1] * (len(nodos) - 1))
-        modelo.AddDimension(conteo, 0, escenario.max_escuelas_por_ruta, True, "conteo")
+        carga = modelo.RegisterUnaryTransitVector([kits[nodo] for nodo in nodos])
+        modelo.AddDimension(carga, 0, escenario.capacidad_camion, True, "carga")
         servicio = [0] + [escenario.tiempo_servicio_s] * (len(nodos) - 1)
         transito = modelo.RegisterTransitMatrix([[tiempos[i][j] + servicio[a] for j in nodos] for a, i in enumerate(nodos)])
         modelo.AddDimension(transito, 0, 10**9, True, "tiempo")
@@ -43,7 +45,7 @@ class ResolvedorOrTools(ResolvedorReferencia):
         if solucion is None:
             raise ErrorResolvedorReferencia(
                 f"OR-Tools no encontró solución en {self._limite_segundos} s con {escenario.max_rutas} rutas "
-                f"de hasta {escenario.max_escuelas_por_ruta} escuelas"
+                f"de hasta {escenario.capacidad_camion} kits"
             )
         rutas = (_recorrer(modelo, gestor, solucion, vehiculo, nodos) for vehiculo in range(escenario.max_rutas))
         return tuple(ruta for ruta in rutas if ruta) + inalcanzables

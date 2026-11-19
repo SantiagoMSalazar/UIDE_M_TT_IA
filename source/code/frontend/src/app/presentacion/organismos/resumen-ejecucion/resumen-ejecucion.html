@@ -18,6 +18,22 @@
       }
     </ul>
   }
+  @if (ejecucion().pendientes.length) {
+    <div class="resumen-ejecucion__pendientes">
+      <h2 class="sobretitulo resumen-ejecucion__pendientes-titulo">
+        Pendientes: {{ ejecucion().pendientes.length }} escuelas ({{ formatear(kitsPendientes(ejecucion().pendientes)) }} kits)
+      </h2>
+      <p class="resumen-ejecucion__pendientes-aviso">Considérala en los próximos días hasta completar la entrega</p>
+      <ul>
+        @for (pendiente of ejecucion().pendientes; track pendiente.amie) {
+          <li>
+            <strong>{{ pendiente.nombre }}</strong>
+            <span>AMIE {{ pendiente.amie }} · {{ formatear(pendiente.kits_pendientes) }} kits pendientes</span>
+          </li>
+        }
+      </ul>
+    </div>
+  }
   @if (viasNoHabilitadas().length) {
     <h2 class="sobretitulo">Vías no habilitadas en esta ejecución</h2>
     <ul class="resumen-ejecucion__vias">

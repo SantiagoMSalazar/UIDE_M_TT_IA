@@ -11,6 +11,7 @@ from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEscuelas, Resolved
 from ruteo.aplicacion.vias import AplicarVelocidades
 from ruteo.dominio.aco import ParametrosAco, resolver_aco
 from ruteo.dominio.clarke_wright import resolver_clarke_wright
+from ruteo.dominio.entregas import dividir_entregas
 from ruteo.dominio.evaluacion import evaluar, planificar_cronograma
 from ruteo.dominio.gwo import ParametrosGwo, resolver_gwo
 from ruteo.dominio.modelo import Escenario, Instancia, Punto, Ruta
@@ -117,8 +118,9 @@ class CompararAlgoritmos:
         self._velocidades = velocidades
 
     def ejecutar(self, semillas: Sequence[int], escenario: Escenario = Escenario()) -> Comparacion:
-        """Arma la instancia una vez, corre OR-Tools primero para fallar pronto, Clarke-Wright, y ACO y GWO por semilla."""
+        """Arma la instancia una vez con la demanda dividida por capacidad, corre OR-Tools primero para fallar pronto, Clarke-Wright, y ACO y GWO por semilla."""
         instancia, _ = armar_instancia(self._repositorio, self._fuente, self._deposito, escenario, self._velocidades)
+        instancia = dividir_entregas(instancia)
         ortools = _medir(instancia, "OR-Tools", None, self._referencia.resolver)
         return Comparacion(
             _medir(instancia, "Clarke-Wright", None, resolver_clarke_wright),

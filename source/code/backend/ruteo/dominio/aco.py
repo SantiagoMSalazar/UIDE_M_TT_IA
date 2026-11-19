@@ -24,9 +24,10 @@ def resolver_aco(instancia: Instancia, parametros: ParametrosAco = ParametrosAco
     """Construye rutas con hormigas guiadas por feromona acotada [τmín, τmáx] y devuelve la mejor solución."""
     distancias = np.asarray(instancia.distancias_m, dtype=float)
     tiempos = np.asarray(instancia.tiempos_s, dtype=float)
+    cargas = np.array((0, *instancia.kits))
     escenario, n = instancia.escenario, len(instancia.escuelas)
     holgura = escenario.hora_limite_servicio_s - escenario.tiempo_servicio_s
-    servibles = escenario.hora_salida_s + tiempos[0] <= holgura
+    servibles = (escenario.hora_salida_s + tiempos[0] <= holgura) & (cargas <= escenario.capacidad_camion)
     servibles[0] = False
     solas = tuple((int(nodo),) for nodo in np.flatnonzero(~servibles)[1:])
     azar = np.random.default_rng(parametros.semilla)
@@ -35,11 +36,11 @@ def resolver_aco(instancia: Instancia, parametros: ParametrosAco = ParametrosAco
     mejor, mejor_distancia = (), np.inf
     for _ in range(parametros.iteraciones):
         pesos = feromona ** parametros.alfa * heuristica
-        soluciones = [_construir(pesos, tiempos, servibles, holgura, instancia, azar) for _ in range(parametros.hormigas)]
+        soluciones = [_construir(pesos, tiempos, cargas, servibles, holgura, instancia, azar) for _ in range(parametros.hormigas)]
         rutas = min(soluciones, key=lambda solucion: _distancia(distancias, solucion))
         rutas = tuple(dos_opt(instancia, ruta) for ruta in rutas)
         if parametros.busqueda_local:
-            rutas = mejorar_entre_rutas(distancias, tiempos, escenario, rutas)
+            rutas = mejorar_entre_rutas(distancias, tiempos, cargas, escenario, rutas)
         distancia = _distancia(distancias, rutas)
         if distancia < mejor_distancia:
             mejor, mejor_distancia = rutas, distancia
@@ -52,25 +53,28 @@ def resolver_aco(instancia: Instancia, parametros: ParametrosAco = ParametrosAco
             feromona[nodos[:-1], nodos[1:]] += 1.0 / distancia
         np.clip(feromona, tau_min, tau_max, out=feromona)
     if parametros.busqueda_local:
-        mejor = mejorar_entre_rutas(distancias, tiempos, escenario, tuple(dos_opt(instancia, ruta) for ruta in mejor))
+        mejor = mejorar_entre_rutas(distancias, tiempos, cargas, escenario, tuple(dos_opt(instancia, ruta) for ruta in mejor))
     return mejor + solas
 
 
-def _construir(pesos, tiempos, servibles, holgura, instancia: Instancia, azar) -> tuple[Ruta, ...]:
-    """Una hormiga llena cada ruta mientras quepan escuelas por Q y hora límite; si ninguna cabe, abre otra."""
+def _construir(pesos, tiempos, cargas, servibles, holgura, instancia: Instancia, azar) -> tuple[Ruta, ...]:
+    """Una hormiga llena cada ruta mientras quepan escuelas por capacidad y hora límite; si ninguna cabe, abre otra."""
     escenario = instancia.escenario
     pendientes, rutas, ruta = servibles.copy(), [], []
-    actual, hora = 0, float(escenario.hora_salida_s)
+    actual, hora, carga = 0, float(escenario.hora_salida_s), 0
     while pendientes.any():
-        candidatas = np.flatnonzero(pendientes & (hora + tiempos[actual] <= holgura))
-        if len(ruta) >= escenario.max_escuelas_por_ruta or not len(candidatas):
+        candidatas = np.flatnonzero(
+            pendientes & (hora + tiempos[actual] <= holgura) & (carga + cargas <= escenario.capacidad_camion)
+        )
+        if not len(candidatas):
             rutas.append(tuple(ruta))
-            ruta, actual, hora = [], 0, float(escenario.hora_salida_s)
+            ruta, actual, hora, carga = [], 0, float(escenario.hora_salida_s), 0
             continue
         acumulado = np.cumsum(pesos[actual, candidatas])
         posicion = np.searchsorted(acumulado, azar.random() * acumulado[-1], side="right")
         siguiente = int(candidatas[min(posicion, len(candidatas) - 1)])
         hora += tiempos[actual, siguiente] + escenario.tiempo_servicio_s
+        carga += cargas[siguiente]
         ruta.append(siguiente)
         pendientes[siguiente] = False
         actual = siguiente

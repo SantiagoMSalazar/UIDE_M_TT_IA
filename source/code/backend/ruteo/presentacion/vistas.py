@@ -39,7 +39,7 @@ class VistaEjecuciones(APIView):
         if not serializador.is_valid():
             return Response(serializador.errors, status=status.HTTP_400_BAD_REQUEST)
         datos = serializador.validated_data
-        escenario = Escenario(datos["vehiculos"], datos["dias_habiles"], datos["max_escuelas_por_ruta"])
+        escenario = Escenario(datos["vehiculos"], datos["dias_habiles"], datos["capacidad_camion"])
         parametros = ParametrosAco(hormigas=datos["hormigas"], iteraciones=datos["iteraciones"], semilla=datos["semilla"])
         try:
             bodega = self.fabrica_bodegas().para_ejecutar(peticion.user.id, datos.get("bodega"))

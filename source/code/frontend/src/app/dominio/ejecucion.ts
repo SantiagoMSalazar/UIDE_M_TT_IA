@@ -4,7 +4,7 @@ import { ViaEjecucion } from './via';
 export interface ParametrosEjecucion {
   vehiculos: number;
   dias_habiles: number;
-  max_escuelas_por_ruta: number;
+  capacidad_camion: number;
   hormigas: number;
   iteraciones: number;
   semilla: number;
@@ -20,6 +20,7 @@ export interface Parada {
   latitud: number;
   longitud: number;
   fin_servicio: string;
+  kits: number | null;
 }
 
 export interface Ruta {
@@ -27,7 +28,14 @@ export interface Ruta {
   dia: number;
   vehiculo: number;
   distancia_km: number;
+  carga: number | null;
   paradas: Parada[];
+}
+
+export interface Pendiente {
+  amie: string;
+  nombre: string;
+  kits_pendientes: number;
 }
 
 export interface Ejecucion {
@@ -36,11 +44,12 @@ export interface Ejecucion {
   incumplimientos: string[];
   distancia_total_km: number;
   duracion_s: number;
-  parametros: ParametrosEjecucion;
+  parametros: Omit<ParametrosEjecucion, 'capacidad_camion'> & { capacidad_camion: number | null };
   rutas: Ruta[];
   version_velocidades: string;
   vias: ViaEjecucion[];
   bodega: BodegaEjecucion | null;
+  pendientes: Pendiente[];
 }
 
 export interface GeometriaRuta {
@@ -58,7 +67,7 @@ export interface ErrorRuteo {
 export const PARAMETROS_POR_DEFECTO: ParametrosEjecucion = {
   vehiculos: 3,
   dias_habiles: 10,
-  max_escuelas_por_ruta: 12,
+  capacidad_camion: 15000,
   hormigas: 20,
   iteraciones: 150,
   semilla: 0,
@@ -79,6 +88,11 @@ export function diasConRutas(rutas: Ruta[]): number[] {
 /** Punto de la bodega en el mapa: la guardada en la ejecución o, en ejecuciones sin bodega, el inicio de la primera geometría. */
 export function puntoBodega(bodega: BodegaEjecucion | null, geometrias: GeometriaRuta[]): [number, number] | undefined {
   return bodega ? [bodega.latitud, bodega.longitud] : geometrias[0]?.coordenadas[0];
+}
+
+/** Total de kits que quedaron pendientes de entregar. */
+export function kitsPendientes(pendientes: Pendiente[]): number {
+  return pendientes.reduce((total, pendiente) => total + pendiente.kits_pendientes, 0);
 }
 
 /** Número con formato de Ecuador y como máximo un decimal. */

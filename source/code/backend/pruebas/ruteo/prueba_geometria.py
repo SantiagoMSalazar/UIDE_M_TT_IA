@@ -121,6 +121,25 @@ def prueba_traza_cada_ruta_del_deposito_a_sus_escuelas_y_de_vuelta_en_orden_de_n
     assert geometrias[0] == Geometria(1, [(p.latitud, p.longitud) for p in uno])
 
 
+def prueba_traza_la_escuela_dividida_en_cada_ruta_que_la_atiende() -> None:
+    """Una escuela con entregas en dos rutas aparece como parada en el trazado de cada una."""
+    rutas = (
+        RutaProgramada(1, 1, 1, 10000.0, (Parada(ESCUELAS[0], 27000, 15000),), 15000),
+        RutaProgramada(2, 1, 2, 15000.0, (Parada(ESCUELAS[0], 27000, 5000), Parada(ESCUELAS[1], 28800, 4000)), 9000),
+    )
+    ejecuciones = RepositorioEjecucionesMemoria()
+    ejecuciones.guardar(Ejecucion(Escenario(), ParametrosAco(), True, 25000.0, 1.0, (), rutas, usuario_id=1))
+    fuente = FuenteRecta()
+
+    geometrias = TrazarGeometrias(ejecuciones, fuente, DEPOSITO, velocidades()).ejecutar(1)
+
+    assert [g.numero for g in geometrias] == [1, 2]
+    assert fuente.trazados == [
+        [DEPOSITO, ESCUELAS[0].ubicacion, DEPOSITO],
+        [DEPOSITO, ESCUELAS[0].ubicacion, ESCUELAS[1].ubicacion, DEPOSITO],
+    ]
+
+
 def prueba_traza_desde_la_bodega_guardada_y_no_desde_el_deposito() -> None:
     """Una ejecución con bodega va y vuelve a la bodega guardada; sin bodega (anterior a este corte) usa el depósito configurado."""
     fuente = FuenteRecta()

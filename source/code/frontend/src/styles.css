@@ -277,8 +277,51 @@ body {
   color: var(--gm-red);
 }
 
+.resumen-ejecucion__pendientes {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: var(--gm-amber);
+  background: var(--gm-amber-soft);
+}
+
+.resumen-ejecucion__pendientes-titulo {
+  color: inherit;
+}
+
+.resumen-ejecucion__pendientes-aviso {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.resumen-ejecucion__pendientes ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.resumen-ejecucion__pendientes li {
+  display: grid;
+  font-size: 12px;
+  color: var(--gm-ink-2);
+}
+
+.resumen-ejecucion__pendientes li strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gm-ink);
+}
+
 .panel-rutas {
   margin-top: 16px;
+}
+
+.panel-rutas__carga {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--gm-ink-2);
 }
 
 .panel-vias {

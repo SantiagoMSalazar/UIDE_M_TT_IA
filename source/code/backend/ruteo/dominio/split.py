@@ -1,23 +1,28 @@
-"""Split óptimo: parte permutaciones de escuelas en rutas de distancia mínima que respetan Q y la hora límite."""
+"""Split óptimo: parte permutaciones de escuelas en rutas de distancia mínima que respetan la capacidad y la hora límite."""
 import numpy as np
 
 from ruteo.dominio.modelo import Escenario, Ruta
 
 
-def dividir(permutaciones: np.ndarray, distancias: np.ndarray, tiempos: np.ndarray, escenario: Escenario) -> list[tuple[tuple[Ruta, ...], float]]:
-    """Camino mínimo sobre cada permutación, donde el tramo i..j es una ruta si cabe en Q y termina el servicio a tiempo."""
+def dividir(
+    permutaciones: np.ndarray, distancias: np.ndarray, tiempos: np.ndarray, cargas: np.ndarray, escenario: Escenario
+) -> list[tuple[tuple[Ruta, ...], float]]:
+    """Camino mínimo sobre cada permutación, donde el tramo i..j es una ruta si sus kits caben en el camión y termina a tiempo."""
     lobos, m = permutaciones.shape
-    q = min(escenario.max_escuelas_por_ruta, m)
-    extendidas = np.hstack([permutaciones, np.zeros((lobos, q), dtype=int)])
+    extendidas = np.hstack([permutaciones, np.zeros((lobos, m), dtype=int)])
     previo, hora, recorrido = np.zeros_like(permutaciones), np.full((lobos, m), float(escenario.hora_salida_s)), np.zeros((lobos, m))
-    tramos = np.full((q, lobos, m), np.inf)
-    for largo in range(q):
+    carga, tramos = np.zeros((lobos, m)), []
+    for largo in range(m):
         nodo = extendidas[:, largo : largo + m]
         hora = hora + (tiempos[previo, nodo] + escenario.tiempo_servicio_s)
         recorrido = recorrido + distancias[previo, nodo]
-        cabe = (np.arange(m) + largo < m) & (hora <= escenario.hora_limite_servicio_s)
-        tramos[largo] = np.where(cabe, recorrido + distancias[nodo, 0], np.inf)
+        carga = carga + cargas[nodo]
+        cabe = (np.arange(m) + largo < m) & (hora <= escenario.hora_limite_servicio_s) & (carga <= escenario.capacidad_camion)
+        if not cabe.any():
+            break
+        tramos.append(np.where(cabe, recorrido + distancias[nodo, 0], np.inf))
         previo = nodo
+    tramos, q = np.array(tramos), len(tramos)
     costo, inicio, filas = np.zeros((lobos, m + 1)), np.zeros((lobos, m + 1), dtype=int), np.arange(lobos)
     for fin in range(m):
         largos = np.arange(min(q, fin + 1))

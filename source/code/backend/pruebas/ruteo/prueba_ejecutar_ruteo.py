@@ -92,22 +92,62 @@ def velocidades(vias: RepositorioViasMemoria | None = None, eventos: list | None
 
 
 def prueba_ejecuta_aco_y_devuelve_rutas_factibles_con_cronograma() -> None:
-    """Pide la matriz con el depósito primero, resuelve, evalúa y guarda la ejecución con su id."""
+    """Pide la matriz con el depósito primero, resuelve con la capacidad del camión, evalúa y guarda la ejecución con su id."""
     fuente, ejecuciones = FuenteFija(), RepositorioEjecucionesMemoria()
-    caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), fuente, ejecuciones, DEPOSITO, velocidades())
+    escuelas = tuple(replace(escuela, demanda=6000) for escuela in ESCUELAS)
+    caso = EjecutarRuteo(RepositorioFijo(escuelas), fuente, ejecuciones, DEPOSITO, velocidades())
 
-    resultado = caso.ejecutar(Escenario(max_escuelas_por_ruta=2), ParametrosAco(hormigas=3, iteraciones=5))
+    resultado = caso.ejecutar(Escenario(capacidad_camion=15000), ParametrosAco(hormigas=3, iteraciones=5))
 
     assert fuente.puntos == [DEPOSITO, *(escuela.ubicacion for escuela in ESCUELAS)]
     assert resultado.factible is True
     assert resultado.incumplimientos == ()
     assert sorted(parada.escuela.amie for ruta in resultado.rutas for parada in ruta.paradas) == [e.amie for e in ESCUELAS]
     assert [(ruta.numero, ruta.dia, ruta.vehiculo) for ruta in resultado.rutas] == [(1, 1, 1), (2, 1, 2)]
+    assert sorted(ruta.carga for ruta in resultado.rutas) == [6000, 12000]
+    assert all(ruta.carga == sum(p.kits for p in ruta.paradas) for ruta in resultado.rutas)
     assert resultado.distancia_total_m == sum(ruta.distancia_m for ruta in resultado.rutas) == 25000.0
-    assert resultado.escenario == Escenario(max_escuelas_por_ruta=2)
+    assert resultado.escenario == Escenario(capacidad_camion=15000)
     assert resultado.parametros == ParametrosAco(hormigas=3, iteraciones=5)
+    assert (resultado.con_capacidad, resultado.pendientes) == (True, ())
     assert resultado.duracion_s >= 0
     assert resultado.id == 1
+    assert ejecuciones.obtener(1) == resultado
+
+
+def prueba_divide_la_escuela_que_no_cabe_en_camiones_distintos_que_suman_su_demanda() -> None:
+    """35000 kits con camión de 15000 llegan en 3 rutas distintas (15000, 15000 y 5000) y la otra escuela recibe sus kits."""
+    escuelas = (replace(ESCUELAS[0], demanda=35000), replace(ESCUELAS[1], demanda=4000))
+    caso = EjecutarRuteo(RepositorioFijo(escuelas), FuenteFija(), RepositorioEjecucionesMemoria(), DEPOSITO, velocidades())
+
+    resultado = caso.ejecutar(Escenario(vehiculos=2, dias_habiles=2), ParametrosAco(hormigas=3, iteraciones=5))
+
+    entregas = [(ruta.numero, p.escuela.amie, p.kits) for ruta in resultado.rutas for p in ruta.paradas]
+    divididas = [(numero, kits) for numero, amie, kits in entregas if amie == ESCUELAS[0].amie]
+    assert sorted(kits for _, kits in divididas) == [5000, 15000, 15000]
+    assert len({numero for numero, _ in divididas}) == 3
+    assert [kits for _, amie, kits in entregas if amie == ESCUELAS[1].amie] == [4000]
+    assert all(ruta.carga <= 15000 and ruta.dia <= 2 for ruta in resultado.rutas)
+    assert (resultado.factible, resultado.pendientes) == (True, ())
+
+
+def prueba_lo_que_no_cabe_en_vehiculos_por_dias_queda_pendiente_por_escuela() -> None:
+    """Con un vehículo y dos días se programan dos rutas; lo que falta entregar queda pendiente y suma la demanda, sin incumplimientos."""
+    escuelas = (replace(ESCUELAS[0], demanda=35000), replace(ESCUELAS[1], demanda=4000))
+    ejecuciones = RepositorioEjecucionesMemoria()
+    caso = EjecutarRuteo(RepositorioFijo(escuelas), FuenteFija(), ejecuciones, DEPOSITO, velocidades())
+
+    resultado = caso.ejecutar(Escenario(vehiculos=1, dias_habiles=2), ParametrosAco(hormigas=3, iteraciones=5))
+
+    assert [(ruta.numero, ruta.dia, ruta.vehiculo) for ruta in resultado.rutas] == [(1, 1, 1), (2, 2, 1)]
+    assert resultado.distancia_total_m == sum(ruta.distancia_m for ruta in resultado.rutas)
+    assert (resultado.factible, resultado.incumplimientos) == (True, ())
+    assert resultado.pendientes and all(p.kits_pendientes > 0 for p in resultado.pendientes)
+    assert [p.escuela.amie for p in resultado.pendientes] == sorted(p.escuela.amie for p in resultado.pendientes)
+    for escuela in escuelas:
+        entregados = sum(p.kits for ruta in resultado.rutas for p in ruta.paradas if p.escuela.amie == escuela.amie)
+        pendientes = sum(p.kits_pendientes for p in resultado.pendientes if p.escuela.amie == escuela.amie)
+        assert entregados + pendientes == escuela.demanda
     assert ejecuciones.obtener(1) == resultado
 
 
@@ -157,10 +197,10 @@ def prueba_sale_de_la_bodega_a_su_hora_y_guarda_el_dueno_y_la_bodega() -> None:
     bodega = Bodega(4, "Bodega Otavalo", Punto(0.2343, -78.2611), 6 * 3600, True)
     caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), fuente, ejecuciones, DEPOSITO, velocidades())
 
-    resultado = caso.ejecutar(Escenario(max_escuelas_por_ruta=3), ParametrosAco(hormigas=2, iteraciones=2), bodega, 7)
+    resultado = caso.ejecutar(Escenario(), ParametrosAco(hormigas=2, iteraciones=2), bodega, 7)
 
     assert fuente.puntos[0] == bodega.ubicacion
-    assert resultado.escenario == Escenario(max_escuelas_por_ruta=3, hora_salida_s=6 * 3600)
+    assert resultado.escenario == Escenario(hora_salida_s=6 * 3600)
     assert [p.fin_servicio_s for p in resultado.rutas[0].paradas] == [6 * 3600 + 1800, 7 * 3600, 7 * 3600 + 1800]
     assert (resultado.usuario_id, resultado.bodega) == (7, bodega)
     assert ejecuciones.obtener(1) == resultado

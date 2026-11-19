@@ -1,6 +1,6 @@
 # Esquema de la base de datos
 
-Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py` y `0007_cerrojo_bodegas.py` con `python manage.py migrate`.
+Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py` y `0009_capacidad_camion.py` con `python manage.py migrate`.
 
 Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega` y `ejecucion_ruteo` la referencian.
 
@@ -25,6 +25,8 @@ erDiagram
     auth_user ||--o{ bodega : "tiene"
     auth_user |o--o{ ejecucion_ruteo : "ejecutó"
     ejecucion_ruteo ||--o| bodega_ejecucion : "salió de"
+    ejecucion_ruteo ||--o{ pendiente_ejecucion : "deja pendiente"
+    institucion ||--o{ pendiente_ejecucion : "pendiente en"
 
     auth_user {
         integer id PK
@@ -68,6 +70,7 @@ erDiagram
         integer sostenimiento_id FK "NOT NULL"
         double latitud "NOT NULL, CHECK -90 a 90"
         double longitud "NOT NULL, CHECK -180 a 180"
+        integer estudiantes "NOT NULL, DEFAULT 0, CHECK >= 0"
     }
     matriz_osrm {
         integer id PK
@@ -83,7 +86,8 @@ erDiagram
         timestamptz creada_en "NOT NULL"
         integer vehiculos "NOT NULL, CHECK >= 1"
         integer dias_habiles "NOT NULL, CHECK >= 1"
-        integer max_escuelas_por_ruta "NOT NULL, CHECK >= 1"
+        integer max_escuelas_por_ruta "NULL desde la 0009, CHECK >= 1; solo en las anteriores"
+        integer capacidad_camion "kits, CHECK >= 1; NULL en las anteriores a la 0009"
         integer hormigas "NOT NULL, CHECK >= 1"
         integer iteraciones "NOT NULL, CHECK >= 1"
         bigint semilla "NOT NULL, CHECK >= 0"
@@ -107,6 +111,12 @@ erDiagram
         integer orden "NOT NULL, UNIQUE con ruta_id"
         integer institucion_id FK "NOT NULL"
         integer fin_servicio_s "NOT NULL, segundos desde las 00:00"
+        integer kits "CHECK >= 0; NULL en las anteriores a la 0009"
+    }
+    pendiente_ejecucion {
+        integer ejecucion_id PK, FK "borra en cascada"
+        integer institucion_id PK, FK
+        integer kits_pendientes "NOT NULL, CHECK > 0"
     }
     incumplimiento_ejecucion {
         integer id PK
@@ -157,9 +167,13 @@ erDiagram
     }
 ```
 
+`institucion` guarda las escuelas atendidas por el PAE que `manage.py importar_instituciones` lee de la hoja `Nodos` de `../BD/datos/dataset_final.xlsx` (filas con `tipo_nodo = institucion` y `atendida_pae` verdadero). `estudiantes` es el número de estudiantes de la institución y depende solo de ella, lo que mantiene la tercera forma normal; el motor lo usa como demanda en kits (1 kit por estudiante). Las instituciones registradas antes de la migración `0008` quedan con 0 hasta reimportarlas.
+
 `matriz_osrm` es el caché de la matriz `table` de OSRM; no se relaciona con `institucion` porque guarda cualquier conjunto ordenado de puntos (el depósito primero).
 
 Cada `POST /api/ruteo/ejecuciones/` guarda una fila en `ejecucion_ruteo` con sus rutas, paradas (en orden de visita) e incumplimientos; borrar una ejecución borra sus hijos en cascada.
+
+Desde la migración `0009`, cada ejecución guarda `capacidad_camion` y cada parada sus `kits`; una escuela dividida tiene una parada en cada ruta que la atiende. La carga de una ruta no se guarda: es la suma de los kits de sus paradas, así que se deriva al leer y no rompe la tercera forma normal. `pendiente_ejecucion` guarda, por ejecución e institución, los kits que no cupieron en `vehiculos × dias_habiles` rutas (solo mayores que 0). Las ejecuciones anteriores conservan su fila sin cambios: `max_escuelas_por_ruta` con su valor, `capacidad_camion` y `kits` en NULL y sin pendientes; las nuevas dejan `max_escuelas_por_ruta` en NULL.
 
 `corredor_vial` es el catálogo de corredores de Imbabura del ECU 911, trazado por `manage.py trazar_corredores` desde `../BD/datos/corredores_imbabura.json` (cada lugar se ubica en el centro de las escuelas de su parroquia o con coordenadas `manual`; `nota` documenta cada corredor). `tramo_corredor` guarda los pares consecutivos de nodos OSM de la ruta en ambos sentidos, que alimentan el archivo de velocidades de OSRM; `nodo_osm` guarda la coordenada de cada nodo (sin clave foránea desde `tramo_corredor`: un par sin coordenada nunca se recorta) y `poblado_corredor` los lugares del corredor marcados `poblado`. Al calcular las velocidades, el estado de un corredor no se aplica a los pares con sus dos nodos a `RUTEO_RADIO_POBLADO_KM` o menos de uno de sus pueblos, así que cambiar el radio no requiere volver a trazar. Cada `GET /api/ruteo/vias/` que logra consultar al ECU 911 guarda una `consulta_vias` con el estado oficial y las observaciones de cada corredor; el estado forzado es aparte (`corredor_vial.estado_forzado_id`) y el efectivo es el forzado si existe o, si no, el oficial de la última consulta. Cada ejecución guarda en `ejecucion_ruteo.version_velocidades` la versión de velocidades aplicada en OSRM y en `via_ejecucion` el estado efectivo de cada corredor en ese momento.
 
@@ -173,6 +187,8 @@ Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ej
 |---|---|
 | `fn_registrar_institucion(amie, nombre, canton, parroquia, sostenimiento, latitud, longitud)` | Inserta o actualiza por AMIE, creando cantón, parroquia y sostenimiento si no existen |
 | `fn_listar_instituciones()` | Instituciones ordenadas por AMIE |
+| `fn_registrar_institucion_estudiantes(amie, nombre, canton, parroquia, sostenimiento, latitud, longitud, estudiantes)` | Registra o actualiza con `fn_registrar_institucion` y guarda sus estudiantes |
+| `fn_listar_instituciones_estudiantes()` | Instituciones con sus estudiantes, ordenadas por AMIE |
 | `fn_buscar_matriz_osrm(clave)` | Matrices guardadas bajo la clave |
 | `fn_guardar_matriz_osrm(clave, perfil, puntos, distancias_m, tiempos_s)` | Guarda o reemplaza las matrices de una clave |
 | `fn_guardar_ejecucion_ruteo(ejecucion jsonb)` | Guarda una ejecución completa (parámetros, rutas, paradas por AMIE e incumplimientos) y devuelve su id |
@@ -196,3 +212,5 @@ Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ej
 | `fn_bloquear_bodegas_usuario(usuario_id)` | Toma hasta el fin de la transacción el cerrojo consultivo de las bodegas del usuario (`pg_advisory_xact_lock`); cada alta, cambio, baja o marca de principal lo toma primero para que dos peticiones simultáneas del mismo proveedor no se crucen |
 | `fn_guardar_ejecucion_ruteo_bodega(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_vias`, su `usuario_id` y, si trae `bodega`, su copia; devuelve su id |
 | `fn_obtener_ejecucion_ruteo_bodega(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_vias` con `usuario_id` y `bodega` (NULL si no tiene), o NULL si no existe |
+| `fn_guardar_ejecucion_ruteo_capacidad(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_bodega`, su `capacidad_camion`, los `kits` de cada parada y los `pendientes` (AMIE y kits); devuelve su id |
+| `fn_obtener_ejecucion_ruteo_capacidad(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_bodega` con `capacidad_camion`, cada ruta con `carga` (suma de kits) y paradas con `kits` (NULL en las anteriores) y `pendientes` por AMIE, o NULL si no existe |

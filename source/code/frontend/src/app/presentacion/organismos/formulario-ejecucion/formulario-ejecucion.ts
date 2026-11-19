@@ -7,7 +7,7 @@ import { CampoParametro } from '../../moleculas/campo-parametro/campo-parametro'
 const CAMPOS: { nombre: keyof ParametrosEjecucion; etiqueta: string; minimo: number; maximo?: number }[] = [
   { nombre: 'vehiculos', etiqueta: 'Vehículos', minimo: 1 },
   { nombre: 'dias_habiles', etiqueta: 'Días hábiles', minimo: 1 },
-  { nombre: 'max_escuelas_por_ruta', etiqueta: 'Máx. escuelas por ruta', minimo: 1 },
+  { nombre: 'capacidad_camion', etiqueta: 'Capacidad del camión (kits)', minimo: 1 },
   { nombre: 'hormigas', etiqueta: 'Hormigas', minimo: 1, maximo: 100 },
   { nombre: 'iteraciones', etiqueta: 'Iteraciones', minimo: 1, maximo: 1000 },
   { nombre: 'semilla', etiqueta: 'Semilla', minimo: 0 },
