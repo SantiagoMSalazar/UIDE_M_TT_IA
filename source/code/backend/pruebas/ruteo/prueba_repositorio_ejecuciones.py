@@ -6,13 +6,19 @@ import pytest
 from django.contrib.auth.models import User
 from django.db import IntegrityError, connection, transaction
 
-from ruteo.aplicacion.puertos import EstadoOficialVia, Ejecucion, Institucion, Parada, RutaProgramada, ViaEjecucion
+from ruteo.aplicacion.ejecutar_ruteo import flota_disponible
+from ruteo.aplicacion.puertos import (
+    EstadoOficialVia, Ejecucion, Institucion, Parada, RutaProgramada, VehiculoEjecucion, ViaEjecucion,
+)
+from ruteo.aplicacion.vehiculos import GestionarVehiculos
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.entregas import Pendiente
 from ruteo.dominio.modelo import Escenario, Escuela, Punto
+from ruteo.dominio.vehiculos import Vehiculo
 from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
 from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
+from ruteo.infraestructura.repositorio_vehiculos import RepositorioVehiculosPostgres
 from ruteo.infraestructura.repositorio_vias import RepositorioViasPostgres
 
 pytestmark = [pytest.mark.integracion, pytest.mark.django_db]
@@ -146,6 +152,43 @@ def prueba_el_esquema_rechaza_pendientes_sin_kits(repositorio) -> None:
     """pendiente_ejecucion solo guarda kits pendientes mayores que 0."""
     with pytest.raises(IntegrityError), transaction.atomic():
         repositorio.guardar(replace(EJECUCION, pendientes=(Pendiente(UNO, 0),)))
+
+
+def prueba_guarda_una_copia_de_la_flota_que_no_cambia_al_editar_o_borrar_los_vehiculos(repositorio) -> None:
+    """La flota (número, nombre, tipo, placa, conductor y capacidad) se lee igual y arma el escenario mixto, aunque después se editen o borren los vehículos."""
+    usuario = User.objects.create_user("f@correo.ec", password="Bodega-Ibarra-2026")
+    vehiculos = GestionarVehiculos(RepositorioVehiculosPostgres())
+    grande = vehiculos.crear(usuario.id, Vehiculo(None, "Grande", "Camión", "IBA-1234", "Juan", 15000))
+    chica = vehiculos.crear(usuario.id, Vehiculo(None, "Chica", "Camioneta", "IBA-999", "Eva", 6500))
+    flota = flota_disponible(vehiculos.listar(usuario.id))
+    con_flota = replace(EJECUCION, escenario=Escenario(2, 5, capacidades=(15000, 6500)), usuario_id=usuario.id, flota=flota)
+
+    identificador = repositorio.guardar(con_flota)
+    vehiculos.actualizar(usuario.id, grande.id, replace(grande, nombre="Otro", capacidad_kits=500, disponible=False))
+    vehiculos.eliminar(usuario.id, chica.id)
+
+    assert flota == (
+        VehiculoEjecucion(1, "Grande", "Camión", "IBA-1234", "Juan", 15000),
+        VehiculoEjecucion(2, "Chica", "Camioneta", "IBA-999", "Eva", 6500),
+    )
+    assert repositorio.obtener(identificador) == replace(con_flota, id=identificador)
+    assert (columna(identificador, "vehiculos"), columna(identificador, "capacidad_camion")) == (2, 15000)
+
+
+def prueba_una_ejecucion_sin_flota_se_lee_con_flota_vacia_y_sus_parametros(repositorio) -> None:
+    """Las ejecuciones anteriores a la flota (guardadas sin ella o con la función de la capacidad) se leen sin flota y con su escenario homogéneo."""
+    documento = {
+        "vehiculos": 2, "dias_habiles": 5, "capacidad_camion": 300, "hormigas": 4, "iteraciones": 6, "semilla": 9,
+        "distancia_total_m": 0.0, "factible": True, "duracion_s": 1.0, "incumplimientos": [], "rutas": [], "pendientes": [],
+        "version_velocidades": "", "vias": [], "usuario_id": None, "bodega": None,
+    }
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT fn_guardar_ejecucion_ruteo_capacidad(%s::jsonb)", [json.dumps(documento)])
+        anterior = cursor.fetchone()[0]
+
+    for identificador in (anterior, repositorio.guardar(EJECUCION)):
+        leida = repositorio.obtener(identificador)
+        assert (leida.flota, leida.escenario, leida.con_capacidad) == ((), Escenario(2, 5, 300), True)
 
 
 def prueba_guarda_el_dueno_mientras_existe(repositorio) -> None:
