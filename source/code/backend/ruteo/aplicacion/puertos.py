@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ruteo.dominio.aco import ParametrosAco
+from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.modelo import Escenario, Escuela, Instancia, Punto, Ruta
 from ruteo.dominio.vias import Fila, Par, estado_efectivo
 
@@ -54,6 +55,8 @@ class Ejecucion:
     id: int | None = None
     vias: tuple[ViaEjecucion, ...] = ()
     version_velocidades: str = ""
+    usuario_id: int | None = None
+    bodega: Bodega | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,3 +201,31 @@ class RepositorioEjecuciones(ABC):
     @abstractmethod
     def obtener(self, identificador: int) -> Ejecucion | None:
         """Devuelve la ejecución con ese id o None si no existe."""
+
+
+class RepositorioBodegas(ABC):
+    @abstractmethod
+    def listar(self, usuario_id: int) -> tuple[Bodega, ...]:
+        """Devuelve las bodegas del usuario ordenadas por id (de la más antigua a la más nueva)."""
+
+    @abstractmethod
+    def crear(self, usuario_id: int, bodega: Bodega) -> int:
+        """Guarda la bodega del usuario con su marca de principal y devuelve su id."""
+
+    @abstractmethod
+    def actualizar(self, usuario_id: int, bodega: Bodega) -> None:
+        """Cambia nombre, ubicación y hora de la bodega del usuario sin tocar su marca de principal."""
+
+    @abstractmethod
+    def eliminar(self, usuario_id: int, identificador: int) -> None:
+        """Borra la bodega del usuario."""
+
+    @abstractmethod
+    def marcar_principal(self, usuario_id: int, identificador: int) -> None:
+        """Deja esa bodega como la única principal del usuario."""
+
+
+class FuenteRedVial(ABC):
+    @abstractmethod
+    def distancia_m(self, punto: Punto) -> float:
+        """Devuelve los metros del punto a la vía más cercana o lanza ErrorFuenteMatriz."""

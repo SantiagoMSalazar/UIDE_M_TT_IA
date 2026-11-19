@@ -8,6 +8,7 @@ from ruteo.aplicacion.puertos import (
 )
 from ruteo.aplicacion.vias import AplicarVelocidades, Velocidades
 from ruteo.dominio.aco import ParametrosAco, resolver_aco
+from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.evaluacion import distancia_ruta_m, evaluar, fines_de_servicio_s, planificar_cronograma
 from ruteo.dominio.modelo import Escenario, Instancia, Punto
 
@@ -51,10 +52,15 @@ class EjecutarRuteo:
         self._deposito = deposito
         self._velocidades = velocidades
 
-    def ejecutar(self, escenario: Escenario, parametros: ParametrosAco) -> Ejecucion:
-        """Resuelve el escenario con ACO, guarda la solución evaluada con su cronograma y el estado de vías usado, y la devuelve con su id."""
+    def ejecutar(
+        self, escenario: Escenario, parametros: ParametrosAco, bodega: Bodega | None = None, usuario_id: int | None = None,
+    ) -> Ejecucion:
+        """Resuelve con ACO saliendo de la bodega a su hora (o del depósito), guarda la solución con su cronograma, el estado de vías, el dueño y la bodega, y la devuelve con su id."""
         inicio = perf_counter()
-        instancia, velocidades = armar_instancia(self._repositorio, self._fuente, self._deposito, escenario, self._velocidades)
+        deposito = self._deposito if bodega is None else bodega.ubicacion
+        if bodega is not None:
+            escenario = replace(escenario, hora_salida_s=bodega.hora_salida_s)
+        instancia, velocidades = armar_instancia(self._repositorio, self._fuente, deposito, escenario, self._velocidades)
         escuelas = instancia.escuelas
         evaluacion = evaluar(instancia, resolver_aco(instancia, parametros))
         rutas = tuple(
@@ -68,6 +74,6 @@ class EjecutarRuteo:
             escenario, parametros, evaluacion.factible, evaluacion.distancia_total_m,
             perf_counter() - inicio, evaluacion.incumplimientos, rutas,
             vias=tuple(ViaEjecucion(c.id_ecu911, c.descripcion, c.estado_efectivo) for c in velocidades.corredores),
-            version_velocidades=velocidades.version,
+            version_velocidades=velocidades.version, usuario_id=usuario_id, bodega=bodega,
         )
         return replace(ejecucion, id=self._ejecuciones.guardar(ejecucion))

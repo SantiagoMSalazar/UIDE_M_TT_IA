@@ -5,19 +5,29 @@
     [geometrias]="geometrias()"
     [seleccionada]="seleccionada()"
     [corredores]="vias()?.corredores ?? []"
+    [bodega]="ejecucion()?.bodega ?? null"
   />
+  <app-menu-usuario barra />
   <header class="panel-flotante__encabezado">
     <span class="sobretitulo">Planificación de rutas · ACO</span>
-    <h1>{{ ejecucion() ? 'Ejecución ' + ejecucion()!.id : 'Nueva ejecución' }}</h1>
+    <h1>{{ ejecucion() ? 'Ejecución ' + ejecucion()!.id : esProveedor() ? 'Nueva ejecución' : 'Ejecuciones' }}</h1>
   </header>
-  <app-formulario-ejecucion
-    [calculando]="calculando()"
-    [erroresServidor]="error()?.campos ?? {}"
-    (ejecutar)="ejecutar($event)"
-  />
+  @if (esProveedor()) {
+    <app-formulario-ejecucion
+      [calculando]="calculando()"
+      [erroresServidor]="error()?.campos ?? {}"
+      [bodegas]="bodegas()"
+      (ejecutar)="ejecutar($event)"
+    />
+  } @else {
+    <p class="aviso-rol">Solo el proveedor ejecuta rutas. Como especialista TI puedes revisar las ejecuciones guardadas.</p>
+  }
   @if (error(); as error) {
     <div class="mensaje-error">
       <p>{{ error.mensaje }}</p>
+      @if (error.mensaje === sinBodega) {
+        <a class="enlace" routerLink="/bodegas">Registrar mi bodega</a>
+      }
       @if (error.escuelas_sin_acceso?.length) {
         <strong>Escuelas sin acceso por carretera</strong>
         <ul>

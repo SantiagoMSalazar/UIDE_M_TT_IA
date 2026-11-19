@@ -1,0 +1,51 @@
+<app-plantilla-mapa>
+  <app-mapa-bodega mapa [bodegas]="visibles()" [ubicacion]="formularioAbierto() ? ubicacion() : null" (mover)="moverPin($event)" />
+  @if (primeraVez()) {
+    <app-indicador-pasos barra />
+  }
+  <app-menu-usuario barra />
+  @if (formularioAbierto()) {
+    <header class="panel-flotante__encabezado">
+      <span class="sobretitulo">
+        {{ primeraVez() ? 'Paso 1 de 2 · Configuración inicial' : editando() ? 'Editar bodega' : 'Nueva bodega' }}
+      </span>
+      <h1>{{ primeraVez() ? '¿Dónde está tu bodega?' : (editando()?.nombre ?? 'Agrega otra bodega') }}</h1>
+      <p class="panel-flotante__descripcion">
+        Todas tus rutas salen de aquí y regresan aquí. Arrastra el pin rojo o haz clic en el mapa donde está tu bodega.
+      </p>
+    </header>
+    <app-formulario-bodega
+      [inicial]="inicial()"
+      [coordenadas]="ubicacion()"
+      [verificacion]="verificacion()"
+      [enviando]="enviando()"
+      [error]="error()"
+      [textoConfirmar]="editando() ? 'Guardar cambios' : 'Confirmar bodega'"
+      [cancelable]="!primeraVez()"
+      (guardar)="guardar($event)"
+      (usarUbicacion)="usarUbicacion()"
+      (cancelar)="cerrarFormulario()"
+    />
+  } @else if (bodegas(); as bodegas) {
+    <header class="panel-flotante__encabezado">
+      <span class="sobretitulo">Configuración</span>
+      <h1>Tus bodegas</h1>
+      <p class="panel-flotante__descripcion">
+        Cada ejecución sale de una bodega y regresa a ella. En Rutas se elige la principal por defecto.
+      </p>
+    </header>
+    <app-lista-bodegas
+      [bodegas]="bodegas"
+      (editar)="editar($event)"
+      (eliminar)="eliminar($event)"
+      (principal)="marcarPrincipal($event)"
+    />
+    <div class="pagina-bodegas__acciones">
+      <button type="button" class="boton-relleno" (click)="agregar()">Agregar bodega</button>
+      <a class="enlace" routerLink="/rutas">Ir a mis rutas</a>
+    </div>
+  }
+  @if (errorLista(); as mensaje) {
+    <p class="mensaje-error" role="alert">{{ mensaje }}</p>
+  }
+</app-plantilla-mapa>

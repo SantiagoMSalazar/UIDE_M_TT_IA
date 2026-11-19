@@ -1,6 +1,7 @@
-import { Component, input, output, signal } from '@angular/core';
+import { Component, input, linkedSignal, output, signal } from '@angular/core';
 import { form, max, min, required } from '@angular/forms/signals';
-import { ErrorRuteo, PARAMETROS_POR_DEFECTO, ParametrosEjecucion } from '../../../dominio/ejecucion';
+import { Bodega, bodegaPorDefecto } from '../../../dominio/bodega';
+import { ErrorRuteo, PARAMETROS_POR_DEFECTO, ParametrosEjecucion, SolicitudEjecucion } from '../../../dominio/ejecucion';
 import { CampoParametro } from '../../moleculas/campo-parametro/campo-parametro';
 
 const CAMPOS: { nombre: keyof ParametrosEjecucion; etiqueta: string; minimo: number; maximo?: number }[] = [
@@ -20,8 +21,10 @@ const CAMPOS: { nombre: keyof ParametrosEjecucion; etiqueta: string; minimo: num
 export class FormularioEjecucion {
   readonly calculando = input(false);
   readonly erroresServidor = input<ErrorRuteo['campos']>({});
-  readonly ejecutar = output<ParametrosEjecucion>();
+  readonly bodegas = input<Bodega[]>([]);
+  readonly ejecutar = output<SolicitudEjecucion>();
   protected readonly campos = CAMPOS;
+  protected readonly bodega = linkedSignal(() => bodegaPorDefecto(this.bodegas())?.id ?? null);
   protected readonly formulario = form(
     signal({ ...PARAMETROS_POR_DEFECTO }),
     (ruta) => {
@@ -34,10 +37,17 @@ export class FormularioEjecucion {
     { name: 'parametros' },
   );
 
-  /** Emite los parámetros si son válidos; si no, muestra los errores de cada campo. */
+  /** Recuerda la bodega elegida en el selector. */
+  protected elegirBodega(evento: Event): void {
+    this.bodega.set(Number((evento.target as HTMLSelectElement).value));
+  }
+
+  /** Emite los parámetros y, si hay, la bodega elegida cuando son válidos; si no, muestra los errores de cada campo. */
   protected enviar(evento: Event): void {
     evento.preventDefault();
     CAMPOS.forEach(({ nombre }) => this.formulario[nombre]().markAsTouched());
-    if (this.formulario().valid()) this.ejecutar.emit(this.formulario().value());
+    if (!this.formulario().valid()) return;
+    const bodega = this.bodega();
+    this.ejecutar.emit(bodega === null ? this.formulario().value() : { ...this.formulario().value(), bodega });
   }
 }

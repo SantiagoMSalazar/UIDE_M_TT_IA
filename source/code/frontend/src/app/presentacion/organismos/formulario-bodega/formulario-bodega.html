@@ -1,0 +1,55 @@
+<form class="formulario-bodega" novalidate (submit)="enviar($event)">
+  <label class="campo campo--contorno" [class.invalido]="mensaje('nombre')">
+    <span class="campo__etiqueta">Nombre de la bodega</span>
+    <input class="campo__entrada" type="text" placeholder="Bodega Central Ibarra" [formField]="formulario.nombre" />
+    @if (mensaje('nombre'); as mensaje) {
+      <span class="campo__error">{{ mensaje }}</span>
+    }
+  </label>
+  <label class="campo campo--contorno" [class.invalido]="mensaje('hora_salida')">
+    <span class="campo__etiqueta">Hora de salida de los vehículos</span>
+    <input class="campo__entrada" type="time" [formField]="formulario.hora_salida" />
+    @if (mensaje('hora_salida'); as mensaje) {
+      <span class="campo__error">{{ mensaje }}</span>
+    }
+  </label>
+  <div class="formulario-bodega__coordenadas">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11Z" />
+      <circle cx="12" cy="10" r="2.2" />
+    </svg>
+    <span>{{ texto() }}</span>
+    <button type="button" class="boton-plano" aria-label="Copiar coordenadas" (click)="copiar()">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <rect x="8" y="8" width="12" height="12" rx="2" />
+        <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+      </svg>
+    </button>
+    @if (copiado()) {
+      <span class="formulario-bodega__copiado" role="status">Copiado</span>
+    }
+  </div>
+  <app-aviso-verificacion [resultado]="verificacion()" />
+  @if (error(); as error) {
+    <p class="mensaje-error" role="alert">{{ error.mensaje }}</p>
+  }
+  <div class="formulario-bodega__acciones">
+    <button type="submit" class="boton-relleno" [disabled]="!verificacion()?.valida || enviando()">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="m5 12 5 5 9-10" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      {{ enviando() ? 'Guardando…' : textoConfirmar() }}
+    </button>
+    <button type="button" class="boton-contorno" (click)="usarUbicacion.emit()">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="12" cy="12" r="7" />
+        <circle cx="12" cy="12" r="2.5" />
+        <path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke-linecap="round" />
+      </svg>
+      Usar mi ubicación
+    </button>
+    @if (cancelable()) {
+      <button type="button" class="enlace" (click)="cancelar.emit()">Cancelar</button>
+    }
+  </div>
+</form>

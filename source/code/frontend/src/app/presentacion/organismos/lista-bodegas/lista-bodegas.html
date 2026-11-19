@@ -1,0 +1,31 @@
+<ul class="lista-bodegas">
+  @for (bodega of bodegas(); track bodega.id) {
+    <li class="fila-bodega" [class.principal]="bodega.principal">
+      <span class="marcador-bodega marcador-bodega--fila" aria-hidden="true"></span>
+      <div class="fila-bodega__datos">
+        <strong>
+          {{ bodega.nombre }}
+          @if (bodega.principal) {
+            <span class="fila-bodega__principal">Principal</span>
+          }
+        </strong>
+        <span>Sale a las {{ bodega.hora_salida }} · {{ coordenadas(bodega) }}</span>
+        @if (confirmando() === bodega.id) {
+          <div class="fila-bodega__confirmacion" role="alert">
+            <span>¿Eliminar {{ bodega.nombre }}? Las ejecuciones guardadas no cambian.</span>
+            <button type="button" class="enlace" (click)="pedirConfirmacion(null)">Cancelar</button>
+            <button type="button" class="enlace enlace--peligro" (click)="confirmarEliminacion(bodega)">Sí, eliminar</button>
+          </div>
+        } @else {
+          <div class="fila-bodega__acciones">
+            @if (!bodega.principal) {
+              <button type="button" class="enlace" (click)="principal.emit(bodega)">Marcar como principal</button>
+            }
+            <button type="button" class="enlace" (click)="editar.emit(bodega)">Editar</button>
+            <button type="button" class="enlace enlace--peligro" (click)="pedirConfirmacion(bodega.id)">Eliminar</button>
+          </div>
+        }
+      </div>
+    </li>
+  }
+</ul>

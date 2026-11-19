@@ -2,9 +2,11 @@
 from dataclasses import replace
 
 import pytest
+from django.contrib.auth.models import User
 
 from ruteo.aplicacion.puertos import EstadoOficialVia, Ejecucion, Institucion, Parada, RutaProgramada, ViaEjecucion
 from ruteo.dominio.aco import ParametrosAco
+from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.modelo import Escenario, Escuela, Punto
 from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
 from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
@@ -70,3 +72,24 @@ def prueba_guarda_y_lee_la_version_de_velocidades_y_el_estado_de_cada_corredor(r
 
     assert repositorio.obtener(identificador) == replace(con_vias, id=identificador)
     assert (repositorio.obtener(base).version_velocidades, repositorio.obtener(base).vias) == ("", ())
+
+
+def prueba_guarda_el_dueno_y_una_copia_de_la_bodega_que_sobrevive_a_su_borrado(repositorio) -> None:
+    """La ejecución guarda su dueño y la bodega usada (id, nombre, coordenadas y hora) y sale a esa hora; sin ellos lee None."""
+    usuario = User.objects.create_user("p@correo.ec", password="Bodega-Ibarra-2026")
+    bodega = Bodega(41, "Bodega Otavalo", Punto(0.2343, -78.2611), 6 * 3600 + 900)
+    con_bodega = replace(EJECUCION, escenario=replace(EJECUCION.escenario, hora_salida_s=bodega.hora_salida_s), usuario_id=usuario.id, bodega=bodega)
+
+    identificador = repositorio.guardar(con_bodega)
+    usuario.delete()
+
+    assert repositorio.obtener(identificador) == replace(con_bodega, id=identificador, usuario_id=None)
+    anterior = repositorio.obtener(repositorio.guardar(EJECUCION))
+    assert (anterior.usuario_id, anterior.bodega, anterior.escenario) == (None, None, EJECUCION.escenario)
+
+
+def prueba_guarda_el_dueno_mientras_existe(repositorio) -> None:
+    """El dueño se lee con su id de auth_user."""
+    usuario = User.objects.create_user("q@correo.ec", password="Bodega-Ibarra-2026")
+
+    assert repositorio.obtener(repositorio.guardar(replace(EJECUCION, usuario_id=usuario.id))).usuario_id == usuario.id

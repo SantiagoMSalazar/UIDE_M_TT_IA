@@ -1,18 +1,16 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
+import { RepositorioBodegas } from '../../../aplicacion/repositorio-bodegas';
 import { RepositorioEjecuciones } from '../../../aplicacion/repositorio-ejecuciones';
 import { RepositorioVias } from '../../../aplicacion/repositorio-vias';
+import { ServicioSesion } from '../../../aplicacion/servicio-sesion';
+import { Bodega, MENSAJE_SIN_BODEGA } from '../../../dominio/bodega';
 import { EstadoVia, EstadoVias } from '../../../dominio/via';
-import {
-  ErrorRuteo,
-  Ejecucion,
-  GeometriaRuta,
-  ParametrosEjecucion,
-  diasConRutas,
-} from '../../../dominio/ejecucion';
+import { ErrorRuteo, Ejecucion, GeometriaRuta, SolicitudEjecucion, diasConRutas } from '../../../dominio/ejecucion';
 import { FormularioEjecucion } from '../../organismos/formulario-ejecucion/formulario-ejecucion';
 import { MapaRutas } from '../../organismos/mapa-rutas/mapa-rutas';
+import { MenuUsuario } from '../../organismos/menu-usuario/menu-usuario';
 import { PanelRutas } from '../../organismos/panel-rutas/panel-rutas';
 import { PanelVias } from '../../organismos/panel-vias/panel-vias';
 import { ResumenEjecucion } from '../../organismos/resumen-ejecucion/resumen-ejecucion';
@@ -20,14 +18,19 @@ import { PlantillaMapa } from '../../plantillas/plantilla-mapa/plantilla-mapa';
 
 @Component({
   selector: 'app-pagina-rutas',
-  imports: [PlantillaMapa, MapaRutas, FormularioEjecucion, ResumenEjecucion, PanelRutas, PanelVias],
+  imports: [PlantillaMapa, MapaRutas, MenuUsuario, FormularioEjecucion, ResumenEjecucion, PanelRutas, PanelVias, RouterLink],
   templateUrl: './pagina-rutas.html',
 })
 export class PaginaRutas {
   private readonly repositorio = inject(RepositorioEjecuciones);
   private readonly repositorioVias = inject(RepositorioVias);
+  private readonly repositorioBodegas = inject(RepositorioBodegas);
   private readonly router = inject(Router);
+  private readonly usuario = inject(ServicioSesion).usuario;
   readonly id = input<string>();
+  protected readonly sinBodega = MENSAJE_SIN_BODEGA;
+  protected readonly esProveedor = computed(() => this.usuario()?.rol === 'proveedor');
+  protected readonly bodegas = signal<Bodega[]>([]);
   protected readonly ejecucion = signal<Ejecucion | null>(null);
   protected readonly geometrias = signal<GeometriaRuta[]>([]);
   protected readonly calculando = signal(false);
@@ -41,21 +44,22 @@ export class PaginaRutas {
     (this.ejecucion()?.rutas ?? []).filter((ruta) => this.dia() === null || ruta.dia === this.dia()),
   );
 
-  /** Carga el estado de las vías y abre la ejecución de la URL cada vez que cambia su id. */
+  /** Carga el estado de las vías, las bodegas del proveedor y abre la ejecución de la URL cada vez que cambia su id. */
   constructor() {
     this.cargarVias();
+    if (this.esProveedor()) this.cargarBodegas();
     effect(() => {
       const id = this.id();
       if (id) untracked(() => this.cargar(Number(id)));
     });
   }
 
-  /** Ejecuta ACO una sola vez a la vez y, al terminar, navega a la ejecución creada. */
-  protected ejecutar(parametros: ParametrosEjecucion): void {
+  /** Ejecuta ACO una sola vez a la vez desde la bodega elegida y, al terminar, navega a la ejecución creada. */
+  protected ejecutar(solicitud: SolicitudEjecucion): void {
     if (this.calculando()) return;
     this.calculando.set(true);
     this.error.set(null);
-    this.repositorio.ejecutar(parametros).subscribe({
+    this.repositorio.ejecutar(solicitud).subscribe({
       next: (ejecucion) => {
         this.calculando.set(false);
         this.router.navigate(['/rutas', ejecucion.id]);
@@ -94,6 +98,14 @@ export class PaginaRutas {
     cambio.subscribe({
       next: () => this.cargarVias(),
       error: (error: ErrorRuteo) => this.errorVias.set(error.mensaje),
+    });
+  }
+
+  /** Consulta las bodegas del proveedor para elegir desde cuál sale la ejecución; si fallan, el backend usa la principal. */
+  private cargarBodegas(): void {
+    this.repositorioBodegas.listar().subscribe({
+      next: (bodegas) => this.bodegas.set(bodegas),
+      error: () => this.bodegas.set([]),
     });
   }
 

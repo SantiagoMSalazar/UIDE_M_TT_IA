@@ -1,4 +1,19 @@
 <form class="formulario-ejecucion" novalidate (submit)="enviar($event)">
+  @if (bodegas().length) {
+    <label class="campo" [class.invalido]="erroresServidor().bodega">
+      <span class="campo__etiqueta">Bodega de salida</span>
+      <select class="campo__entrada" name="bodega" (change)="elegirBodega($event)">
+        @for (opcion of bodegas(); track opcion.id) {
+          <option [value]="opcion.id" [selected]="opcion.id === bodega()">
+            {{ opcion.nombre }} · sale {{ opcion.hora_salida }}{{ opcion.principal ? ' (principal)' : '' }}
+          </option>
+        }
+      </select>
+      @if (erroresServidor().bodega; as mensaje) {
+        <span class="campo__error">{{ mensaje }}</span>
+      }
+    </label>
+  }
   <div class="formulario-ejecucion__campos">
     @for (campo of campos; track campo.nombre) {
       <app-campo-parametro

@@ -1,4 +1,7 @@
 <section class="resumen-ejecucion">
+  @if (ejecucion().bodega; as bodega) {
+    <p class="resumen-ejecucion__salida">Salida {{ bodega.hora_salida }} desde {{ bodega.nombre }}</p>
+  }
   <div class="resumen-ejecucion__datos">
     <app-dato-resumen [valor]="formatear(ejecucion().distancia_total_km) + ' km'" etiqueta="en total" />
     <app-dato-resumen [valor]="'' + ejecucion().rutas.length" etiqueta="rutas" />

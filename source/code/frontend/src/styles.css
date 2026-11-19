@@ -107,6 +107,10 @@ body {
   background: #f4f2ee;
 }
 
+.mapa-rutas .leaflet-top.leaflet-right {
+  top: 56px;
+}
+
 .panel-flotante {
   position: absolute;
   z-index: 1000;
@@ -208,6 +212,12 @@ body {
 .resumen-ejecucion {
   padding-top: 16px;
   border-top: 1px solid var(--gm-line);
+}
+
+.resumen-ejecucion__salida {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: var(--gm-ink-2);
 }
 
 .resumen-ejecucion__datos {
@@ -349,6 +359,7 @@ body {
 
 .tooltip-texto {
   display: block;
+  width: max-content;
   max-width: 280px;
   white-space: pre-line;
 }
@@ -484,5 +495,573 @@ body {
     left: 8px;
     width: auto;
     max-height: 55vh;
+  }
+}
+
+.plantilla-ingreso {
+  display: grid;
+  grid-template-columns: minmax(420px, 39%) 1fr;
+  min-height: 100vh;
+  background: var(--gm-surface);
+}
+
+.plantilla-ingreso__panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 56px clamp(24px, 6vw, 100px) 40px;
+  box-shadow: 4px 0 16px #3c40431a;
+  z-index: 1;
+}
+
+.plantilla-ingreso__mapa {
+  position: relative;
+}
+
+.mapa-decorativo {
+  position: absolute;
+  inset: 0;
+  background: #f4f2ee;
+}
+
+.marca {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.marca__logo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  color: #fff;
+  background: var(--gm-blue);
+}
+
+.marca__nombre {
+  display: block;
+  font: 600 24px var(--gm-font);
+}
+
+.marca__lema {
+  font-size: 14px;
+  color: var(--gm-ink-2);
+}
+
+.pagina-ingreso__contenido {
+  max-width: 540px;
+  margin: auto 0;
+  padding: 48px 0;
+}
+
+.pagina-ingreso__titulo {
+  margin: 0 0 12px;
+  font: 400 40px var(--gm-font);
+}
+
+.pagina-ingreso__subtitulo {
+  margin: 0 0 32px;
+  font-size: 17px;
+  color: var(--gm-ink-2);
+}
+
+.formulario-ingreso {
+  display: grid;
+  gap: 24px;
+}
+
+.campo--contorno {
+  position: relative;
+}
+
+.campo--contorno .campo__etiqueta {
+  position: absolute;
+  top: -8px;
+  left: 12px;
+  z-index: 1;
+  padding: 0 4px;
+  font-weight: 400;
+  background: var(--gm-surface);
+}
+
+.campo--contorno .campo__entrada {
+  height: 56px;
+  padding: 0 52px 0 16px;
+  font-size: 16px;
+}
+
+.campo--contorno:focus-within .campo__etiqueta {
+  color: var(--gm-blue);
+}
+
+.campo.invalido .campo__etiqueta {
+  color: var(--gm-red);
+}
+
+.campo__grupo {
+  position: relative;
+  display: block;
+}
+
+.boton-icono {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--gm-ink-2);
+  background: none;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.boton-icono:hover {
+  background: var(--gm-bg);
+}
+
+.formulario-ingreso__fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.formulario-ingreso__fila--opciones {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.formulario-ingreso__fila--opciones .casilla {
+  gap: 8px;
+}
+
+.formulario-ingreso__fila--opciones .casilla,
+.formulario-ingreso__fila--opciones .enlace {
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.casilla {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.casilla input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--gm-blue);
+}
+
+.enlace {
+  padding: 0;
+  border: 0;
+  font: 500 16px var(--gm-font-body);
+  color: var(--gm-blue);
+  background: none;
+  cursor: pointer;
+}
+
+.enlace:hover {
+  text-decoration: underline;
+}
+
+.boton-ingresar {
+  height: 48px;
+  padding: 0 36px;
+  border-radius: 24px;
+  font-size: 16px;
+}
+
+.formulario-ingreso .mensaje-error,
+.formulario-ingreso__aviso {
+  margin: 0;
+}
+
+.formulario-ingreso__aviso {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--gm-tonal-ink);
+  background: var(--gm-blue-soft);
+}
+
+.aviso-perfil {
+  display: flex;
+  gap: 16px;
+  margin-top: 32px;
+  padding: 20px 24px;
+  border-radius: 12px;
+  color: var(--gm-blue);
+  background: var(--gm-bg);
+}
+
+.aviso-perfil svg {
+  flex: none;
+}
+
+.aviso-perfil strong {
+  font: 500 16px var(--gm-font-body);
+  color: var(--gm-ink);
+}
+
+.aviso-perfil p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--gm-ink-2);
+}
+
+.menu-usuario {
+  position: absolute;
+  z-index: 1000;
+  top: 16px;
+  right: 16px;
+}
+
+.menu-usuario__avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--gm-surface);
+  border-radius: 50%;
+  font: 600 15px var(--gm-font-body);
+  color: #fff;
+  background: var(--gm-blue);
+  box-shadow: var(--gm-sombra);
+  cursor: pointer;
+}
+
+.menu-usuario__lista {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  min-width: 240px;
+  padding: 8px 0;
+  border-radius: 12px;
+  background: var(--gm-surface);
+  box-shadow: var(--gm-sombra);
+}
+
+.menu-usuario__usuario {
+  display: grid;
+  gap: 2px;
+  padding: 8px 16px 12px;
+  border-bottom: 1px solid var(--gm-line);
+  font-size: 13px;
+  color: var(--gm-ink-2);
+}
+
+.menu-usuario__usuario strong {
+  font-size: 14px;
+  color: var(--gm-ink);
+}
+
+.menu-usuario__rol {
+  font-weight: 600;
+  color: var(--gm-tonal-ink);
+}
+
+.menu-usuario__opcion {
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  font: 14px var(--gm-font-body);
+  text-align: left;
+  color: var(--gm-ink);
+  background: none;
+  cursor: pointer;
+}
+
+.menu-usuario__opcion:hover {
+  background: var(--gm-bg);
+}
+
+.panel-flotante__descripcion {
+  margin: -8px 0 20px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--gm-ink-2);
+}
+
+.aviso-rol {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--gm-tonal-ink);
+  background: var(--gm-blue-soft);
+}
+
+.mensaje-error .enlace {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+app-pagina-bodegas .panel-flotante {
+  bottom: auto;
+  max-height: calc(100% - 32px);
+}
+
+.indicador-pasos {
+  position: absolute;
+  z-index: 1000;
+  top: 16px;
+  left: 50%;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+  padding: 10px 20px;
+  border-radius: 28px;
+  list-style: none;
+  background: var(--gm-surface);
+  box-shadow: var(--gm-sombra);
+  transform: translateX(-50%);
+}
+
+.indicador-pasos__paso {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 16px;
+  color: var(--gm-ink-2);
+}
+
+.indicador-pasos__paso.activo {
+  font-weight: 500;
+  color: var(--gm-ink);
+}
+
+.indicador-pasos__numero {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gm-ink-2);
+  background: #e8eaed;
+}
+
+.indicador-pasos__paso.activo .indicador-pasos__numero {
+  color: #fff;
+  background: var(--gm-blue);
+}
+
+.indicador-pasos__separador {
+  width: 40px;
+  height: 1px;
+  background: var(--gm-line);
+}
+
+.formulario-bodega {
+  display: grid;
+  gap: 18px;
+}
+
+.formulario-bodega__coordenadas {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 0 4px;
+  font-size: 16px;
+}
+
+.formulario-bodega__coordenadas > svg {
+  flex: none;
+  color: var(--gm-blue);
+}
+
+.formulario-bodega__coordenadas > span:first-of-type {
+  flex: 1;
+}
+
+.formulario-bodega__copiado {
+  font-size: 12px;
+  color: var(--gm-green);
+}
+
+.formulario-bodega__acciones,
+.pagina-bodegas__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.formulario-bodega__acciones .boton-relleno,
+.boton-contorno {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  height: 48px;
+  border-radius: 24px;
+  font-size: 15px;
+}
+
+.boton-contorno {
+  padding: 0 20px;
+  border: 1px solid var(--gm-line);
+  font: 500 15px var(--gm-font-body);
+  color: var(--gm-blue);
+  background: var(--gm-surface);
+  cursor: pointer;
+}
+
+.boton-contorno:hover {
+  background: var(--gm-blue-soft);
+}
+
+.boton-plano {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--gm-ink-2);
+  background: none;
+  cursor: pointer;
+}
+
+.boton-plano:hover {
+  background: var(--gm-bg);
+}
+
+.aviso-verificacion {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--gm-ink-2);
+  background: var(--gm-bg);
+}
+
+.aviso-verificacion svg {
+  flex: none;
+}
+
+.aviso-verificacion.valida {
+  color: var(--gm-green);
+  background: var(--gm-green-soft);
+}
+
+.aviso-verificacion.invalida {
+  color: var(--gm-red);
+  background: var(--gm-red-soft);
+}
+
+.lista-bodegas {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.fila-bodega {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 12px;
+  border-radius: 12px;
+}
+
+.fila-bodega.principal {
+  background: var(--gm-blue-soft);
+}
+
+.fila-bodega__datos {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--gm-ink-2);
+}
+
+.fila-bodega__datos strong {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font: 500 16px var(--gm-font-body);
+  color: var(--gm-ink);
+}
+
+.fila-bodega__principal {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gm-tonal-ink);
+  background: var(--gm-tonal);
+}
+
+.fila-bodega__acciones,
+.fila-bodega__confirmacion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.fila-bodega__acciones .enlace,
+.fila-bodega__confirmacion .enlace {
+  font-size: 14px;
+}
+
+.fila-bodega__confirmacion {
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: var(--gm-red);
+  background: var(--gm-red-soft);
+}
+
+.enlace--peligro {
+  color: var(--gm-red);
+}
+
+.marcador-bodega--guardada {
+  opacity: 0.55;
+}
+
+.marcador-bodega--fila {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 4px 4px 0;
+}
+
+@media (max-width: 900px) {
+  .indicador-pasos {
+    display: none;
+  }
+
+  .plantilla-ingreso {
+    grid-template-columns: 1fr;
+  }
+
+  .plantilla-ingreso__mapa {
+    display: none;
   }
 }

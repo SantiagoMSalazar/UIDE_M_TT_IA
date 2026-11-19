@@ -1,3 +1,4 @@
+import { BodegaEjecucion } from './bodega';
 import { ViaEjecucion } from './via';
 
 export interface ParametrosEjecucion {
@@ -7,6 +8,10 @@ export interface ParametrosEjecucion {
   hormigas: number;
   iteraciones: number;
   semilla: number;
+}
+
+export interface SolicitudEjecucion extends ParametrosEjecucion {
+  bodega?: number;
 }
 
 export interface Parada {
@@ -35,6 +40,7 @@ export interface Ejecucion {
   rutas: Ruta[];
   version_velocidades: string;
   vias: ViaEjecucion[];
+  bodega: BodegaEjecucion | null;
 }
 
 export interface GeometriaRuta {
@@ -44,7 +50,7 @@ export interface GeometriaRuta {
 
 export interface ErrorRuteo {
   mensaje: string;
-  campos: Partial<Record<keyof ParametrosEjecucion, string>>;
+  campos: Partial<Record<keyof SolicitudEjecucion, string>>;
   escuelas_sin_acceso?: { amie: string; nombre: string }[];
   corredores_cerrados?: { id: string; descripcion: string }[];
 }
@@ -68,6 +74,11 @@ export function colorVehiculo(vehiculo: number): string {
 /** Días que tienen al menos una ruta, en orden. */
 export function diasConRutas(rutas: Ruta[]): number[] {
   return [...new Set(rutas.map((ruta) => ruta.dia))].sort((a, b) => a - b);
+}
+
+/** Punto de la bodega en el mapa: la guardada en la ejecución o, en ejecuciones sin bodega, el inicio de la primera geometría. */
+export function puntoBodega(bodega: BodegaEjecucion | null, geometrias: GeometriaRuta[]): [number, number] | undefined {
+  return bodega ? [bodega.latitud, bodega.longitud] : geometrias[0]?.coordenadas[0];
 }
 
 /** Número con formato de Ecuador y como máximo un decimal. */

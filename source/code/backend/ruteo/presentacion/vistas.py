@@ -5,26 +5,36 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from cuentas.dominio.perfiles import Perfil
+from cuentas.presentacion.seguridad import con_perfil, perfil_de_peticion
+from ruteo.aplicacion.bodegas import BodegaInexistente, SinBodegas
 from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas
 from ruteo.aplicacion.puertos import ErrorFuenteMatriz, EscuelasSinAcceso
-from ruteo.aplicacion.trazar_geometrias import EjecucionInexistente
+from ruteo.aplicacion.trazar_geometrias import EjecucionInexistente, obtener_visible
 from ruteo.aplicacion.vias import CorredorInexistente, EstadoInvalido
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario
 from ruteo.infraestructura.fabrica import (
-    construir_consultar_vias, construir_ejecutar_ruteo, construir_forzar_estado_via, construir_repositorio_ejecuciones,
-    construir_trazar_geometrias,
+    construir_consultar_vias, construir_ejecutar_ruteo, construir_forzar_estado_via, construir_gestionar_bodegas,
+    construir_repositorio_ejecuciones, construir_trazar_geometrias,
 )
 from ruteo.presentacion.serializadores import (
     SerializadorPeticion, serializar_corredor, serializar_ejecucion, serializar_estado_vias, serializar_sin_acceso,
 )
 
 
+def dueno_visible(peticion: Request) -> int | None:
+    """Dueño cuyas ejecuciones puede ver quien consulta: None (todas) para el especialista TI; su propio id para los demás."""
+    return None if perfil_de_peticion(peticion) == Perfil.ESPECIALISTA_TI else peticion.user.id
+
+
 class VistaEjecuciones(APIView):
+    permission_classes = [con_perfil(Perfil.PROVEEDOR)]
     fabrica_caso_uso = staticmethod(construir_ejecutar_ruteo)
+    fabrica_bodegas = staticmethod(construir_gestionar_bodegas)
 
     def post(self, peticion: Request) -> Response:
-        """Ejecuta ACO de forma síncrona y la guarda; 201 con su id, 400 si los parámetros son inválidos, 409 sin escuelas o con escuelas sin acceso y 503 sin matriz."""
+        """Ejecuta ACO desde la bodega indicada o la principal y la guarda; 201 con su id, 400 si los parámetros o la bodega son inválidos, 409 sin bodegas, sin escuelas o con escuelas sin acceso y 503 sin matriz."""
         serializador = SerializadorPeticion(data=peticion.data)
         if not serializador.is_valid():
             return Response(serializador.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -32,8 +42,11 @@ class VistaEjecuciones(APIView):
         escenario = Escenario(datos["vehiculos"], datos["dias_habiles"], datos["max_escuelas_por_ruta"])
         parametros = ParametrosAco(hormigas=datos["hormigas"], iteraciones=datos["iteraciones"], semilla=datos["semilla"])
         try:
-            ejecucion = self.fabrica_caso_uso().ejecutar(escenario, parametros)
-        except SinEscuelasRegistradas as error:
+            bodega = self.fabrica_bodegas().para_ejecutar(peticion.user.id, datos.get("bodega"))
+            ejecucion = self.fabrica_caso_uso().ejecutar(escenario, parametros, bodega, peticion.user.id)
+        except BodegaInexistente as error:
+            return Response({"bodega": [str(error)]}, status=status.HTTP_400_BAD_REQUEST)
+        except (SinBodegas, SinEscuelasRegistradas) as error:
             return Response({"detalle": str(error)}, status=status.HTTP_409_CONFLICT)
         except EscuelasSinAcceso as error:
             return Response(serializar_sin_acceso(error), status=status.HTTP_409_CONFLICT)
@@ -44,23 +57,26 @@ class VistaEjecuciones(APIView):
 
 
 class VistaEjecucion(APIView):
+    permission_classes = [con_perfil(Perfil.PROVEEDOR, Perfil.ESPECIALISTA_TI)]
     fabrica_repositorio = staticmethod(construir_repositorio_ejecuciones)
 
     def get(self, peticion: Request, ejecucion_id: int) -> Response:
-        """Devuelve una ejecución guardada con el mismo JSON de su creación; 404 si no existe."""
-        ejecucion = self.fabrica_repositorio().obtener(ejecucion_id)
-        if ejecucion is None:
-            return Response({"detalle": f"no existe la ejecución {ejecucion_id}"}, status=status.HTTP_404_NOT_FOUND)
+        """Devuelve una ejecución guardada con el mismo JSON de su creación; 404 si no existe o es de otro proveedor."""
+        try:
+            ejecucion = obtener_visible(self.fabrica_repositorio(), ejecucion_id, dueno_visible(peticion))
+        except EjecucionInexistente as error:
+            return Response({"detalle": str(error)}, status=status.HTTP_404_NOT_FOUND)
         return Response(serializar_ejecucion(ejecucion))
 
 
 class VistaGeometrias(APIView):
+    permission_classes = [con_perfil(Perfil.PROVEEDOR, Perfil.ESPECIALISTA_TI)]
     fabrica_caso_uso = staticmethod(construir_trazar_geometrias)
 
     def get(self, peticion: Request, ejecucion_id: int) -> Response:
-        """Devuelve la polilínea por calles de cada ruta en orden de número; 404 si no existe y 503 si OSRM falla."""
+        """Devuelve la polilínea por calles de cada ruta en orden de número; 404 si no existe o es de otro proveedor y 503 si OSRM falla."""
         try:
-            geometrias = self.fabrica_caso_uso().ejecutar(ejecucion_id)
+            geometrias = self.fabrica_caso_uso().ejecutar(ejecucion_id, dueno_visible(peticion))
         except EjecucionInexistente as error:
             return Response({"detalle": str(error)}, status=status.HTTP_404_NOT_FOUND)
         except ErrorFuenteMatriz as error:

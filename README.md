@@ -29,10 +29,17 @@ docker compose up -d --build
 | `osrm-preparacion` | — | Preprocesa la red vial (`osrm-extract`, `osrm-partition`, `osrm-customize`) y termina |
 | `osrm` | 5000 | Servidor de ruteo OSRM (algoritmo MLD, matrices de hasta 500 puntos); `servir.sh` recustomiza la red cuando el backend pide otras velocidades de vías |
 | `backend` | 8000 | API Django; aplica las migraciones al iniciar |
-| `frontend` | 4200 | Angular (`ng serve`); reenvía `/api` al backend. http://localhost:4200 abre la planificación de rutas (`/rutas`); la salud está en `/salud` |
+| `frontend` | 4200 | Angular (`ng serve`); reenvía `/api` al backend. http://localhost:4200 pide iniciar sesión en `/ingresar` (ver [Uso del frontend](#uso-del-frontend)); la salud está en `/salud` |
 
 El primer arranque tarda varios minutos por la descarga y el preprocesamiento. Los siguientes reutilizan el volumen `datos_osrm`.
 Para actualizar el mapa: `docker compose down` y `docker volume rm pae-ruteo_datos_osrm`. El volumen `velocidades_osrm` guarda las velocidades por tramo que el backend pide a OSRM.
+
+### Uso del frontend
+
+1. Crea los primeros usuarios con `crear_usuario` (ver [Cuentas y sesión](#cuentas-y-sesión)); no hay registro desde la web.
+2. Abre http://localhost:4200: sin sesión, toda página salvo `/salud` lleva a `/ingresar` (correo institucional o RUC y contraseña; "Mantener la sesión iniciada" la conserva 14 días).
+3. Un proveedor sin bodegas entra a `/bodegas`: arrastra el pin rojo (o haz clic en el mapa) hasta tu bodega dentro de Imbabura y a menos de 500 m de una vía, pon nombre y hora de salida y confirma. Después `/bodegas` ("Mis bodegas" en el menú del avatar) permite agregar, editar, eliminar y marcar la principal.
+4. En `/rutas` el proveedor elige la bodega de salida (la principal por defecto) y ejecuta; el especialista TI no ejecuta, pero abre cualquier ejecución en `/rutas/<id>`.
 
 Comprobar que todo responde:
 
@@ -40,7 +47,53 @@ Comprobar que todo responde:
 curl http://localhost:8000/api/salud/
 ```
 
-Responde `200` con `"estado": "disponible"` cuando PostgreSQL y OSRM funcionan, o `503` indicando el componente caído.
+Responde `200` con `"estado": "disponible"` cuando PostgreSQL y OSRM funcionan, o `503` indicando el componente caído. Es el único endpoint público.
+
+### Cuentas y sesión
+
+La API usa la sesión de Django: cookie `sessionid` (HttpOnly) y protección CSRF con la cookie `csrftoken` y la cabecera `X-CSRFToken`. Hay dos perfiles, `proveedor` y `especialista_ti` (grupos de Django). Todo `/api/ruteo/` exige sesión: sin ella responde `401` con `{"detalle": "Inicia sesión para continuar."}`, y un perfil sin acceso a la sección, `403` con `{"detalle": "Tu perfil no tiene acceso a esta sección."}`.
+
+Crear un usuario (`identificador` es el correo institucional o el RUC; la contraseña se pide dos veces sin eco, o se lee de `CREAR_USUARIO_CONTRASENA`, y debe pasar los validadores de Django; un identificador repetido termina con error sin crear nada):
+
+```bash
+docker compose exec backend python manage.py crear_usuario 1790012345001 --nombre "Alimentos del Norte" --rol proveedor
+docker compose exec backend python manage.py crear_usuario ti@educacion.gob.ec --nombre "Ana Pérez" --rol especialista_ti
+```
+
+`/api/cuentas/sesion/`:
+
+- `GET` → `200` con `{"identificador", "nombre", "rol"}` o `401`; siempre deja la cookie `csrftoken`.
+- `POST` con `{"identificador", "contrasena", "recordar"}` → `200` con el usuario. `recordar` (opcional, `false` por defecto) mantiene la sesión 14 días; sin él vence al cerrar el navegador. Credenciales inválidas o usuario inactivo → `400` con `{"detalle": "Correo, RUC o contraseña incorrectos."}`; campos faltantes → `400` por campo; sin CSRF → `403`; más de 10 intentos por minuto desde la misma IP → `429` (la IP es la del socket; `X-Forwarded-For` solo cuenta con `DJANGO_NUM_PROXIES`).
+- `DELETE` → `204` y la sesión deja de valer.
+
+Con curl, guardando las cookies en `cookies.txt` (el token CSRF cambia al iniciar sesión, por eso se vuelve a leer):
+
+```bash
+curl -c cookies.txt http://localhost:8000/api/cuentas/sesion/
+csrf() { awk '$6 == "csrftoken" {print $7}' cookies.txt; }
+curl -b cookies.txt -c cookies.txt -X POST http://localhost:8000/api/cuentas/sesion/ -H "Content-Type: application/json" -H "X-CSRFToken: $(csrf)" -d '{"identificador": "1790012345001", "contrasena": "...", "recordar": true}'
+curl -b cookies.txt http://localhost:8000/api/ruteo/vias/
+curl -b cookies.txt -c cookies.txt -X DELETE http://localhost:8000/api/cuentas/sesion/ -H "X-CSRFToken: $(csrf)"
+```
+
+Los ejemplos de `/api/ruteo/` de las secciones siguientes necesitan esa sesión: agrega `-b cookies.txt` y, en `POST`, `PUT` y `DELETE`, `-H "X-CSRFToken: $(csrf)"`. Con `DJANGO_DEBUG=false` las cookies son `Secure` y solo viajan por HTTPS.
+
+### Bodegas del proveedor
+
+Cada proveedor registra una o varias bodegas, de donde salen sus ejecuciones. Solo el perfil `proveedor` usa `/api/ruteo/bodegas/` (otro perfil → `403`) y siempre sobre sus propias bodegas: una ajena o inexistente responde `404` con `{"detalle": "No existe la bodega <id>."}`. Cada bodega es `{"id", "nombre", "latitud", "longitud", "hora_salida", "principal"}`: nombre de 1 a 80 caracteres y único por proveedor (si no, `400` con `{"nombre": ["Ya tienes una bodega con ese nombre."]}`), hora de salida `HH:MM` con dos dígitos (`06:00`, no `6:00`) y anterior a las 16:00 (si no, `400` con `{"hora_salida": ["La hora de salida debe ser anterior a las 16:00."]}`) y exactamente una principal por proveedor con bodegas: la primera lo es y, si se borra la principal, pasa a serlo la más antigua que quede.
+
+Al crear o mover una bodega se valida su ubicación: fuera de Imbabura responde `400` con `{"detalle": "La bodega debe estar dentro de Imbabura."}` y a más de 500 m de la red vial (servicio `nearest` de OSRM), `400` con `{"detalle": "El punto está a más de 500 m de una vía. Acércalo a una calle."}`; si OSRM no responde, `503`. "Dentro de Imbabura" es un rectángulo envolvente de la provincia (latitud 0,05 a 0,95; longitud −79,30 a −77,75, que cubre las 229 escuelas PAE, de González Suárez a Lita y de García Moreno a Pimampiro, con margen); como rectángulo incluye bordes de Carchi, Esmeraldas, Pichincha y Sucumbíos.
+
+```bash
+curl -b cookies.txt http://localhost:8000/api/ruteo/bodegas/
+curl -b cookies.txt "http://localhost:8000/api/ruteo/bodegas/verificacion/?latitud=0.3517&longitud=-78.1222"
+curl -b cookies.txt -X POST http://localhost:8000/api/ruteo/bodegas/ -H "Content-Type: application/json" -H "X-CSRFToken: $(csrf)" -d '{"nombre": "Bodega Ibarra", "latitud": 0.3517, "longitud": -78.1222, "hora_salida": "06:30"}'
+curl -b cookies.txt -X PUT http://localhost:8000/api/ruteo/bodegas/1/ -H "Content-Type: application/json" -H "X-CSRFToken: $(csrf)" -d '{"nombre": "Matriz", "latitud": 0.3517, "longitud": -78.1222, "hora_salida": "06:00"}'
+curl -b cookies.txt -X POST http://localhost:8000/api/ruteo/bodegas/1/principal/ -H "X-CSRFToken: $(csrf)"
+curl -b cookies.txt -X DELETE http://localhost:8000/api/ruteo/bodegas/1/ -H "X-CSRFToken: $(csrf)"
+```
+
+`GET` lista las bodegas (`200`), `POST` crea (`201` con la bodega), `PUT` cambia todos los campos (`200` con la bodega; sin mover el punto no vuelve a consultar OSRM), `POST .../principal/` la marca como principal (`200` con la bodega) y `DELETE` la borra (`204`). La verificación en vivo responde `200` con `{"dentro_imbabura": true, "distancia_red_m": 19.9, "conectada": true}` (`conectada`: a 500 m o menos de una vía) o `400` por campo si faltan las coordenadas.
 
 ### Motor de ruteo (ACO)
 
@@ -57,18 +110,18 @@ En Git Bash, anteponer `MSYS_NO_PATHCONV=1` para que no convierta la ruta `/bd/.
 Ejecutar ACO (síncrono, unos 30 s con los valores por defecto):
 
 ```bash
-curl -X POST http://localhost:8000/api/ruteo/ejecuciones/ -H "Content-Type: application/json" -d '{"semilla": 0}'
+curl -b cookies.txt -X POST http://localhost:8000/api/ruteo/ejecuciones/ -H "Content-Type: application/json" -H "X-CSRFToken: $(csrf)" -d '{"semilla": 0, "bodega": 1}'
 ```
 
-Campos opcionales: `vehiculos` (3), `dias_habiles` (10), `max_escuelas_por_ruta` (12), `hormigas` (20, máx. 100), `iteraciones` (150, máx. 1000) y `semilla` (0). Guarda la ejecución en PostgreSQL y responde `201`, con la cabecera `Location: /api/ruteo/ejecuciones/<id>/` y un JSON con `id`, `factible`, `incumplimientos`, `distancia_total_km`, `duracion_s`, `parametros` y cada ruta con `numero`, `dia`, `vehiculo`, `distancia_km` y sus `paradas` (`amie`, `nombre`, `latitud`, `longitud`, `fin_servicio`), `version_velocidades` (SHA-256 de las velocidades de vías aplicadas; vacía con las velocidades base) y `vias`, el estado efectivo de cada corredor usado (`id`, `descripcion`, `estado`); `400` si un parámetro es inválido, `409` si no hay escuelas importadas o si las vías cerradas dejan escuelas sin acceso, y `503` si OSRM no entrega la matriz o no aplica las velocidades a tiempo. La matriz se guarda en PostgreSQL y se reutiliza mientras no cambien los puntos ni las velocidades.
+Solo el perfil `proveedor` ejecuta (otro perfil → `403`). Sale de la bodega `bodega` (id) del proveedor o, sin ella, de su principal, a la hora de salida de esa bodega; sin bodegas responde `409` con `{"detalle": "Registra tu bodega antes de ejecutar."}` y con una bodega ajena o inexistente, `400` con `{"bodega": ["No existe la bodega <id>."]}`. Campos opcionales: `vehiculos` (3), `dias_habiles` (10), `max_escuelas_por_ruta` (12), `hormigas` (20, máx. 100), `iteraciones` (150, máx. 1000) y `semilla` (0). Guarda la ejecución en PostgreSQL con su dueño y una copia de la bodega usada y responde `201`, con la cabecera `Location: /api/ruteo/ejecuciones/<id>/` y un JSON con `id`, `factible`, `incumplimientos`, `distancia_total_km`, `duracion_s`, `parametros` y cada ruta con `numero`, `dia`, `vehiculo`, `distancia_km` y sus `paradas` (`amie`, `nombre`, `latitud`, `longitud`, `fin_servicio`), `version_velocidades` (SHA-256 de las velocidades de vías aplicadas; vacía con las velocidades base), `vias`, el estado efectivo de cada corredor usado (`id`, `descripcion`, `estado`), y `bodega`, la bodega de salida tal como era al ejecutar (`id`, `nombre`, `latitud`, `longitud`, `hora_salida`; `null` en las ejecuciones anteriores a las bodegas, que salían de `RUTEO_DEPOSITO_*`); `400` si un parámetro es inválido, `409` si no hay escuelas importadas o si las vías cerradas dejan escuelas sin acceso, y `503` si OSRM no entrega la matriz o no aplica las velocidades a tiempo. La matriz se guarda en PostgreSQL y se reutiliza mientras no cambien los puntos ni las velocidades.
 
-Consultar una ejecución guardada (mismo JSON que devolvió el `POST`; `404` con `{"detalle": "no existe la ejecución <id>"}` si no existe):
+Consultar una ejecución guardada (mismo JSON que devolvió el `POST`). La ve su dueño o un `especialista_ti`; las de otro proveedor y las anteriores a las bodegas (sin dueño) responden a un proveedor como si no existieran, `404` con `{"detalle": "no existe la ejecución <id>"}`:
 
 ```bash
 curl http://localhost:8000/api/ruteo/ejecuciones/1/
 ```
 
-Geometría por calles de cada ruta de una ejecución, para dibujarla en el mapa (servicio `route` de OSRM, depósito → escuelas en orden → depósito; no se guarda). Se traza con las velocidades del estado de vías guardado en la ejecución (base si no tiene), que se vuelven a aplicar en OSRM bajo el mismo cerrojo, así que la primera consulta tras otro estado tarda unos 10 s más. Responde `200` con `[{"numero": 1, "coordenadas": [[lat, lon], ...]}, ...]` en el orden de `numero`, `404` con `{"detalle": "no existe la ejecución <id>"}` y `503` con `{"detalle": "<mensaje>"}` si OSRM falla:
+Geometría por calles de cada ruta de una ejecución, para dibujarla en el mapa (servicio `route` de OSRM, bodega guardada → escuelas en orden → bodega, o el depósito de `RUTEO_DEPOSITO_*` en las ejecuciones sin bodega; no se guarda; mismos permisos que la consulta). Se traza con las velocidades del estado de vías guardado en la ejecución (base si no tiene), que se vuelven a aplicar en OSRM bajo el mismo cerrojo, así que la primera consulta tras otro estado tarda unos 10 s más. Responde `200` con `[{"numero": 1, "coordenadas": [[lat, lon], ...]}, ...]` en el orden de `numero`, `404` con `{"detalle": "no existe la ejecución <id>"}` y `503` con `{"detalle": "<mensaje>"}` si OSRM falla:
 
 ```bash
 curl http://localhost:8000/api/ruteo/ejecuciones/1/geometrias/
@@ -124,8 +177,13 @@ Opciones: `--semillas 0 1 2` elige las semillas de ACO y GWO (por defecto 0 a 4)
 | `DJANGO_DEBUG` | `true` |
 | `DJANGO_SECRET_KEY` | clave de desarrollo; obligatoria si `DJANGO_DEBUG=false` |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1,backend` |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | `http://localhost:4200,http://127.0.0.1:4200` (orígenes del frontend aceptados en peticiones con CSRF) |
+| `DJANGO_NUM_PROXIES` | `0` (el límite de intentos de inicio de sesión cuenta por la IP del socket e ignora `X-Forwarded-For`; súbelo solo detrás de ese número de proxies de confianza que reescriban la cabecera) |
 | `OSRM_URL_EXTRACTO` | extracto de Ecuador en Geofabrik |
-| `RUTEO_DEPOSITO_LATITUD` / `RUTEO_DEPOSITO_LONGITUD` | `0.3517` / `-78.1222` (bodega hipotética en Ibarra) |
+| `RUTEO_DEPOSITO_LATITUD` / `RUTEO_DEPOSITO_LONGITUD` | `0.3517` / `-78.1222` (bodega hipotética en Ibarra; la usan `comparar_algoritmos` y las geometrías de las ejecuciones sin bodega) |
+| `RUTEO_IMBABURA_LATITUD_MIN` / `_MAX` | `0.05` / `0.95` (rectángulo de Imbabura para validar las bodegas) |
+| `RUTEO_IMBABURA_LONGITUD_MIN` / `_MAX` | `-79.30` / `-77.75` |
+| `RUTEO_BODEGA_DISTANCIA_MAXIMA_RED_M` | `500` (distancia máxima de una bodega a la red vial; el mensaje de error la usa) |
 | `ORTOOLS_LIMITE_SEGUNDOS` | `60` (tiempo de búsqueda de OR-Tools en `comparar_algoritmos`) |
 | `RUTEO_VELOCIDADES_ESPERA_SEGUNDOS` | `300` (espera máxima a que OSRM aplique las velocidades de vías; después responde `503`) |
 
@@ -181,6 +239,7 @@ Hexagonal, organizada por módulo de negocio:
 ```
 source/code/backend/
   configuracion/        configuración de Django
+  cuentas/              usuarios, perfiles y sesión (sistema de autenticación de Django)
   monitoreo/
     dominio/            entidades puras, sin Django
     aplicacion/         casos de uso y puertos (interfaces)

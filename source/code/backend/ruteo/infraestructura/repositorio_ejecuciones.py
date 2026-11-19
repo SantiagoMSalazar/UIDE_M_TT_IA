@@ -1,10 +1,12 @@
 """Adaptador del repositorio de ejecuciones sobre las funciones almacenadas de PostgreSQL."""
 import json
+from dataclasses import replace
 
 from django.db import connections
 
 from ruteo.aplicacion.puertos import Ejecucion, Parada, RepositorioEjecuciones, RutaProgramada, ViaEjecucion
 from ruteo.dominio.aco import ParametrosAco
+from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.modelo import Escenario, Escuela, Punto
 
 
@@ -14,8 +16,8 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
         self._alias = alias
 
     def guardar(self, ejecucion: Ejecucion) -> int:
-        """Invoca fn_guardar_ejecucion_ruteo_vias con la ejecución y el estado de vías usado en JSON y devuelve su id."""
-        escenario, parametros = ejecucion.escenario, ejecucion.parametros
+        """Invoca fn_guardar_ejecucion_ruteo_bodega con la ejecución, el estado de vías, el dueño y la bodega en JSON y devuelve su id."""
+        escenario, parametros, bodega = ejecucion.escenario, ejecucion.parametros, ejecucion.bodega
         documento = {
             "vehiculos": escenario.vehiculos,
             "dias_habiles": escenario.dias_habiles,
@@ -39,15 +41,20 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
             ],
             "version_velocidades": ejecucion.version_velocidades,
             "vias": [{"id": via.id_ecu911, "estado": via.estado} for via in ejecucion.vias],
+            "usuario_id": ejecucion.usuario_id,
+            "bodega": bodega and {
+                "id": bodega.id, "nombre": bodega.nombre, "latitud": bodega.ubicacion.latitud,
+                "longitud": bodega.ubicacion.longitud, "hora_salida_s": bodega.hora_salida_s,
+            },
         }
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_guardar_ejecucion_ruteo_vias(%s::jsonb)", [json.dumps(documento)])
+            cursor.execute("SELECT fn_guardar_ejecucion_ruteo_bodega(%s::jsonb)", [json.dumps(documento)])
             return cursor.fetchone()[0]
 
     def obtener(self, identificador: int) -> Ejecucion | None:
-        """Lee la ejecución y su estado de vías con fn_obtener_ejecucion_ruteo_vias o devuelve None si no existe."""
+        """Lee la ejecución, su estado de vías, su dueño y su bodega con fn_obtener_ejecucion_ruteo_bodega o devuelve None si no existe."""
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_obtener_ejecucion_ruteo_vias(%s)", [identificador])
+            cursor.execute("SELECT fn_obtener_ejecucion_ruteo_bodega(%s)", [identificador])
             fila = cursor.fetchone()[0]
         if fila is None:
             return None
@@ -62,9 +69,13 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
             )
             for r in d["rutas"]
         )
+        b = d["bodega"]
+        bodega = b and Bodega(b["id"], b["nombre"], Punto(b["latitud"], b["longitud"]), b["hora_salida_s"])
+        escenario = Escenario(d["vehiculos"], d["dias_habiles"], d["max_escuelas_por_ruta"])
         return Ejecucion(
-            Escenario(d["vehiculos"], d["dias_habiles"], d["max_escuelas_por_ruta"]),
+            escenario if bodega is None else replace(escenario, hora_salida_s=bodega.hora_salida_s),
             ParametrosAco(hormigas=d["hormigas"], iteraciones=d["iteraciones"], semilla=d["semilla"]),
             d["factible"], d["distancia_total_m"], d["duracion_s"], tuple(d["incumplimientos"]), rutas, d["id"],
             tuple(ViaEjecucion(v["id"], v["descripcion"], v["estado"]) for v in d["vias"]), d["version_velocidades"],
+            d["usuario_id"], bodega,
         )

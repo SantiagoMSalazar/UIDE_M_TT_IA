@@ -1,5 +1,6 @@
 """Endpoints HTTP del módulo de monitoreo."""
 from rest_framework import status
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -9,6 +10,7 @@ from monitoreo.presentacion.serializadores import serializar_reporte
 
 
 class VistaSalud(APIView):
+    permission_classes = [AllowAny]
     fabrica_caso_uso = staticmethod(construir_consultar_salud)
 
     def get(self, peticion: Request) -> Response:

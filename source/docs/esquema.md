@@ -1,6 +1,8 @@
 # Esquema de la base de datos
 
-Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py` y `0005_recorte_poblados.py` con `python manage.py migrate`.
+Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py` y `0007_cerrojo_bodegas.py` con `python manage.py migrate`.
+
+Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega` y `ejecucion_ruteo` la referencian.
 
 ```mermaid
 erDiagram
@@ -20,6 +22,30 @@ erDiagram
     ejecucion_ruteo ||--o{ via_ejecucion : "usó"
     corredor_vial ||--o{ via_ejecucion : "en"
     estado_via |o--o{ via_ejecucion : "efectivo"
+    auth_user ||--o{ bodega : "tiene"
+    auth_user |o--o{ ejecucion_ruteo : "ejecutó"
+    ejecucion_ruteo ||--o| bodega_ejecucion : "salió de"
+
+    auth_user {
+        integer id PK
+    }
+    bodega {
+        integer id PK
+        integer usuario_id FK "NOT NULL, borra en cascada"
+        text nombre "NOT NULL, 1 a 80 caracteres, UNIQUE con usuario_id"
+        double latitud "NOT NULL, CHECK -90 a 90"
+        double longitud "NOT NULL, CHECK -180 a 180"
+        integer hora_salida_s "NOT NULL, segundos desde las 00:00, CHECK 0 a 86399"
+        boolean principal "NOT NULL, una sola true por usuario_id (índice único parcial)"
+    }
+    bodega_ejecucion {
+        integer ejecucion_id PK, FK
+        integer bodega_id "NOT NULL, sin FK: copia"
+        text nombre "NOT NULL, 1 a 80 caracteres"
+        double latitud "NOT NULL, CHECK -90 a 90"
+        double longitud "NOT NULL, CHECK -180 a 180"
+        integer hora_salida_s "NOT NULL, CHECK 0 a 86399"
+    }
 
     canton {
         integer id PK
@@ -65,6 +91,7 @@ erDiagram
         boolean factible "NOT NULL"
         double duracion_s "NOT NULL, segundos, CHECK >= 0"
         text version_velocidades "NOT NULL, SHA-256 o vacía (base)"
+        integer usuario_id FK "NULL en las anteriores a las bodegas o si se borra el usuario"
     }
     ruta_ejecucion {
         integer id PK
@@ -136,6 +163,10 @@ Cada `POST /api/ruteo/ejecuciones/` guarda una fila en `ejecucion_ruteo` con sus
 
 `corredor_vial` es el catálogo de corredores de Imbabura del ECU 911, trazado por `manage.py trazar_corredores` desde `../BD/datos/corredores_imbabura.json` (cada lugar se ubica en el centro de las escuelas de su parroquia o con coordenadas `manual`; `nota` documenta cada corredor). `tramo_corredor` guarda los pares consecutivos de nodos OSM de la ruta en ambos sentidos, que alimentan el archivo de velocidades de OSRM; `nodo_osm` guarda la coordenada de cada nodo (sin clave foránea desde `tramo_corredor`: un par sin coordenada nunca se recorta) y `poblado_corredor` los lugares del corredor marcados `poblado`. Al calcular las velocidades, el estado de un corredor no se aplica a los pares con sus dos nodos a `RUTEO_RADIO_POBLADO_KM` o menos de uno de sus pueblos, así que cambiar el radio no requiere volver a trazar. Cada `GET /api/ruteo/vias/` que logra consultar al ECU 911 guarda una `consulta_vias` con el estado oficial y las observaciones de cada corredor; el estado forzado es aparte (`corredor_vial.estado_forzado_id`) y el efectivo es el forzado si existe o, si no, el oficial de la última consulta. Cada ejecución guarda en `ejecucion_ruteo.version_velocidades` la versión de velocidades aplicada en OSRM y en `via_ejecucion` el estado efectivo de cada corredor en ese momento.
 
+`bodega` guarda las bodegas de cada proveedor (`auth_user`); borrar el usuario borra sus bodegas. Las reglas (la primera es la principal, al borrar la principal pasa a serlo la de menor id, hora anterior a las 16:00, dentro de Imbabura y a 500 m o menos de una vía) viven en `ruteo/dominio/bodegas.py`; el esquema solo garantiza el nombre único por proveedor y una principal como máximo.
+
+Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ejecucion` una copia de la bodega de salida (id, nombre, coordenadas y hora) tal como era al ejecutar. Es una copia y no una clave foránea a `bodega` porque la bodega se puede mover, renombrar o borrar después, y la ejecución debe seguir mostrando y trazando sus rutas desde donde realmente salió; por eso `bodega_id` no referencia `bodega` y los demás campos dependen de la ejecución, no de `bodega_id` (la misma bodega puede aparecer con datos distintos en dos ejecuciones), lo que mantiene la tercera forma normal. La relación es 1 a 0..1 en tabla aparte para no dejar en `ejecucion_ruteo` cinco columnas nulas a la vez: las ejecuciones anteriores a las bodegas no tienen fila ni dueño y se trazan desde `RUTEO_DEPOSITO_*`.
+
 ## Funciones de acceso a datos
 
 | Función | Uso |
@@ -157,3 +188,11 @@ Cada `POST /api/ruteo/ejecuciones/` guarda una fila en `ejecucion_ruteo` con sus
 | `fn_listar_poblados_corredores()` | Pueblos de paso (id del ECU 911, latitud, longitud) de todos los corredores |
 | `fn_guardar_ejecucion_ruteo_vias(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo`, su versión de velocidades y el estado de cada corredor; ignora ids desconocidos y devuelve su id |
 | `fn_obtener_ejecucion_ruteo_vias(id)` | La ejecución de `fn_obtener_ejecucion_ruteo` con `version_velocidades` y `vias` (id, descripción y estado por corredor), o NULL si no existe |
+| `fn_listar_bodegas(usuario_id)` | Bodegas del usuario ordenadas por id |
+| `fn_crear_bodega(usuario_id, nombre, latitud, longitud, hora_salida_s, principal)` | Guarda una bodega y devuelve su id |
+| `fn_actualizar_bodega(usuario_id, id, nombre, latitud, longitud, hora_salida_s)` | Cambia una bodega del usuario sin tocar su marca de principal |
+| `fn_eliminar_bodega(usuario_id, id)` | Borra una bodega del usuario |
+| `fn_marcar_bodega_principal(usuario_id, id)` | Deja esa bodega del usuario como su única principal |
+| `fn_bloquear_bodegas_usuario(usuario_id)` | Toma hasta el fin de la transacción el cerrojo consultivo de las bodegas del usuario (`pg_advisory_xact_lock`); cada alta, cambio, baja o marca de principal lo toma primero para que dos peticiones simultáneas del mismo proveedor no se crucen |
+| `fn_guardar_ejecucion_ruteo_bodega(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_vias`, su `usuario_id` y, si trae `bodega`, su copia; devuelve su id |
+| `fn_obtener_ejecucion_ruteo_bodega(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_vias` con `usuario_id` y `bodega` (NULL si no tiene), o NULL si no existe |

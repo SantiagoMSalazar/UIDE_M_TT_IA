@@ -13,6 +13,7 @@ from ruteo.aplicacion.puertos import (
 )
 from ruteo.aplicacion.vias import AplicarVelocidades, CalcularVelocidades
 from ruteo.dominio.aco import ParametrosAco
+from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.modelo import Escenario, Escuela, Punto
 from ruteo.dominio.vias import version_velocidades
 
@@ -148,3 +149,18 @@ def prueba_falla_con_las_escuelas_sin_acceso_y_los_corredores_cerrados() -> None
     assert error.value.escuelas == (ESCUELAS[0], ESCUELAS[2])
     assert [c.id_ecu911 for c in error.value.corredores_cerrados] == [A]
     assert ejecuciones.ejecuciones == {}
+
+
+def prueba_sale_de_la_bodega_a_su_hora_y_guarda_el_dueno_y_la_bodega() -> None:
+    """Con bodega, la matriz parte de ella, el escenario sale a su hora y la ejecución guarda su dueño y la bodega."""
+    fuente, ejecuciones = FuenteFija(), RepositorioEjecucionesMemoria()
+    bodega = Bodega(4, "Bodega Otavalo", Punto(0.2343, -78.2611), 6 * 3600, True)
+    caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), fuente, ejecuciones, DEPOSITO, velocidades())
+
+    resultado = caso.ejecutar(Escenario(max_escuelas_por_ruta=3), ParametrosAco(hormigas=2, iteraciones=2), bodega, 7)
+
+    assert fuente.puntos[0] == bodega.ubicacion
+    assert resultado.escenario == Escenario(max_escuelas_por_ruta=3, hora_salida_s=6 * 3600)
+    assert [p.fin_servicio_s for p in resultado.rutas[0].paradas] == [6 * 3600 + 1800, 7 * 3600, 7 * 3600 + 1800]
+    assert (resultado.usuario_id, resultado.bodega) == (7, bodega)
+    assert ejecuciones.obtener(1) == resultado

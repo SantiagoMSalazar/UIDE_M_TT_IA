@@ -1,10 +1,26 @@
 import { Routes } from '@angular/router';
-import { PaginaRutas } from './presentacion/paginas/pagina-rutas/pagina-rutas';
-import { PaginaSalud } from './presentacion/paginas/pagina-salud/pagina-salud';
+import { conSesion, sinSesion, soloProveedor } from './presentacion/guardas-sesion';
+
+/** Carga la página de rutas bajo demanda. */
+const paginaRutas = () => import('./presentacion/paginas/pagina-rutas/pagina-rutas').then((modulo) => modulo.PaginaRutas);
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'rutas' },
-  { path: 'rutas', component: PaginaRutas },
-  { path: 'rutas/:id', component: PaginaRutas },
-  { path: 'salud', component: PaginaSalud },
+  {
+    path: 'ingresar',
+    canActivate: [sinSesion],
+    loadComponent: () => import('./presentacion/paginas/pagina-ingreso/pagina-ingreso').then((modulo) => modulo.PaginaIngreso),
+  },
+  {
+    path: 'salud',
+    loadComponent: () => import('./presentacion/paginas/pagina-salud/pagina-salud').then((modulo) => modulo.PaginaSalud),
+  },
+  { path: 'rutas', canActivate: [conSesion], loadComponent: paginaRutas },
+  { path: 'rutas/:id', canActivate: [conSesion], loadComponent: paginaRutas },
+  {
+    path: 'bodegas',
+    canActivate: [conSesion, soloProveedor],
+    loadComponent: () => import('./presentacion/paginas/pagina-bodegas/pagina-bodegas').then((modulo) => modulo.PaginaBodegas),
+  },
+  { path: '**', redirectTo: 'rutas' },
 ];
