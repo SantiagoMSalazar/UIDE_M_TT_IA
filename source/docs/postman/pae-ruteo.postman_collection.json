@@ -10,7 +10,8 @@
     { "key": "corredorId", "value": "" },
     { "key": "vehiculoId", "value": "" },
     { "key": "csrfToken", "value": "" },
-    { "key": "configuracion", "value": "" }
+    { "key": "configuracion", "value": "" },
+    { "key": "comparacionId", "value": "" }
   ],
   "item": [
     {
@@ -303,6 +304,157 @@
               "pm.test('400 con el mensaje exacto en dias_habiles', () => {",
               "  pm.response.to.have.status(400);",
               "  pm.expect(pm.response.json()).to.eql({ dias_habiles: ['Los días hábiles deben estar entre 1 y 60.'] });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Listar comparaciones (especialista TI)",
+      "request": {
+        "method": "GET",
+        "description": "Requiere una sesión de especialista TI y al menos una comparación guardada con `docker compose exec backend python manage.py comparar_algoritmos --guardar`.",
+        "url": "{{baseUrl}}/api/ruteo/comparaciones/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con las comparaciones de la más nueva a la más vieja', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const lista = pm.response.json();",
+              "  pm.expect(lista).to.be.an('array').that.is.not.empty;",
+              "  pm.expect(lista[0]).to.have.all.keys('id', 'creada', 'corridas', 'instituciones', 'vehiculos', 'capacidad_camion', 'dias_habiles', 'aco', 'publicada');",
+              "  pm.expect(lista[0].aco).to.have.all.keys('hormigas', 'iteraciones', 'alfa', 'beta', 'rho', 'p_mejor', 'semilla');",
+              "  pm.collectionVariables.set('comparacionId', lista[0].id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Detalle de la comparación",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/comparaciones/{{comparacionId}}/" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con los cuatro algoritmos ordenados por distancia media y la estadística', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos).to.include.all.keys('deposito', 'algoritmos', 'estadistica');",
+              "  const medias = datos.algoritmos.map(a => a.distancia_media_km);",
+              "  pm.expect(datos.algoritmos.map(a => a.algoritmo).sort()).to.eql(['aco', 'clarke_wright', 'gwo', 'ortools']);",
+              "  pm.expect(medias).to.eql([...medias].sort((a, b) => a - b));",
+              "  pm.expect(datos.algoritmos[0].mejor).to.be.true;",
+              "  pm.expect(datos.estadistica).to.have.all.keys('friedman', 'wilcoxon', 'mann_whitney');",
+              "  pm.expect(datos.estadistica.wilcoxon.map(w => w.contra)).to.eql(['gwo', 'clarke_wright', 'ortools']);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Resultados de la comparación (CSV)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/comparaciones/{{comparacionId}}/csv/" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 text/csv adjunto con la columna ventana_pct', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv');",
+              "  pm.expect(pm.response.headers.get('Content-Disposition')).to.eql(`attachment; filename=\"comparacion-${pm.collectionVariables.get('comparacionId')}.csv\"`);",
+              "  pm.expect(pm.response.text().split('\\n')[0]).to.eql('algoritmo,semilla,distancia_km,rutas,dias,factible,segundos,ventana_pct');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Geometrías de la mejor corrida de ACO",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/comparaciones/{{comparacionId}}/geometrias/?algoritmo=aco" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con la polilínea de cada ruta en orden de número', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const numeros = pm.response.json().map(g => g.numero);",
+              "  pm.expect(numeros).to.eql([...numeros].sort((a, b) => a - b));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Geometrías con algoritmo desconocido (400)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/comparaciones/{{comparacionId}}/geometrias/?algoritmo=dijkstra" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 con el mensaje exacto en algoritmo', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json()).to.eql({ algoritmo: ['Elige aco, gwo, clarke_wright u ortools.'] });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Comparación inexistente (404)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/comparaciones/999999/" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('404 con el detalle exacto', () => {",
+              "  pm.response.to.have.status(404);",
+              "  pm.expect(pm.response.json()).to.eql({ detalle: 'No existe la comparación 999999.' });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Publicar el ACO de la comparación",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "url": "{{baseUrl}}/api/ruteo/comparaciones/{{comparacionId}}/publicar/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con la configuración vigente que apunta a la comparación y semilla 0', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion');",
+              "  pm.expect(datos.comparacion).to.eql(Number(pm.collectionVariables.get('comparacionId')));",
+              "  pm.expect(datos.aco.semilla).to.eql(0);",
               "});"
             ]
           }

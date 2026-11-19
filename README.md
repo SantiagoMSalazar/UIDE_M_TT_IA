@@ -203,15 +203,53 @@ Cada `POST /api/ruteo/ejecuciones/` (y `comparar_algoritmos`) aplica el estado e
 
 Por el recorte urbano, cerrar un corredor no cierra las calles cercanas a sus pueblos; una escuela solo queda sin acceso si la carretera cerrada entre pueblos es su único camino.
 
-Comparar ACO y GWO con Clarke-Wright + 2-opt y con OR-Tools sobre la misma matriz (no guarda ejecuciones). Clarke-Wright y OR-Tools corren una vez (OR-Tools primero, con su límite de `ORTOOLS_LIMITE_SEGUNDOS`, 60 s por defecto); ACO (unos 30 s) y GWO (unos 35 s) corren una vez por semilla, así que la corrida por defecto de 5 semillas tarda unos 6 minutos. La comparación de la tesis usa 30 corridas (semillas 0 a 29, unos 35 minutos) y guarda el CSV en `source/code/backend/resultados/`, que está en `.gitignore`:
+Comparar ACO y GWO con Clarke-Wright + 2-opt y con OR-Tools sobre la misma matriz (no guarda ejecuciones; con `--guardar` guarda la comparación). El escenario es fijo: las escuelas registradas, 3 camiones de 15000 kits, los días hábiles de la [configuración vigente](#configuración-vigente) y el depósito de `RUTEO_DEPOSITO_*`. Clarke-Wright y OR-Tools corren una vez (OR-Tools primero, con su límite de `ORTOOLS_LIMITE_SEGUNDOS`, 60 s por defecto); ACO (unos 30 s) y GWO (unos 35 s) corren una vez por semilla, así que la corrida por defecto de 5 semillas tarda unos 6 minutos. La comparación de la tesis usa 30 corridas (semillas 0 a 29, unos 35 minutos) y guarda el CSV en `source/code/backend/resultados/`, que está en `.gitignore`:
 
 ```bash
 docker compose exec backend python manage.py comparar_algoritmos --corridas 30 --csv /app/resultados/comparacion_completa.csv
 ```
 
-Imprime, por algoritmo y semilla, la distancia (km), las rutas, los días, la factibilidad y los segundos; después, de ACO y de GWO, la mejor, la media y la mediana con su brecha frente a Clarke-Wright y frente a OR-Tools, `(algoritmo − referencia) / referencia × 100`, la peor, la desviación estándar muestral, el IQR (Q3 − Q1) y el tiempo medio. Luego, con α = 0,05: la prueba de Wilcoxon de una muestra de ACO contra el valor de Clarke-Wright y contra el de OR-Tools (alternativa: ACO menor), con su estadístico, su p y la conclusión; y la U de Mann-Whitney bilateral de ACO frente a GWO con su p, la conclusión y la A12 de Vargha-Delaney, la probabilidad de que una corrida de ACO sea más corta que una de GWO (los empates cuentan la mitad; 0,5 es empate). Wilcoxon no aplica si todas las corridas de ACO igualan a la referencia y Mann-Whitney no aplica si todas las corridas de ACO y GWO tienen la misma distancia. Si OR-Tools no encuentra solución, el comando termina con ese error.
+Imprime, por algoritmo y semilla, la distancia (km), las rutas, los días, la factibilidad, los segundos y la ventana (porcentaje de paradas programadas cuyo servicio termina a lo sumo a las 16:00); después, de ACO y de GWO, la mejor, la media y la mediana con su brecha frente a Clarke-Wright y frente a OR-Tools, `(algoritmo − referencia) / referencia × 100`, la peor, la desviación estándar muestral, el IQR (Q3 − Q1) y el tiempo medio. Luego, con α = 0,05: la prueba de Wilcoxon de una muestra de ACO contra el valor de Clarke-Wright y contra el de OR-Tools (alternativa: ACO menor), con su estadístico, su p y la conclusión; y la U de Mann-Whitney bilateral de ACO frente a GWO con su p, la conclusión y la A12 de Vargha-Delaney, la probabilidad de que una corrida de ACO sea más corta que una de GWO (los empates cuentan la mitad; 0,5 es empate). Por último, Friedman de los cuatro algoritmos con las distancias pareadas por semilla (Clarke-Wright y OR-Tools repiten su valor en cada una), con su χ², su p y la conclusión; no aplica con menos de 2 semillas o si todas las distancias son iguales. Wilcoxon no aplica si todas las corridas de ACO igualan a la referencia y Mann-Whitney no aplica si todas las corridas de ACO y GWO tienen la misma distancia. Si OR-Tools no encuentra solución, el comando termina con ese error.
 
-Opciones: `--semillas 0 1 2` elige las semillas de ACO y GWO (por defecto 0 a 4); `--corridas N` corre las semillas 0 a N − 1 y no se combina con `--semillas`; `--csv <ruta>` escribe en UTF-8 una fila por corrida de los cuatro algoritmos con `algoritmo,semilla,distancia_km,rutas,dias,factible,segundos` (sin `--csv` no escribe nada).
+Opciones: `--semillas 0 1 2` elige las semillas de ACO y GWO (por defecto 0 a 4, sin repetir); `--corridas N` corre las semillas 0 a N − 1 y no se combina con `--semillas`; `--csv <ruta>` escribe en UTF-8 una fila por corrida de los cuatro algoritmos con `algoritmo,semilla,distancia_km,rutas,dias,factible,segundos,ventana_pct` (sin `--csv` no escribe nada); `--hormigas`, `--iteraciones`, `--alfa`, `--beta`, `--rho` y `--p-mejor` fijan los parámetros de ACO (por defecto los de `ParametrosAco`: 20, 150, 1,0, 4,0, 0,05 y 0,05), con los mismos rangos que la configuración vigente (hormigas e iteraciones al menos 1, alfa y beta al menos 0, rho mayor que 0 y a lo sumo 1, p_mejor entre 0 y 1 sin incluirlos; fuera de rango termina con el error, por ejemplo `rho debe ser mayor que 0 y a lo sumo 1`); `--guardar` guarda en PostgreSQL la comparación (escenario, depósito, parámetros de ACO), cada corrida y las rutas de la mejor corrida de cada algoritmo, e imprime al final `Comparación guardada con id N.`:
+
+```bash
+docker compose exec backend python manage.py comparar_algoritmos --guardar --corridas 5 --hormigas 20 --iteraciones 150
+```
+
+### Comparaciones guardadas
+
+Solo el `especialista_ti` las consulta y publica (otro perfil → `403`; sin sesión → `401`). Un id inexistente responde `404` con `{"detalle": "No existe la comparación <id>."}`.
+
+```bash
+curl -b cookies.txt http://localhost:8000/api/ruteo/comparaciones/
+```
+
+Responde `200` con la lista de la más nueva a la más vieja: `[{"id", "creada" (ISO 8601 con zona), "corridas" (por algoritmo), "instituciones", "vehiculos", "capacidad_camion", "dias_habiles", "aco": {"hormigas", "iteraciones", "alfa", "beta", "rho", "p_mejor", "semilla"}, "publicada"}]`; `publicada` es `true` en la comparación de la que salió el ACO de la configuración vigente.
+
+```bash
+curl -b cookies.txt http://localhost:8000/api/ruteo/comparaciones/1/
+```
+
+El detalle repite esos campos y agrega `deposito` (`{"latitud", "longitud"}`), `algoritmos` y `estadistica`. `algoritmos` trae `aco`, `gwo`, `clarke_wright` y `ortools` ordenados por distancia media, cada uno con `algoritmo`, `nombre` (`ACO`, `GWO`, `Clarke-Wright`, `OR-Tools`), `distancia_media_km`, `desviacion_km` (desviación muestral; `null` en los deterministas), `mejor_km`, `peor_km`, `ventana_pct` y `computo_s` (medias), `brecha_pct` (frente a la menor distancia media), `mejor` (`true` en el de menor distancia media), `corridas` (`[{"semilla", "distancia_km", "ventana_pct", "segundos", "factible"}]`, con `semilla` `null` en los deterministas) y `rutas` de su mejor corrida con la forma de las de una ejecución. `estadistica` es `{"friedman": {"chi2", "p"} | null, "wilcoxon": [{"contra", "p", "mejor"}], "mann_whitney": {"u", "p", "a12"} | null}`: Wilcoxon bilateral de ACO pareado por semilla con `gwo` y de una muestra frente a `clarke_wright` y `ortools`, con `p` `null` si no hay diferencias y `mejor` la clave del algoritmo significativamente mejor (p < 0,05) o `null`; Friedman es `null` con menos de 2 semillas o sin diferencias y Mann-Whitney (ACO frente a GWO), si todas las distancias son iguales.
+
+```bash
+curl -b cookies.txt -O -J http://localhost:8000/api/ruteo/comparaciones/1/csv/
+```
+
+Descarga `comparacion-<id>.csv` (`text/csv`) con las columnas del CSV del comando: `algoritmo,semilla,distancia_km,rutas,dias,factible,segundos,ventana_pct`.
+
+```bash
+curl -b cookies.txt "http://localhost:8000/api/ruteo/comparaciones/1/geometrias/?algoritmo=aco"
+```
+
+Geometría por calles de la mejor corrida del algoritmo (`aco`, `gwo`, `clarke_wright` u `ortools`), con la forma de las geometrías de una ejecución, desde el depósito de la comparación y con las velocidades de vías vigentes; otro algoritmo o ninguno responde `400` con `{"algoritmo": ["Elige aco, gwo, clarke_wright u ortools."]}` y si OSRM falla, `503`.
+
+```bash
+curl -b cookies.txt -X POST http://localhost:8000/api/ruteo/comparaciones/1/publicar/ -H "X-CSRFToken: $(csrf)"
+```
+
+Publica `hormigas`, `iteraciones`, `alfa`, `beta`, `rho` y `p_mejor` de la comparación como configuración vigente, con semilla 0 y sin tocar los días hábiles, y responde `200` con la [configuración vigente](#configuración-vigente).
 
 ### Variables de entorno
 
