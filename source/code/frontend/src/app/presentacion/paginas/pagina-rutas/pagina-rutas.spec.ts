@@ -24,19 +24,21 @@ class MapaFalso {
   readonly bodega = input<BodegaEjecucion | null>(null);
 }
 
-/** Crea una ruta de prueba con una parada por escuela indicada. */
-function ruta(numero: number, dia: number, vehiculo: number, escuelas: string[]): Ruta {
+/** Crea una ruta de prueba con una parada por escuela indicada, cada una con los kits dados. */
+function ruta(numero: number, dia: number, vehiculo: number, escuelas: string[], kits = 500): Ruta {
   return {
     numero,
     dia,
     vehiculo,
     distancia_km: 10 * numero + 0.25,
+    carga: kits * escuelas.length,
     paradas: escuelas.map((amie, indice) => ({
       amie,
       nombre: `UE ${amie}`,
       latitud: 0.3 + indice / 100,
       longitud: -78.1,
       fin_servicio: `07:${10 + indice}`,
+      kits,
     })),
   };
 }
@@ -59,6 +61,7 @@ const ejecucion: Ejecucion = {
     { id: 'b', descripcion: 'QUIROGA -OTAVALO', estado: 'CERRADA' },
   ],
   bodega: null,
+  pendientes: [],
 };
 
 /** Crea un corredor de prueba con su estado oficial y, si se da, el forzado. */
@@ -183,6 +186,34 @@ describe('PaginaRutas', () => {
     expect(navegar).toHaveBeenCalledWith(['/rutas', 7]);
   });
 
+  it('pide la capacidad del camión en kits con 15000 por defecto y no el máximo de escuelas', async () => {
+    const { fixture, pagina, repositorio } = await renderizar({});
+    const entrada = pagina.querySelector<HTMLInputElement>('input[name="parametros.capacidad_camion"]')!;
+    expect(entrada.closest('.campo')?.querySelector('.campo__etiqueta')?.textContent?.trim()).toBe(
+      'Capacidad del camión (kits)',
+    );
+    expect(entrada.value).toBe('15000');
+    expect(pagina.textContent).not.toContain('Máx. escuelas por ruta');
+    expect(pagina.querySelector('input[name="parametros.max_escuelas_por_ruta"]')).toBeNull();
+    await enviar(fixture);
+    const solicitud = vi.mocked(repositorio.ejecutar).mock.calls[0][0] as Record<string, unknown>;
+    expect(solicitud['capacidad_camion']).toBe(15000);
+    expect(solicitud).not.toHaveProperty('max_escuelas_por_ruta');
+  });
+
+  it('envía la capacidad escrita y exige al menos 1 kit', async () => {
+    const { fixture, pagina, repositorio } = await renderizar({});
+    escribir(pagina, 'capacidad_camion', '0');
+    await enviar(fixture);
+    expect(repositorio.ejecutar).not.toHaveBeenCalled();
+    expect(pagina.querySelector('input[name="parametros.capacidad_camion"]')?.closest('.campo')?.textContent).toContain(
+      'Mínimo 1',
+    );
+    escribir(pagina, 'capacidad_camion', '1');
+    await enviar(fixture);
+    expect(repositorio.ejecutar).toHaveBeenCalledWith({ ...PARAMETROS_POR_DEFECTO, capacidad_camion: 1 });
+  });
+
   it('envía los parámetros escritos', async () => {
     const { fixture, pagina, repositorio } = await renderizar({});
     escribir(pagina, 'hormigas', '30');
@@ -210,12 +241,13 @@ describe('PaginaRutas', () => {
   it('valida los límites de cada parámetro sin llamar al backend', async () => {
     const { fixture, pagina, repositorio } = await renderizar({});
     escribir(pagina, 'vehiculos', '0');
+    escribir(pagina, 'capacidad_camion', '0');
     escribir(pagina, 'hormigas', '101');
     escribir(pagina, 'iteraciones', '1001');
     escribir(pagina, 'semilla', '-1');
     await enviar(fixture);
     expect(repositorio.ejecutar).not.toHaveBeenCalled();
-    expect(textos(pagina, '.campo__error')).toEqual(['Mínimo 1', 'Máximo 100', 'Máximo 1000', 'Mínimo 0']);
+    expect(textos(pagina, '.campo__error')).toEqual(['Mínimo 1', 'Mínimo 1', 'Máximo 100', 'Máximo 1000', 'Mínimo 0']);
   });
 
   it('muestra los errores 400 junto a cada campo', async () => {
@@ -291,6 +323,81 @@ describe('PaginaRutas', () => {
     expect(paradas[0]).toContain('UE 10H00004');
     expect(paradas[0]).toContain('07:10');
     expect(paradas[2]).toContain('10H00006');
+  });
+
+  it('el detalle de la ruta muestra su carga y los kits de cada parada', async () => {
+    const { fixture, pagina } = await renderizar({}, '7');
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[2].click();
+    await fixture.whenStable();
+    expect(pagina.querySelector('.panel-rutas__carga')?.textContent?.trim()).toBe('Carga: 1.500 kits');
+    expect(textos(pagina, '.fila-parada__kits')).toEqual(['500 kits', '500 kits', '500 kits']);
+  });
+
+  it('una escuela dividida aparece como parada en varias rutas con sus propios kits', async () => {
+    const dividida = {
+      ...ejecucion,
+      rutas: [ruta(1, 1, 1, ['10H00009'], 15000), ruta(2, 1, 2, ['10H00009', '10H00001'], 2500)],
+    };
+    const { fixture, pagina } = await renderizar({ obtener: () => of(dividida) }, '7');
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[0].click();
+    await fixture.whenStable();
+    expect(pagina.querySelector('.panel-rutas__carga')?.textContent?.trim()).toBe('Carga: 15.000 kits');
+    expect(textos(pagina, '.fila-parada')[0]).toContain('10H00009');
+    expect(textos(pagina, '.fila-parada__kits')).toEqual(['15.000 kits']);
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[1].click();
+    await fixture.whenStable();
+    expect(pagina.querySelector('.panel-rutas__carga')?.textContent?.trim()).toBe('Carga: 5.000 kits');
+    expect(textos(pagina, '.fila-parada')[0]).toContain('10H00009');
+    expect(textos(pagina, '.fila-parada__kits')).toEqual(['2.500 kits', '2.500 kits']);
+  });
+
+  it('el resumen lista las escuelas pendientes con sus kits bajo el aviso', async () => {
+    const pendientes = [
+      { amie: '10H00009', nombre: 'UE Grande', kits_pendientes: 2500 },
+      { amie: '10H00010', nombre: 'UE Lejana', kits_pendientes: 300 },
+    ];
+    const { pagina } = await renderizar({ obtener: () => of({ ...ejecucion, pendientes }) }, '7');
+    const bloque = pagina.querySelector('.resumen-ejecucion__pendientes')!;
+    expect(bloque.querySelector('.resumen-ejecucion__pendientes-titulo')?.textContent?.trim()).toBe(
+      'Pendientes: 2 escuelas (2.800 kits)',
+    );
+    expect(bloque.querySelector('.resumen-ejecucion__pendientes-aviso')?.textContent?.trim()).toBe(
+      'Considérala en los próximos días hasta completar la entrega',
+    );
+    const filas = textos(pagina, '.resumen-ejecucion__pendientes li');
+    expect(filas.length).toBe(2);
+    expect(filas[0]).toContain('UE Grande');
+    expect(filas[0]).toContain('AMIE 10H00009');
+    expect(filas[0]).toContain('2.500 kits pendientes');
+    expect(filas[1]).toContain('UE Lejana');
+    expect(filas[1]).toContain('AMIE 10H00010');
+    expect(filas[1]).toContain('300 kits pendientes');
+  });
+
+  it('el resumen no muestra pendientes cuando se entregó todo', async () => {
+    const { pagina } = await renderizar({}, '7');
+    expect(pagina.querySelector('.resumen-ejecucion')).not.toBeNull();
+    expect(pagina.querySelector('.resumen-ejecucion__pendientes')).toBeNull();
+    expect(pagina.querySelector('.resumen-ejecucion')!.textContent).not.toContain('Pendientes');
+  });
+
+  it('abre una ejecución anterior a la capacidad sin carga ni kits', async () => {
+    const anterior: Ejecucion = {
+      ...ejecucion,
+      parametros: { ...PARAMETROS_POR_DEFECTO, capacidad_camion: null },
+      rutas: ejecucion.rutas.map((r) => ({ ...r, carga: null, paradas: r.paradas.map((p) => ({ ...p, kits: null })) })),
+      pendientes: [],
+    };
+    const { fixture, pagina } = await renderizar({ obtener: () => of(anterior) }, '7');
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[2].click();
+    await fixture.whenStable();
+    expect(textos(pagina, '.fila-parada').length).toBe(3);
+    expect(pagina.querySelector('.panel-rutas__carga')).toBeNull();
+    expect(pagina.querySelector('.fila-parada__kits')).toBeNull();
+    expect(pagina.querySelector('.resumen-ejecucion__pendientes')).toBeNull();
+    expect(pagina.textContent).not.toContain('null');
+    expect(pagina.querySelector('.panel-rutas')!.textContent).not.toContain('kits');
+    expect(pagina.querySelector('.resumen-ejecucion')!.textContent).not.toContain('kits');
   });
 
   it('quita la selección si el filtro de día la oculta', async () => {

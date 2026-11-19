@@ -18,14 +18,16 @@ const ejecucion: Ejecucion = {
       dia: 1,
       vehiculo: 1,
       distancia_km: 40.2,
+      carga: 640,
       paradas: [
-        { amie: '10H00001', nombre: 'UE Uno', latitud: 0.35, longitud: -78.12, fin_servicio: '07:40' },
+        { amie: '10H00001', nombre: 'UE Uno', latitud: 0.35, longitud: -78.12, fin_servicio: '07:40', kits: 640 },
       ],
     },
   ],
   version_velocidades: '',
   vias: [],
   bodega: { id: 3, nombre: 'Bodega Central Ibarra', latitud: 0.3517, longitud: -78.1222, hora_salida: '07:00' },
+  pendientes: [{ amie: '10H00002', nombre: 'UE Dos', kits_pendientes: 120 }],
 };
 
 const geometrias: GeometriaRuta[] = [
@@ -58,6 +60,8 @@ describe('RepositorioEjecucionesHttp', () => {
     const peticion = http.expectOne('/api/ruteo/ejecuciones/');
     expect(peticion.request.method).toBe('POST');
     expect(peticion.request.body).toEqual(PARAMETROS_POR_DEFECTO);
+    expect(peticion.request.body.capacidad_camion).toBe(15000);
+    expect(peticion.request.body).not.toHaveProperty('max_escuelas_por_ruta');
     peticion.flush(ejecucion, { status: 201, statusText: 'Created' });
     expect(await respuesta).toEqual(ejecucion);
   });

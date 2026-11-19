@@ -4,5 +4,8 @@
   <span class="fila-parada__texto">
     <strong>{{ parada().nombre }}</strong>
     <span>AMIE {{ parada().amie }}</span>
+    @if (parada().kits; as kits) {
+      <span class="fila-parada__kits">{{ formatear(kits) }} kits</span>
+    }
   </span>
 </div>
