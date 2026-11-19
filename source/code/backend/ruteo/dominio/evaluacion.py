@@ -1,5 +1,7 @@
 """Evaluador de factibilidad compartido por todos los algoritmos y cronograma por días."""
+from bisect import bisect_left
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ruteo.dominio.modelo import Escenario, Instancia, Ruta
@@ -42,11 +44,13 @@ def fines_de_servicio_s(instancia: Instancia, ruta: Ruta) -> list[float]:
 
 
 def evaluar(instancia: Instancia, rutas: tuple[Ruta, ...]) -> Evaluacion:
-    """Calcula la distancia total y reporta cada restricción incumplida, sin ocultar ninguna."""
-    escuelas = instancia.escuelas
+    """Calcula la distancia total y reporta cada restricción incumplida, sin ocultar ninguna; la carga se compara con el vehículo asignado o, si no tiene, con el mayor."""
+    escuelas, escenario = instancia.escuelas, instancia.escenario
+    cargas = [sum(instancia.kits[nodo - 1] for nodo in ruta if 1 <= nodo <= len(escuelas)) for ruta in rutas]
+    capacidad = {a.ruta: escenario.capacidades[a.vehiculo - 1] for a in planificar_cronograma(len(rutas), escenario, cargas)}
     incumplimientos: list[str] = []
     for numero, ruta in enumerate(rutas, start=1):
-        incumplimientos += _incumplimientos_de_ruta(instancia, numero, ruta)
+        incumplimientos += _incumplimientos_de_ruta(instancia, numero, ruta, capacidad.get(numero, escenario.capacidad_camion))
     visitas = Counter(nodo for ruta in rutas for nodo in ruta)
     for nodo, escuela in enumerate(escuelas, start=1):
         if visitas[nodo] == 0:
@@ -58,16 +62,34 @@ def evaluar(instancia: Instancia, rutas: tuple[Ruta, ...]) -> Evaluacion:
     return Evaluacion(tuple(rutas), distancia, tuple(incumplimientos))
 
 
-def planificar_cronograma(numero_rutas: int, escenario: Escenario) -> tuple[Asignacion, ...]:
-    """Reparte las rutas en orden, una por vehículo y día, sin pasar del último día hábil; las que sobran no se asignan."""
-    return tuple(
-        Asignacion(indice + 1, indice // escenario.vehiculos + 1, indice % escenario.vehiculos + 1)
-        for indice in range(min(numero_rutas, escenario.max_rutas))
-    )
+def planificar_cronograma(numero_rutas: int, escenario: Escenario, cargas: Sequence[int] = ()) -> tuple[Asignacion, ...]:
+    """Da a las rutas un día (1..D) y un vehículo, uno por día, que las lleve; las que no entran no se asignan. Sale ordenado por día y vehículo.
+
+    La clase de una ruta es la menor capacidad de la flota que la lleva; la que supera al más grande cuenta como si lo llenara, para que `evaluar`
+    la reporte. Primero se eligen las rutas en orden mientras todas sigan cabiendo en los turnos de su clase o mayores; después se ubican de la
+    clase mayor a la menor, cada una en el primer día con un vehículo libre que la lleve, el más chico. Con flota homogénea las primeras K × D
+    rutas van en orden día 1 vehículos 1..K, día 2…
+    """
+    clases = sorted(set(escenario.capacidades))
+    turnos = [escenario.dias_habiles * sum(capacidad >= clase for capacidad in escenario.capacidades) for clase in clases]
+    ocupados, elegidas = [0] * len(clases), []
+    for indice in range(numero_rutas):
+        clase = bisect_left(clases, min(cargas[indice] if cargas else 0, escenario.capacidad_camion))
+        if all(ocupados[menor] < turnos[menor] for menor in range(clase + 1)):
+            ocupados[: clase + 1] = [ocupado + 1 for ocupado in ocupados[: clase + 1]]
+            elegidas.append((-clase, indice))
+    libres = [sorted((capacidad, vehiculo) for vehiculo, capacidad in enumerate(escenario.capacidades, start=1)) for _ in range(escenario.dias_habiles)]
+    asignaciones = []
+    for menos_clase, indice in sorted(elegidas):
+        capacidad = clases[-menos_clase]
+        dia = next(dia for dia, vehiculos in enumerate(libres) if vehiculos and vehiculos[-1][0] >= capacidad)
+        _, vehiculo = libres[dia].pop(bisect_left(libres[dia], (capacidad,)))
+        asignaciones.append(Asignacion(indice + 1, dia + 1, vehiculo))
+    return tuple(sorted(asignaciones, key=lambda asignacion: (asignacion.dia, asignacion.vehiculo)))
 
 
-def _incumplimientos_de_ruta(instancia: Instancia, numero: int, ruta: Ruta) -> list[str]:
-    """Restricciones propias de una ruta: no vacía, nodos válidos, carga dentro de la capacidad y hora límite."""
+def _incumplimientos_de_ruta(instancia: Instancia, numero: int, ruta: Ruta, capacidad: int) -> list[str]:
+    """Restricciones propias de una ruta: no vacía, nodos válidos, carga dentro de la capacidad de su vehículo y hora límite."""
     escenario, escuelas = instancia.escenario, instancia.escuelas
     if not ruta:
         return [f"la ruta {numero} está vacía"]
@@ -76,8 +98,8 @@ def _incumplimientos_de_ruta(instancia: Instancia, numero: int, ruta: Ruta) -> l
         return [f"la ruta {numero} contiene el nodo {nodo}, que no es una escuela" for nodo in invalidos]
     resultado = []
     carga = sum(instancia.kits[nodo - 1] for nodo in ruta)
-    if carga > escenario.capacidad_camion:
-        resultado.append(f"la ruta {numero} lleva {carga} kits y la capacidad es {escenario.capacidad_camion}")
+    if carga > capacidad:
+        resultado.append(f"la ruta {numero} lleva {carga} kits y la capacidad es {capacidad}")
     for nodo, fin in zip(ruta, fines_de_servicio_s(instancia, ruta)):
         if fin > escenario.hora_limite_servicio_s:
             resultado.append(

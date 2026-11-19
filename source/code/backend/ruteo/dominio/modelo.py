@@ -33,17 +33,34 @@ class Escenario:
     tiempo_servicio_s: int = 20 * 60
     hora_salida_s: int = 7 * 3600
     hora_limite_servicio_s: int = 16 * 3600
+    capacidades: tuple[int, ...] | None = None
 
     def __post_init__(self) -> None:
-        """Valida que haya al menos un vehículo, un día hábil y un kit de capacidad por camión."""
+        """Valida vehículos, días y capacidades; sin capacidades la flota son K camiones de `capacidad_camion`, y con ellas debe haber una por vehículo y `capacidad_camion` pasa a ser la mayor."""
         for campo in ("vehiculos", "dias_habiles", "capacidad_camion"):
             if getattr(self, campo) < 1:
                 raise ValueError(f"{campo} debe ser al menos 1")
+        if self.capacidades is None:
+            object.__setattr__(self, "capacidades", (self.capacidad_camion,) * self.vehiculos)
+            return
+        capacidades = tuple(self.capacidades)
+        if not capacidades:
+            raise ValueError("capacidades debe tener al menos un vehículo")
+        if min(capacidades) < 1:
+            raise ValueError("cada capacidad debe ser al menos 1")
+        if len(capacidades) != self.vehiculos:
+            raise ValueError(f"vehiculos debe ser {len(capacidades)}, uno por capacidad")
+        object.__setattr__(self, "capacidades", capacidades)
+        object.__setattr__(self, "capacidad_camion", max(capacidades))
 
     @property
     def max_rutas(self) -> int:
         """Rutas disponibles en el horizonte: una por vehículo y día hábil."""
         return self.vehiculos * self.dias_habiles
+
+    def capacidad_turno(self, turno: int) -> int:
+        """Capacidad del turno en el orden fijo día 1 vehículos 1..K, día 2 vehículos 1..K, y así en ciclo."""
+        return self.capacidades[turno % self.vehiculos]
 
 
 @dataclass(frozen=True, slots=True)
