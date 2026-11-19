@@ -1,0 +1,15 @@
+<div class="capas-comparacion">
+  @for (algoritmo of algoritmos; track algoritmo) {
+    <app-chip [activo]="visibles().includes(algoritmo)" (elegir)="alternar.emit(algoritmo)">
+      <span class="punto-algoritmo" [style.background]="color(algoritmo)"></span>
+      {{ nombre(algoritmo) }}
+    </app-chip>
+  }
+  @if (vistas().length) {
+    <select name="vista" class="capas-comparacion__vista" aria-label="Día y vehículo" (change)="elegir($event)">
+      @for (opcion of vistas(); track $index) {
+        <option [value]="$index" [selected]="$index === vista()">{{ textoVista(opcion) }}</option>
+      }
+    </select>
+  }
+</div>
