@@ -1,10 +1,9 @@
 import { BodegaEjecucion } from './bodega';
+import type { VehiculoEjecucion } from './vehiculo';
 import { ViaEjecucion } from './via';
 
 export interface ParametrosEjecucion {
-  vehiculos: number;
   dias_habiles: number;
-  capacidad_camion: number;
   hormigas: number;
   iteraciones: number;
   semilla: number;
@@ -44,12 +43,13 @@ export interface Ejecucion {
   incumplimientos: string[];
   distancia_total_km: number;
   duracion_s: number;
-  parametros: Omit<ParametrosEjecucion, 'capacidad_camion'> & { capacidad_camion: number | null };
+  parametros: ParametrosEjecucion & { vehiculos: number; capacidad_camion: number | null };
   rutas: Ruta[];
   version_velocidades: string;
   vias: ViaEjecucion[];
   bodega: BodegaEjecucion | null;
   pendientes: Pendiente[];
+  flota: VehiculoEjecucion[];
 }
 
 export interface GeometriaRuta {
@@ -65,9 +65,7 @@ export interface ErrorRuteo {
 }
 
 export const PARAMETROS_POR_DEFECTO: ParametrosEjecucion = {
-  vehiculos: 3,
   dias_habiles: 10,
-  capacidad_camion: 15000,
   hormigas: 20,
   iteraciones: 150,
   semilla: 0,

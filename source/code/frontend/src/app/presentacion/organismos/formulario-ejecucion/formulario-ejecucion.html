@@ -14,6 +14,12 @@
       }
     </label>
   }
+  @if (vehiculos()) {
+    <p class="formulario-ejecucion__flota" [class.vacia]="!hayFlota()">
+      <span>{{ hayFlota() ? 'Flota: ' + resumenFlota() : sinFlota }}</span>
+      <a class="enlace" routerLink="/flota">{{ hayFlota() ? 'Administrar flota' : 'Registrar vehículos' }}</a>
+    </p>
+  }
   <div class="formulario-ejecucion__campos">
     @for (campo of campos; track campo.nombre) {
       <app-campo-parametro

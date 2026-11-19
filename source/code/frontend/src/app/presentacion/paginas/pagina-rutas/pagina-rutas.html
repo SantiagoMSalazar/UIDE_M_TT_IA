@@ -17,6 +17,7 @@
       [calculando]="calculando()"
       [erroresServidor]="error()?.campos ?? {}"
       [bodegas]="bodegas()"
+      [vehiculos]="vehiculos()"
       (ejecutar)="ejecutar($event)"
     />
   } @else {
@@ -27,6 +28,9 @@
       <p>{{ error.mensaje }}</p>
       @if (error.mensaje === sinBodega) {
         <a class="enlace" routerLink="/bodegas">Registrar mi bodega</a>
+      }
+      @if (error.mensaje === sinFlota) {
+        <a class="enlace" routerLink="/flota">Registrar mis vehículos</a>
       }
       @if (error.escuelas_sin_acceso?.length) {
         <strong>Escuelas sin acceso por carretera</strong>
@@ -54,6 +58,7 @@
       [dias]="dias()"
       [dia]="dia()"
       [seleccionada]="seleccionada()"
+      [flota]="ejecucion.flota"
       (elegirDia)="elegirDia($event)"
       (elegirRuta)="elegirRuta($event)"
     />

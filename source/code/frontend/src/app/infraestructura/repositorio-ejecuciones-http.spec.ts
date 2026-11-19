@@ -11,7 +11,7 @@ const ejecucion: Ejecucion = {
   incumplimientos: [],
   distancia_total_km: 812.345,
   duracion_s: 29.5,
-  parametros: PARAMETROS_POR_DEFECTO,
+  parametros: { ...PARAMETROS_POR_DEFECTO, vehiculos: 1, capacidad_camion: null },
   rutas: [
     {
       numero: 1,
@@ -28,6 +28,7 @@ const ejecucion: Ejecucion = {
   vias: [],
   bodega: { id: 3, nombre: 'Bodega Central Ibarra', latitud: 0.3517, longitud: -78.1222, hora_salida: '07:00' },
   pendientes: [{ amie: '10H00002', nombre: 'UE Dos', kits_pendientes: 120 }],
+  flota: [{ numero: 1, nombre: 'NHR blanco', tipo: 'Camión', placa: 'IBA-1234', conductor: 'Luis Andrade', capacidad_kits: 15000 }],
 };
 
 const geometrias: GeometriaRuta[] = [
@@ -55,12 +56,13 @@ describe('RepositorioEjecucionesHttp', () => {
     return respuesta.catch((error) => error);
   }
 
-  it('ejecuta con POST y entrega la ejecución creada', async () => {
+  it('ejecuta con POST sin vehículos ni capacidad y entrega la ejecución creada con su flota', async () => {
     const respuesta = firstValueFrom(repositorio.ejecutar(PARAMETROS_POR_DEFECTO));
     const peticion = http.expectOne('/api/ruteo/ejecuciones/');
     expect(peticion.request.method).toBe('POST');
-    expect(peticion.request.body).toEqual(PARAMETROS_POR_DEFECTO);
-    expect(peticion.request.body.capacidad_camion).toBe(15000);
+    expect(peticion.request.body).toEqual({ dias_habiles: 10, hormigas: 20, iteraciones: 150, semilla: 0 });
+    expect(peticion.request.body).not.toHaveProperty('vehiculos');
+    expect(peticion.request.body).not.toHaveProperty('capacidad_camion');
     expect(peticion.request.body).not.toHaveProperty('max_escuelas_por_ruta');
     peticion.flush(ejecucion, { status: 201, statusText: 'Created' });
     expect(await respuesta).toEqual(ejecucion);
@@ -82,6 +84,16 @@ describe('RepositorioEjecucionesHttp', () => {
       409,
     );
     expect(error).toEqual({ mensaje: 'Registra tu bodega antes de ejecutar.', campos: {} });
+  });
+
+  it('muestra el 409 del proveedor sin vehículos disponibles', async () => {
+    const error = await errorDe(
+      repositorio.ejecutar(PARAMETROS_POR_DEFECTO),
+      '/api/ruteo/ejecuciones/',
+      { detalle: 'Registra al menos un vehículo disponible antes de ejecutar.' },
+      409,
+    );
+    expect(error).toEqual({ mensaje: 'Registra al menos un vehículo disponible antes de ejecutar.', campos: {} });
   });
 
   it('obtiene una ejecución guardada con GET', async () => {

@@ -5,8 +5,10 @@ import { Router, provideRouter } from '@angular/router';
 import { Observable, firstValueFrom, of, throwError } from 'rxjs';
 import { RepositorioBodegas } from '../../../aplicacion/repositorio-bodegas';
 import { RepositorioSesion } from '../../../aplicacion/repositorio-sesion';
+import { RepositorioVehiculos } from '../../../aplicacion/repositorio-vehiculos';
 import { ServicioSesion } from '../../../aplicacion/servicio-sesion';
 import { Bodega, Coordenadas, VerificacionBodega } from '../../../dominio/bodega';
+import { DatosVehiculo, Vehiculo } from '../../../dominio/vehiculo';
 import { Usuario } from '../../../dominio/sesion';
 import { MapaBodega } from '../../organismos/mapa-bodega/mapa-bodega';
 import { PaginaBodegas } from './pagina-bodegas';
@@ -33,6 +35,21 @@ const central: Bodega = {
 
 const norte: Bodega = { id: 4, nombre: 'Bodega Norte', latitud: 0.4, longitud: -78.15, hora_salida: '06:30', principal: false };
 
+const nhr: Vehiculo = {
+  id: 1,
+  nombre: 'NHR blanco',
+  tipo: 'Camión',
+  placa: 'IBA-1234',
+  conductor: 'Luis Andrade',
+  capacidad_kits: 15000,
+  disponible: true,
+};
+
+interface Flota {
+  listar: () => Observable<Vehiculo[]>;
+  crear: (datos: DatosVehiculo) => Observable<Vehiculo>;
+}
+
 interface Repositorio {
   listar: () => Observable<Bodega[]>;
   crear: (datos: unknown) => Observable<Bodega>;
@@ -42,8 +59,9 @@ interface Repositorio {
   verificar: (coordenadas: Coordenadas) => Observable<VerificacionBodega>;
 }
 
-/** Renderiza la página con las bodegas iniciales y el repositorio indicado. */
-async function renderizar(bodegas: Bodega[], repositorio: Partial<Repositorio> = {}) {
+/** Renderiza la página con las bodegas iniciales, el repositorio indicado y los vehículos que ya tiene el proveedor. */
+async function renderizar(bodegas: Bodega[], repositorio: Partial<Repositorio> = {}, vehiculos: Vehiculo[] = []) {
+  const flota: Flota = { listar: vi.fn(() => of(vehiculos)), crear: vi.fn(() => of(nhr)) };
   const completo: Repositorio = {
     listar: vi.fn(() => of(bodegas)),
     crear: vi.fn(() => of(central)),
@@ -58,6 +76,7 @@ async function renderizar(bodegas: Bodega[], repositorio: Partial<Repositorio> =
     providers: [
       provideRouter([]),
       { provide: RepositorioBodegas, useValue: completo },
+      { provide: RepositorioVehiculos, useValue: flota },
       { provide: RepositorioSesion, useValue: { consultar: () => of(usuario), salir: () => of(undefined) } },
     ],
   });
@@ -66,7 +85,21 @@ async function renderizar(bodegas: Bodega[], repositorio: Partial<Repositorio> =
   const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   const fixture = TestBed.createComponent(PaginaBodegas);
   await fixture.whenStable();
-  return { fixture, pagina: fixture.nativeElement as HTMLElement, repositorio: completo, navegar };
+  return { fixture, pagina: fixture.nativeElement as HTMLElement, repositorio: completo, navegar, flota };
+}
+
+/** Escribe un valor en el campo del formulario del vehículo. */
+function escribirVehiculo(pagina: HTMLElement, campo: keyof DatosVehiculo, valor: string): void {
+  const entrada = pagina.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="vehiculo.${campo}"]`)!;
+  entrada.value = valor;
+  entrada.dispatchEvent(new Event('input'));
+}
+
+/** Confirma la primera bodega con un nombre y espera la respuesta. */
+async function confirmarPrimeraBodega(fixture: ComponentFixture<PaginaBodegas>): Promise<void> {
+  escribir(fixture.nativeElement, 'nombre', 'Bodega Central Ibarra');
+  await esperarVerificacion(fixture);
+  await pulsar(fixture, 'Confirmar bodega');
 }
 
 /** Espera a que pase la pausa de la verificación en vivo y se actualice la vista. */
@@ -151,8 +184,8 @@ describe('PaginaBodegas', () => {
     expect(boton(pagina, 'Confirmar bodega').disabled).toBe(true);
   });
 
-  it('confirma la primera bodega con nombre, hora y coordenadas, y lleva a /rutas', async () => {
-    const { fixture, pagina, repositorio, navegar } = await renderizar([]);
+  it('confirma la primera bodega con nombre, hora y coordenadas, y lleva a /rutas si ya tiene vehículos', async () => {
+    const { fixture, pagina, repositorio, navegar } = await renderizar([], {}, [nhr]);
     mapa(fixture).mover.emit({ latitud: 0.351712345, longitud: -78.122298765 });
     escribir(pagina, 'nombre', 'Bodega Central Ibarra');
     escribir(pagina, 'hora_salida', '06:30');
@@ -263,6 +296,62 @@ describe('PaginaBodegas', () => {
     expect(repositorio.listar).toHaveBeenCalledTimes(2);
     expect(pagina.querySelector('form')).toBeNull();
     expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('tras confirmar la primera bodega sin vehículos sigue al paso 2 "Registrar flota"', async () => {
+    const { fixture, pagina, navegar, flota } = await renderizar([]);
+    await confirmarPrimeraBodega(fixture);
+    expect(flota.listar).toHaveBeenCalled();
+    expect(navegar).not.toHaveBeenCalled();
+    expect(pagina.textContent).toContain('Paso 2 de 2 · Registrar flota');
+    const activo = pagina.querySelector('.indicador-pasos__paso[aria-current="step"]')!;
+    expect(activo.textContent).toContain('Registrar flota');
+    expect(activo.classList).toContain('activo');
+    expect(pagina.querySelector('.indicador-pasos__paso[aria-disabled="true"]')).toBeNull();
+    for (const campo of ['nombre', 'tipo', 'placa', 'conductor', 'capacidad_kits', 'disponible']) {
+      expect(pagina.querySelector(`[name="vehiculo.${campo}"]`)).not.toBeNull();
+    }
+    expect(boton(pagina, 'Agregar vehículo')).toBeDefined();
+    expect(boton(pagina, 'Continuar').disabled).toBe(true);
+    expect(mapa(fixture).bodegas()).toEqual([central]);
+    expect(mapa(fixture).ubicacion()).toBeNull();
+  });
+
+  it('en el paso 2 agrega vehículos, limpia el formulario y "Continuar" lleva a /rutas', async () => {
+    const { fixture, pagina, navegar, flota } = await renderizar([]);
+    await confirmarPrimeraBodega(fixture);
+    escribirVehiculo(pagina, 'nombre', 'NHR blanco');
+    escribirVehiculo(pagina, 'placa', 'iba-1234');
+    escribirVehiculo(pagina, 'conductor', 'Luis Andrade');
+    escribirVehiculo(pagina, 'capacidad_kits', '15000');
+    await pulsar(fixture, 'Agregar vehículo');
+    expect(flota.crear).toHaveBeenCalledWith({
+      nombre: 'NHR blanco',
+      tipo: 'Camión',
+      placa: 'IBA-1234',
+      conductor: 'Luis Andrade',
+      capacidad_kits: 15000,
+      disponible: true,
+    });
+    expect(pagina.querySelector('.tarjeta-vehiculo')?.textContent).toContain('Camión · IBA-1234 · Conductor: Luis Andrade');
+    expect(pagina.querySelector<HTMLInputElement>('[name="vehiculo.nombre"]')!.value).toBe('');
+    expect(pagina.querySelector('.campo__error')).toBeNull();
+    const continuar = boton(pagina, 'Continuar');
+    expect(continuar.disabled).toBe(false);
+    await pulsar(fixture, 'Continuar');
+    expect(navegar).toHaveBeenCalledWith('/rutas');
+  });
+
+  it('en el paso 2 no agrega un vehículo inválido y no habilita "Continuar"', async () => {
+    const { fixture, pagina, flota } = await renderizar([]);
+    await confirmarPrimeraBodega(fixture);
+    escribirVehiculo(pagina, 'capacidad_kits', '100');
+    await pulsar(fixture, 'Agregar vehículo');
+    expect(flota.crear).not.toHaveBeenCalled();
+    expect([...pagina.querySelectorAll('.campo__error')].map((error) => error.textContent!.trim())).toContain(
+      'La capacidad debe estar entre 500 y 50000 kits.',
+    );
+    expect(boton(pagina, 'Continuar').disabled).toBe(true);
   });
 
   it('agrega otra bodega y vuelve a la lista sin ir a /rutas', async () => {

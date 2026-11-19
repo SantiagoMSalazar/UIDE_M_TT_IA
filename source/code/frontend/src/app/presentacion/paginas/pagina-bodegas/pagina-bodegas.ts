@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Observable, Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
 import { RepositorioBodegas } from '../../../aplicacion/repositorio-bodegas';
+import { RepositorioVehiculos } from '../../../aplicacion/repositorio-vehiculos';
 import {
   Bodega,
   Coordenadas,
@@ -14,9 +15,12 @@ import {
   evaluarVerificacion,
   redondear,
 } from '../../../dominio/bodega';
+import { DatosVehiculo, ErrorVehiculo, VEHICULO_NUEVO, Vehiculo } from '../../../dominio/vehiculo';
 import { IndicadorPasos } from '../../moleculas/indicador-pasos/indicador-pasos';
 import { FormularioBodega } from '../../organismos/formulario-bodega/formulario-bodega';
+import { FormularioVehiculo } from '../../organismos/formulario-vehiculo/formulario-vehiculo';
 import { ListaBodegas } from '../../organismos/lista-bodegas/lista-bodegas';
+import { ListaVehiculos } from '../../organismos/lista-vehiculos/lista-vehiculos';
 import { MapaBodega } from '../../organismos/mapa-bodega/mapa-bodega';
 import { MenuUsuario } from '../../organismos/menu-usuario/menu-usuario';
 import { PlantillaMapa } from '../../plantillas/plantilla-mapa/plantilla-mapa';
@@ -27,11 +31,22 @@ const SIN_UBICACION = 'No pudimos obtener tu ubicación. Arrastra el pin en el m
 
 @Component({
   selector: 'app-pagina-bodegas',
-  imports: [PlantillaMapa, MapaBodega, MenuUsuario, IndicadorPasos, FormularioBodega, ListaBodegas, RouterLink],
+  imports: [
+    PlantillaMapa,
+    MapaBodega,
+    MenuUsuario,
+    IndicadorPasos,
+    FormularioBodega,
+    ListaBodegas,
+    FormularioVehiculo,
+    ListaVehiculos,
+    RouterLink,
+  ],
   templateUrl: './pagina-bodegas.html',
 })
 export class PaginaBodegas {
   private readonly repositorio = inject(RepositorioBodegas);
+  private readonly repositorioVehiculos = inject(RepositorioVehiculos);
   private readonly router = inject(Router);
   private readonly pin = new Subject<Coordenadas>();
   protected readonly bodegas = signal<Bodega[] | null>(null);
@@ -42,6 +57,11 @@ export class PaginaBodegas {
   protected readonly enviando = signal(false);
   protected readonly error = signal<ErrorBodega | null>(null);
   protected readonly errorLista = signal<string | null>(null);
+  protected readonly paso = signal<1 | 2>(1);
+  protected readonly flota = signal<Vehiculo[]>([]);
+  protected readonly vehiculoInicial = signal<DatosVehiculo>({ ...VEHICULO_NUEVO });
+  protected readonly enviandoVehiculo = signal(false);
+  protected readonly errorVehiculo = signal<ErrorVehiculo | null>(null);
   protected readonly primeraVez = computed(() => this.bodegas()?.length === 0);
   protected readonly formularioAbierto = computed(() => this.primeraVez() || this.agregando() || this.editando() !== null);
   protected readonly visibles = computed(() => (this.bodegas() ?? []).filter((bodega) => bodega.id !== this.editando()?.id));
@@ -104,7 +124,7 @@ export class PaginaBodegas {
     this.editando.set(null);
   }
 
-  /** Guarda la bodega con el pin actual; la primera lleva a /rutas y las demás vuelven a la lista. */
+  /** Guarda la bodega con el pin actual; la primera sigue al paso 2 o, si ya hay vehículos, a /rutas, y las demás vuelven a la lista. */
   protected guardar(campos: Pick<DatosBodega, 'nombre' | 'hora_salida'>): void {
     if (this.enviando()) return;
     const datos: DatosBodega = { ...campos, ...redondear(this.ubicacion()) };
@@ -114,9 +134,9 @@ export class PaginaBodegas {
     this.error.set(null);
     const peticion = editando ? this.repositorio.actualizar(editando.id, datos) : this.repositorio.crear(datos);
     peticion.subscribe({
-      next: () => {
+      next: (bodega) => {
         this.enviando.set(false);
-        if (primeraVez) return void this.router.navigateByUrl('/rutas');
+        if (primeraVez) return this.seguirAFlota(bodega);
         this.cerrarFormulario();
         this.cargar();
       },
@@ -125,6 +145,41 @@ export class PaginaBodegas {
         this.error.set(error);
       },
     });
+  }
+
+  /** Tras la primera bodega, abre el paso 2 si el proveedor no tiene vehículos; si ya tiene, lleva a /rutas. */
+  private seguirAFlota(bodega: Bodega): void {
+    this.bodegas.set([bodega]);
+    this.repositorioVehiculos
+      .listar()
+      .pipe(catchError(() => of([])))
+      .subscribe((vehiculos) => {
+        if (vehiculos.length) return void this.router.navigateByUrl('/rutas');
+        this.paso.set(2);
+      });
+  }
+
+  /** Registra un vehículo del paso 2 y deja el formulario limpio para el siguiente. */
+  protected agregarVehiculo(datos: DatosVehiculo): void {
+    if (this.enviandoVehiculo()) return;
+    this.enviandoVehiculo.set(true);
+    this.errorVehiculo.set(null);
+    this.repositorioVehiculos.crear(datos).subscribe({
+      next: (vehiculo) => {
+        this.enviandoVehiculo.set(false);
+        this.flota.update((flota) => [...flota, vehiculo]);
+        this.vehiculoInicial.set({ ...VEHICULO_NUEVO });
+      },
+      error: (error: ErrorVehiculo) => {
+        this.enviandoVehiculo.set(false);
+        this.errorVehiculo.set(error);
+      },
+    });
+  }
+
+  /** Termina la configuración inicial y lleva a /rutas. */
+  protected continuar(): void {
+    this.router.navigateByUrl('/rutas');
   }
 
   /** Marca la bodega como principal y recarga la lista. */

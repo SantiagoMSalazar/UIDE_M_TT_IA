@@ -11,7 +11,9 @@ import { ServicioSesion } from '../../../aplicacion/servicio-sesion';
 import { Usuario } from '../../../dominio/sesion';
 import { RepositorioVias } from '../../../aplicacion/repositorio-vias';
 import { Corredor, EstadoVias } from '../../../dominio/via';
-import { Ejecucion, GeometriaRuta, PARAMETROS_POR_DEFECTO, Ruta } from '../../../dominio/ejecucion';
+import { Ejecucion, GeometriaRuta, Ruta } from '../../../dominio/ejecucion';
+import { RepositorioVehiculos } from '../../../aplicacion/repositorio-vehiculos';
+import { Vehiculo, VehiculoEjecucion } from '../../../dominio/vehiculo';
 import { MapaRutas } from '../../organismos/mapa-rutas/mapa-rutas';
 import { PaginaRutas } from './pagina-rutas';
 
@@ -49,7 +51,7 @@ const ejecucion: Ejecucion = {
   incumplimientos: [],
   distancia_total_km: 1234.567,
   duracion_s: 29.5,
-  parametros: PARAMETROS_POR_DEFECTO,
+  parametros: { dias_habiles: 10, hormigas: 20, iteraciones: 150, semilla: 0, vehiculos: 3, capacidad_camion: 15000 },
   rutas: [
     ruta(1, 1, 1, ['10H00001', '10H00002']),
     ruta(2, 1, 2, ['10H00003']),
@@ -62,7 +64,20 @@ const ejecucion: Ejecucion = {
   ],
   bodega: null,
   pendientes: [],
+  flota: [],
 };
+
+const SOLICITUD = { dias_habiles: 10, hormigas: 20, iteraciones: 150, semilla: 0 };
+
+/** Vehículo de prueba con la capacidad y la disponibilidad indicadas. */
+function vehiculo(id: number, capacidad_kits: number, disponible = true): Vehiculo {
+  return { id, nombre: `Vehículo ${id}`, tipo: 'Camión', placa: `IBA-12${id}0`, conductor: 'Luis Andrade', capacidad_kits, disponible };
+}
+
+const flotaEjecucion: VehiculoEjecucion[] = [
+  { numero: 1, nombre: 'NHR', tipo: 'Camión', placa: 'IBA-1234', conductor: 'Luis Andrade', capacidad_kits: 15000 },
+  { numero: 2, nombre: 'Furgón', tipo: 'Furgón', placa: 'IBA-5521', conductor: 'María Cuasquer', capacidad_kits: 9000 },
+];
 
 /** Crea un corredor de prueba con su estado oficial y, si se da, el forzado. */
 function corredor(id: string, descripcion: string, forzado: Corredor['estado_forzado'] = null): Corredor {
@@ -109,7 +124,7 @@ interface Repositorio {
 async function renderizar(
   repositorio: Partial<Repositorio>,
   id?: string,
-  sesionActual: { usuario?: Usuario; bodegas?: Bodega[] } = {},
+  sesionActual: { usuario?: Usuario; bodegas?: Bodega[]; vehiculos?: Vehiculo[] } = {},
 ) {
   const completo: Repositorio = {
     ejecutar: vi.fn(() => of(ejecucion)),
@@ -122,6 +137,7 @@ async function renderizar(
   };
   const sesion = { consultar: vi.fn(() => of(sesionActual.usuario ?? usuario)), salir: vi.fn(() => of(undefined)) };
   const listarBodegas = vi.fn(() => of(sesionActual.bodegas ?? []));
+  const listarVehiculos = vi.fn(() => of(sesionActual.vehiculos ?? [vehiculo(1, 15000)]));
   TestBed.configureTestingModule({
     imports: [PaginaRutas],
     providers: [
@@ -130,6 +146,7 @@ async function renderizar(
       { provide: RepositorioVias, useValue: completo },
       { provide: RepositorioSesion, useValue: sesion },
       { provide: RepositorioBodegas, useValue: { listar: listarBodegas } },
+      { provide: RepositorioVehiculos, useValue: { listar: listarVehiculos } },
     ],
   });
   TestBed.overrideComponent(PaginaRutas, {
@@ -142,7 +159,16 @@ async function renderizar(
   const fixture = TestBed.createComponent(PaginaRutas);
   if (id) fixture.componentRef.setInput('id', id);
   await fixture.whenStable();
-  return { fixture, pagina: fixture.nativeElement as HTMLElement, repositorio: completo, navegar, navegarA, sesion, listarBodegas };
+  return {
+    fixture,
+    pagina: fixture.nativeElement as HTMLElement,
+    repositorio: completo,
+    navegar,
+    navegarA,
+    sesion,
+    listarBodegas,
+    listarVehiculos,
+  };
 }
 
 /** Abre el menú del avatar y entrega los textos de sus opciones. */
@@ -182,36 +208,67 @@ describe('PaginaRutas', () => {
   it('ejecuta con los parámetros por defecto y navega a la ejecución creada', async () => {
     const { fixture, repositorio, navegar } = await renderizar({});
     await enviar(fixture);
-    expect(repositorio.ejecutar).toHaveBeenCalledWith(PARAMETROS_POR_DEFECTO);
+    expect(repositorio.ejecutar).toHaveBeenCalledWith(SOLICITUD);
     expect(navegar).toHaveBeenCalledWith(['/rutas', 7]);
   });
 
-  it('pide la capacidad del camión en kits con 15000 por defecto y no el máximo de escuelas', async () => {
+  it('no pide vehículos ni capacidad del camión y no los envía', async () => {
     const { fixture, pagina, repositorio } = await renderizar({});
-    const entrada = pagina.querySelector<HTMLInputElement>('input[name="parametros.capacidad_camion"]')!;
-    expect(entrada.closest('.campo')?.querySelector('.campo__etiqueta')?.textContent?.trim()).toBe(
-      'Capacidad del camión (kits)',
-    );
-    expect(entrada.value).toBe('15000');
-    expect(pagina.textContent).not.toContain('Máx. escuelas por ruta');
-    expect(pagina.querySelector('input[name="parametros.max_escuelas_por_ruta"]')).toBeNull();
+    expect(pagina.querySelector('input[name="parametros.vehiculos"]')).toBeNull();
+    expect(pagina.querySelector('input[name="parametros.capacidad_camion"]')).toBeNull();
+    expect(textos(pagina, '.campo__etiqueta')).toEqual(['Días hábiles', 'Hormigas', 'Iteraciones', 'Semilla']);
+    expect(pagina.textContent).not.toContain('Capacidad del camión');
     await enviar(fixture);
     const solicitud = vi.mocked(repositorio.ejecutar).mock.calls[0][0] as Record<string, unknown>;
-    expect(solicitud['capacidad_camion']).toBe(15000);
-    expect(solicitud).not.toHaveProperty('max_escuelas_por_ruta');
+    expect(solicitud).not.toHaveProperty('vehiculos');
+    expect(solicitud).not.toHaveProperty('capacidad_camion');
   });
 
-  it('envía la capacidad escrita y exige al menos 1 kit', async () => {
-    const { fixture, pagina, repositorio } = await renderizar({});
-    escribir(pagina, 'capacidad_camion', '0');
+  it('muestra la flota disponible con un enlace a /flota', async () => {
+    const { pagina, listarVehiculos } = await renderizar({}, undefined, {
+      vehiculos: [vehiculo(1, 15000), vehiculo(2, 9000), vehiculo(3, 6500), vehiculo(4, 800, false)],
+    });
+    expect(listarVehiculos).toHaveBeenCalledTimes(1);
+    const flota = pagina.querySelector('.formulario-ejecucion__flota')!;
+    expect(flota.textContent).toContain('3 vehículos · 15.000 + 9.000 + 6.500 kits');
+    expect(flota.querySelector('a')?.getAttribute('href')).toBe('/flota');
+  });
+
+  it('sin vehículos disponibles avisa con el mensaje del 409 y enlaza a /flota', async () => {
+    const { pagina } = await renderizar({}, undefined, { vehiculos: [vehiculo(1, 15000, false)] });
+    const flota = pagina.querySelector('.formulario-ejecucion__flota')!;
+    expect(flota.textContent).toContain('Registra al menos un vehículo disponible antes de ejecutar.');
+    expect(flota.textContent).not.toContain('kits');
+    expect(flota.querySelector('a')?.getAttribute('href')).toBe('/flota');
+  });
+
+  it('muestra el 409 sin vehículos disponibles con un enlace a /flota', async () => {
+    const { fixture, pagina } = await renderizar({
+      ejecutar: vi.fn(() =>
+        throwError(() => ({ mensaje: 'Registra al menos un vehículo disponible antes de ejecutar.', campos: {} })),
+      ),
+    });
     await enviar(fixture);
-    expect(repositorio.ejecutar).not.toHaveBeenCalled();
-    expect(pagina.querySelector('input[name="parametros.capacidad_camion"]')?.closest('.campo')?.textContent).toContain(
-      'Mínimo 1',
+    const error = pagina.querySelector('.mensaje-error')!;
+    expect(error.textContent).toContain('Registra al menos un vehículo disponible antes de ejecutar.');
+    expect(error.querySelector('a')?.getAttribute('href')).toBe('/flota');
+  });
+
+  it('el detalle de la ruta nombra el vehículo de la flota con su placa y conductor', async () => {
+    const { fixture, pagina } = await renderizar({ obtener: () => of({ ...ejecucion, flota: flotaEjecucion }) }, '7');
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[1].click();
+    await fixture.whenStable();
+    expect(pagina.querySelector('.panel-rutas__vehiculo')?.textContent?.trim()).toBe(
+      'Vehículo 2 · IBA-5521 · Conductor: María Cuasquer',
     );
-    escribir(pagina, 'capacidad_camion', '1');
-    await enviar(fixture);
-    expect(repositorio.ejecutar).toHaveBeenCalledWith({ ...PARAMETROS_POR_DEFECTO, capacidad_camion: 1 });
+  });
+
+  it('el detalle de una ruta sin flota guardada no nombra vehículo', async () => {
+    const { fixture, pagina } = await renderizar({}, '7');
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[1].click();
+    await fixture.whenStable();
+    expect(pagina.querySelector('.panel-rutas__vehiculo')).toBeNull();
+    expect(pagina.querySelector('.panel-rutas')!.textContent).not.toContain('Conductor');
   });
 
   it('envía los parámetros escritos', async () => {
@@ -219,7 +276,7 @@ describe('PaginaRutas', () => {
     escribir(pagina, 'hormigas', '30');
     escribir(pagina, 'semilla', '4');
     await enviar(fixture);
-    expect(repositorio.ejecutar).toHaveBeenCalledWith({ ...PARAMETROS_POR_DEFECTO, hormigas: 30, semilla: 4 });
+    expect(repositorio.ejecutar).toHaveBeenCalledWith({ ...SOLICITUD, hormigas: 30, semilla: 4 });
   });
 
   it('muestra que calcula y bloquea un segundo envío mientras corre', async () => {
@@ -240,14 +297,13 @@ describe('PaginaRutas', () => {
 
   it('valida los límites de cada parámetro sin llamar al backend', async () => {
     const { fixture, pagina, repositorio } = await renderizar({});
-    escribir(pagina, 'vehiculos', '0');
-    escribir(pagina, 'capacidad_camion', '0');
+    escribir(pagina, 'dias_habiles', '0');
     escribir(pagina, 'hormigas', '101');
     escribir(pagina, 'iteraciones', '1001');
     escribir(pagina, 'semilla', '-1');
     await enviar(fixture);
     expect(repositorio.ejecutar).not.toHaveBeenCalled();
-    expect(textos(pagina, '.campo__error')).toEqual(['Mínimo 1', 'Mínimo 1', 'Máximo 100', 'Máximo 1000', 'Mínimo 0']);
+    expect(textos(pagina, '.campo__error')).toEqual(['Mínimo 1', 'Máximo 100', 'Máximo 1000', 'Mínimo 0']);
   });
 
   it('muestra los errores 400 junto a cada campo', async () => {
@@ -384,7 +440,7 @@ describe('PaginaRutas', () => {
   it('abre una ejecución anterior a la capacidad sin carga ni kits', async () => {
     const anterior: Ejecucion = {
       ...ejecucion,
-      parametros: { ...PARAMETROS_POR_DEFECTO, capacidad_camion: null },
+      parametros: { ...ejecucion.parametros, capacidad_camion: null },
       rutas: ejecucion.rutas.map((r) => ({ ...r, carga: null, paradas: r.paradas.map((p) => ({ ...p, kits: null })) })),
       pendientes: [],
     };
@@ -535,11 +591,11 @@ describe('PaginaRutas', () => {
     ]);
     expect(selector.value).toBe('3');
     await enviar(fixture);
-    expect(repositorio.ejecutar).toHaveBeenCalledWith({ ...PARAMETROS_POR_DEFECTO, bodega: 3 });
+    expect(repositorio.ejecutar).toHaveBeenCalledWith({ ...SOLICITUD, bodega: 3 });
     selector.value = '4';
     selector.dispatchEvent(new Event('change'));
     await enviar(fixture);
-    expect(repositorio.ejecutar).toHaveBeenLastCalledWith({ ...PARAMETROS_POR_DEFECTO, bodega: 4 });
+    expect(repositorio.ejecutar).toHaveBeenLastCalledWith({ ...SOLICITUD, bodega: 4 });
   });
 
   it('muestra el 409 sin bodegas con un enlace a /bodegas', async () => {
@@ -553,7 +609,8 @@ describe('PaginaRutas', () => {
   });
 
   it('no deja ejecutar al especialista TI y explica por qué', async () => {
-    const { pagina, listarBodegas } = await renderizar({}, undefined, { usuario: especialista });
+    const { pagina, listarBodegas, listarVehiculos } = await renderizar({}, undefined, { usuario: especialista });
+    expect(listarVehiculos).not.toHaveBeenCalled();
     expect(pagina.querySelector('form.formulario-ejecucion')).toBeNull();
     expect(pagina.querySelector('.aviso-rol')?.textContent).toContain('Solo el proveedor ejecuta rutas.');
     expect(listarBodegas).not.toHaveBeenCalled();
@@ -585,6 +642,14 @@ describe('PaginaRutas', () => {
     const opcion = (await opcionesMenu(fixture)).find((boton) => boton.textContent!.trim() === 'Mis bodegas')!;
     opcion.click();
     expect(navegarA).toHaveBeenCalledWith('/bodegas');
+  });
+
+  it('ofrece "Flota" al proveedor junto a "Mis bodegas" y lleva a /flota', async () => {
+    const { fixture, navegarA } = await renderizar({});
+    const opciones = await opcionesMenu(fixture);
+    expect(opciones.map((boton) => boton.textContent!.trim())).toEqual(['Mis bodegas', 'Flota', 'Cerrar sesión']);
+    opciones[1].click();
+    expect(navegarA).toHaveBeenCalledWith('/flota');
   });
 
   it('no ofrece "Mis bodegas" al especialista TI', async () => {
