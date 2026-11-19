@@ -9,6 +9,7 @@ from django.conf import settings
 
 from ruteo.aplicacion.bodegas import GestionarBodegas
 from ruteo.aplicacion.comparar_algoritmos import CompararAlgoritmos
+from ruteo.aplicacion.configuracion import GestionarConfiguracion
 from ruteo.aplicacion.demanda import ConsultarDemanda
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.importar_instituciones import ImportarInstituciones
@@ -25,6 +26,7 @@ from ruteo.infraestructura.fuente_geometria_osrm import FuenteGeometriaOsrm
 from ruteo.infraestructura.fuente_matriz_osrm import FuenteMatrizOsrm
 from ruteo.infraestructura.red_vial_osrm import RedVialOsrm
 from ruteo.infraestructura.repositorio_bodegas import RepositorioBodegasPostgres
+from ruteo.infraestructura.repositorio_configuracion import RepositorioConfiguracionPostgres
 from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
 from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
 from ruteo.infraestructura.repositorio_vehiculos import RepositorioVehiculosPostgres
@@ -121,6 +123,12 @@ def construir_gestionar_vehiculos() -> GestionarVehiculos:
     """Arma la flota sobre PostgreSQL, con cada cambio en una transacción exclusiva por proveedor."""
     repositorio = RepositorioVehiculosPostgres()
     return GestionarVehiculos(repositorio, repositorio.en_exclusiva)
+
+
+def construir_gestionar_configuracion() -> GestionarConfiguracion:
+    """Arma la configuración vigente sobre PostgreSQL, con cada cambio en una transacción exclusiva."""
+    repositorio = RepositorioConfiguracionPostgres()
+    return GestionarConfiguracion(repositorio, repositorio.en_exclusiva)
 
 
 def construir_trazar_corredores() -> TrazarCorredores:
