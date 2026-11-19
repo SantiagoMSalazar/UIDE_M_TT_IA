@@ -28,6 +28,21 @@ def con_dias_habiles(configuracion: Configuracion, dias: int) -> Configuracion:
     return replace(configuracion, dias_habiles=dias)
 
 
+def validar_aco(parametros: ParametrosAco) -> None:
+    """Lanza ConfiguracionInvalida en el primer parámetro de ACO que la configuración vigente no puede publicar: hormigas e iteraciones al menos 1, alfa y beta al menos 0, rho en (0, 1] y p_mejor en (0, 1)."""
+    reglas = (
+        ("hormigas", parametros.hormigas >= 1, "debe ser al menos 1"),
+        ("iteraciones", parametros.iteraciones >= 1, "debe ser al menos 1"),
+        ("alfa", parametros.alfa >= 0, "debe ser al menos 0"),
+        ("beta", parametros.beta >= 0, "debe ser al menos 0"),
+        ("rho", 0 < parametros.rho <= 1, "debe ser mayor que 0 y a lo sumo 1"),
+        ("p_mejor", 0 < parametros.p_mejor < 1, "debe ser mayor que 0 y menor que 1"),
+    )
+    for campo, valido, mensaje in reglas:
+        if not valido:
+            raise ConfiguracionInvalida(f"{campo} {mensaje}", campo)
+
+
 def con_aco_publicado(configuracion: Configuracion, parametros: ParametrosAco, comparacion: int) -> Configuracion:
     """Devuelve la configuración con hormigas, iteraciones, alfa, beta, rho y p_mejor publicados desde la comparación, con semilla 0 y búsqueda local."""
     aco = ParametrosAco(

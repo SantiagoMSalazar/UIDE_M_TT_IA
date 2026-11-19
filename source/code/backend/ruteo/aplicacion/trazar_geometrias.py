@@ -1,7 +1,9 @@
 """Caso de uso: traza por calles cada ruta de una ejecución guardada con sus velocidades de vías, sin guardar el resultado."""
 from dataclasses import dataclass
 
-from ruteo.aplicacion.puertos import Ejecucion, FuenteGeometria, RepositorioEjecuciones
+from collections.abc import Sequence
+
+from ruteo.aplicacion.puertos import Ejecucion, FuenteGeometria, RepositorioEjecuciones, RutaProgramada
 from ruteo.aplicacion.vias import AplicarVelocidades
 from ruteo.dominio.modelo import Punto
 
@@ -24,6 +26,14 @@ class Geometria:
     coordenadas: list[tuple[float, float]]
 
 
+def trazar_rutas(fuente: FuenteGeometria, deposito: Punto, rutas: Sequence[RutaProgramada]) -> tuple[Geometria, ...]:
+    """Traza en orden de número la polilínea depósito → paradas → depósito de cada ruta."""
+    return tuple(
+        Geometria(ruta.numero, fuente.trazar([deposito, *(p.escuela.ubicacion for p in ruta.paradas), deposito]))
+        for ruta in sorted(rutas, key=lambda ruta: ruta.numero)
+    )
+
+
 class TrazarGeometrias:
     def __init__(
         self, ejecuciones: RepositorioEjecuciones, fuente: FuenteGeometria, deposito: Punto, velocidades: AplicarVelocidades,
@@ -39,7 +49,4 @@ class TrazarGeometrias:
         ejecucion = obtener_visible(self._ejecuciones, identificador, dueno)
         deposito = self._deposito if ejecucion.bodega is None else ejecucion.bodega.ubicacion
         with self._velocidades.aplicadas({via.id_ecu911: via.estado for via in ejecucion.vias}):
-            return tuple(
-                Geometria(ruta.numero, self._fuente.trazar([deposito, *(p.escuela.ubicacion for p in ruta.paradas), deposito]))
-                for ruta in sorted(ejecucion.rutas, key=lambda ruta: ruta.numero)
-            )
+            return trazar_rutas(self._fuente, deposito, ejecucion.rutas)

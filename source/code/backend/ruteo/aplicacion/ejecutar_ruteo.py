@@ -10,7 +10,7 @@ from ruteo.aplicacion.puertos import (
 from ruteo.aplicacion.vias import AplicarVelocidades, Velocidades
 from ruteo.dominio.aco import ParametrosAco, resolver_aco
 from ruteo.dominio.bodegas import Bodega
-from ruteo.dominio.entregas import dividir_entregas, programar
+from ruteo.dominio.entregas import Programacion, dividir_entregas, programar
 from ruteo.dominio.evaluacion import evaluar
 from ruteo.dominio.modelo import Escenario, Instancia, Punto
 from ruteo.dominio.vehiculos import Vehiculo
@@ -41,6 +41,17 @@ def escenario_de_flota(escenario: Escenario, flota: Sequence[VehiculoEjecucion])
         len(flota), escenario.dias_habiles, tiempo_servicio_s=escenario.tiempo_servicio_s,
         hora_salida_s=escenario.hora_salida_s, hora_limite_servicio_s=escenario.hora_limite_servicio_s,
         capacidades=tuple(v.capacidad_kits for v in flota),
+    )
+
+
+def rutas_programadas(programacion: Programacion) -> tuple[RutaProgramada, ...]:
+    """Convierte las rutas programadas en las que se guardan: número, día, vehículo, distancia, paradas con fin de servicio en segundos enteros y kits, y carga."""
+    return tuple(
+        RutaProgramada(
+            ruta.numero, ruta.dia, ruta.vehiculo, ruta.distancia_m,
+            tuple(Parada(e.escuela, int(e.fin_servicio_s), e.kits) for e in ruta.entregas), ruta.carga,
+        )
+        for ruta in programacion.rutas
     )
 
 
@@ -94,13 +105,7 @@ class EjecutarRuteo:
         instancia = dividir_entregas(instancia)
         evaluacion = evaluar(instancia, resolver_aco(instancia, parametros))
         programacion = programar(instancia, evaluacion.rutas)
-        rutas = tuple(
-            RutaProgramada(
-                ruta.numero, ruta.dia, ruta.vehiculo, ruta.distancia_m,
-                tuple(Parada(e.escuela, int(e.fin_servicio_s), e.kits) for e in ruta.entregas), ruta.carga,
-            )
-            for ruta in programacion.rutas
-        )
+        rutas = rutas_programadas(programacion)
         ejecucion = Ejecucion(
             escenario, parametros, evaluacion.factible, sum(ruta.distancia_m for ruta in rutas),
             perf_counter() - inicio, evaluacion.incumplimientos, rutas,
