@@ -42,6 +42,16 @@ class RutaProgramada:
 
 
 @dataclass(frozen=True, slots=True)
+class VehiculoEjecucion:
+    numero: int
+    nombre: str
+    tipo: str
+    placa: str
+    conductor: str
+    capacidad_kits: int
+
+
+@dataclass(frozen=True, slots=True)
 class ViaEjecucion:
     id_ecu911: str
     descripcion: str
@@ -64,6 +74,7 @@ class Ejecucion:
     bodega: Bodega | None = None
     pendientes: tuple[Pendiente, ...] = ()
     con_capacidad: bool = True
+    flota: tuple[VehiculoEjecucion, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

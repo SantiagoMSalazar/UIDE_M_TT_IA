@@ -8,15 +8,15 @@ from rest_framework.views import APIView
 from cuentas.dominio.perfiles import Perfil
 from cuentas.presentacion.seguridad import con_perfil, perfil_de_peticion
 from ruteo.aplicacion.bodegas import BodegaInexistente, SinBodegas
-from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas
+from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas, SinVehiculosDisponibles, flota_disponible
 from ruteo.aplicacion.puertos import ErrorFuenteMatriz, EscuelasSinAcceso
 from ruteo.aplicacion.trazar_geometrias import EjecucionInexistente, obtener_visible
 from ruteo.aplicacion.vias import CorredorInexistente, EstadoInvalido
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.modelo import Escenario
 from ruteo.infraestructura.fabrica import (
-    construir_consultar_vias, construir_ejecutar_ruteo, construir_forzar_estado_via, construir_gestionar_bodegas,
-    construir_repositorio_ejecuciones, construir_trazar_geometrias,
+    construir_consultar_demanda, construir_consultar_vias, construir_ejecutar_ruteo, construir_forzar_estado_via,
+    construir_gestionar_bodegas, construir_gestionar_vehiculos, construir_repositorio_ejecuciones, construir_trazar_geometrias,
 )
 from ruteo.presentacion.serializadores import (
     SerializadorPeticion, serializar_corredor, serializar_ejecucion, serializar_estado_vias, serializar_sin_acceso,
@@ -32,21 +32,23 @@ class VistaEjecuciones(APIView):
     permission_classes = [con_perfil(Perfil.PROVEEDOR)]
     fabrica_caso_uso = staticmethod(construir_ejecutar_ruteo)
     fabrica_bodegas = staticmethod(construir_gestionar_bodegas)
+    fabrica_vehiculos = staticmethod(construir_gestionar_vehiculos)
 
     def post(self, peticion: Request) -> Response:
-        """Ejecuta ACO desde la bodega indicada o la principal y la guarda; 201 con su id, 400 si los parámetros o la bodega son inválidos, 409 sin bodegas, sin escuelas o con escuelas sin acceso y 503 sin matriz."""
+        """Ejecuta ACO con los vehículos disponibles del proveedor desde la bodega indicada o la principal y la guarda; 201 con su id, 400 si los parámetros o la bodega son inválidos, 409 sin bodegas, sin vehículos disponibles, sin escuelas o con escuelas sin acceso y 503 sin matriz."""
         serializador = SerializadorPeticion(data=peticion.data)
         if not serializador.is_valid():
             return Response(serializador.errors, status=status.HTTP_400_BAD_REQUEST)
         datos = serializador.validated_data
-        escenario = Escenario(datos["vehiculos"], datos["dias_habiles"], datos["capacidad_camion"])
         parametros = ParametrosAco(hormigas=datos["hormigas"], iteraciones=datos["iteraciones"], semilla=datos["semilla"])
         try:
             bodega = self.fabrica_bodegas().para_ejecutar(peticion.user.id, datos.get("bodega"))
-            ejecucion = self.fabrica_caso_uso().ejecutar(escenario, parametros, bodega, peticion.user.id)
+            flota = flota_disponible(self.fabrica_vehiculos().listar(peticion.user.id))
+            escenario = Escenario(dias_habiles=datos["dias_habiles"])
+            ejecucion = self.fabrica_caso_uso().ejecutar(escenario, parametros, bodega, peticion.user.id, flota)
         except BodegaInexistente as error:
             return Response({"bodega": [str(error)]}, status=status.HTTP_400_BAD_REQUEST)
-        except (SinBodegas, SinEscuelasRegistradas) as error:
+        except (SinBodegas, SinVehiculosDisponibles, SinEscuelasRegistradas) as error:
             return Response({"detalle": str(error)}, status=status.HTTP_409_CONFLICT)
         except EscuelasSinAcceso as error:
             return Response(serializar_sin_acceso(error), status=status.HTTP_409_CONFLICT)
@@ -54,6 +56,16 @@ class VistaEjecuciones(APIView):
             return Response({"detalle": str(error)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         ubicacion = reverse("ejecucion", args=[ejecucion.id])
         return Response(serializar_ejecucion(ejecucion), status=status.HTTP_201_CREATED, headers={"Location": ubicacion})
+
+
+class VistaDemanda(APIView):
+    permission_classes = [con_perfil(Perfil.PROVEEDOR, Perfil.ESPECIALISTA_TI)]
+    fabrica_caso_uso = staticmethod(construir_consultar_demanda)
+
+    def get(self, peticion: Request) -> Response:
+        """Devuelve las instituciones PAE y los kits pedidos en el ciclo."""
+        demanda = self.fabrica_caso_uso().ejecutar()
+        return Response({"instituciones": demanda.instituciones, "kits": demanda.kits})
 
 
 class VistaEjecucion(APIView):

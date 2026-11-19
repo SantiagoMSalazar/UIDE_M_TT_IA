@@ -1,10 +1,11 @@
 """Caso de uso: arma la instancia con las escuelas registradas y la matriz de OSRM, la divide por capacidad, la resuelve con ACO, la programa y guarda la ejecución."""
+from collections.abc import Sequence
 from dataclasses import replace
 from time import perf_counter
 
 from ruteo.aplicacion.puertos import (
     Ejecucion, ErrorFuenteMatriz, EscuelasSinAcceso, FuenteMatriz, Parada, RepositorioEjecuciones, RepositorioEscuelas,
-    RutaProgramada, ViaEjecucion,
+    RutaProgramada, VehiculoEjecucion, ViaEjecucion,
 )
 from ruteo.aplicacion.vias import AplicarVelocidades, Velocidades
 from ruteo.dominio.aco import ParametrosAco, resolver_aco
@@ -12,10 +13,35 @@ from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.entregas import dividir_entregas, programar
 from ruteo.dominio.evaluacion import evaluar
 from ruteo.dominio.modelo import Escenario, Instancia, Punto
+from ruteo.dominio.vehiculos import Vehiculo
 
 
 class SinEscuelasRegistradas(Exception):
     pass
+
+
+class SinVehiculosDisponibles(Exception):
+    pass
+
+
+def flota_disponible(vehiculos: Sequence[Vehiculo]) -> tuple[VehiculoEjecucion, ...]:
+    """Copia los vehículos disponibles en orden de id, numerados 1..K; sin ninguno lanza SinVehiculosDisponibles."""
+    disponibles = sorted((v for v in vehiculos if v.disponible), key=lambda v: v.id)
+    if not disponibles:
+        raise SinVehiculosDisponibles("Registra al menos un vehículo disponible antes de ejecutar.")
+    return tuple(
+        VehiculoEjecucion(numero, v.nombre, v.tipo, v.placa, v.conductor, v.capacidad_kits)
+        for numero, v in enumerate(disponibles, start=1)
+    )
+
+
+def escenario_de_flota(escenario: Escenario, flota: Sequence[VehiculoEjecucion]) -> Escenario:
+    """Escenario con un vehículo por miembro de la flota y su capacidad, con los días y horarios del escenario dado."""
+    return Escenario(
+        len(flota), escenario.dias_habiles, tiempo_servicio_s=escenario.tiempo_servicio_s,
+        hora_salida_s=escenario.hora_salida_s, hora_limite_servicio_s=escenario.hora_limite_servicio_s,
+        capacidades=tuple(v.capacidad_kits for v in flota),
+    )
 
 
 def armar_instancia(
@@ -55,9 +81,12 @@ class EjecutarRuteo:
 
     def ejecutar(
         self, escenario: Escenario, parametros: ParametrosAco, bodega: Bodega | None = None, usuario_id: int | None = None,
+        flota: tuple[VehiculoEjecucion, ...] = (),
     ) -> Ejecucion:
-        """Divide las escuelas que no caben en el camión, resuelve con ACO saliendo de la bodega a su hora (o del depósito), programa las rutas por vehículo y día y guarda la ejecución con sus kits, pendientes, estado de vías, dueño y bodega; la devuelve con su id."""
+        """Con flota, usa un vehículo por miembro con su capacidad en lugar de los del escenario; divide las escuelas que no caben, resuelve con ACO saliendo de la bodega a su hora (o del depósito), programa las rutas por vehículo y día y guarda la ejecución con sus kits, pendientes, estado de vías, dueño, bodega y flota; la devuelve con su id."""
         inicio = perf_counter()
+        if flota:
+            escenario = escenario_de_flota(escenario, flota)
         deposito = self._deposito if bodega is None else bodega.ubicacion
         if bodega is not None:
             escenario = replace(escenario, hora_salida_s=bodega.hora_salida_s)
@@ -77,6 +106,6 @@ class EjecutarRuteo:
             perf_counter() - inicio, evaluacion.incumplimientos, rutas,
             vias=tuple(ViaEjecucion(c.id_ecu911, c.descripcion, c.estado_efectivo) for c in velocidades.corredores),
             version_velocidades=velocidades.version, usuario_id=usuario_id, bodega=bodega,
-            pendientes=programacion.pendientes,
+            pendientes=programacion.pendientes, flota=tuple(flota),
         )
         return replace(ejecucion, id=self._ejecuciones.guardar(ejecucion))

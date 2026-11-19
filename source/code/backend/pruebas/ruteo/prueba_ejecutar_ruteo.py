@@ -6,15 +6,16 @@ from dataclasses import replace
 import pytest
 
 from pruebas.ruteo.prueba_vias import A, B, RepositorioViasMemoria
-from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo, SinEscuelasRegistradas
+from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo, SinEscuelasRegistradas, SinVehiculosDisponibles, flota_disponible
 from ruteo.aplicacion.puertos import (
     AplicadorVelocidades, Ejecucion, ErrorFuenteMatriz, EscuelasSinAcceso, FuenteMatriz, Institucion,
-    RepositorioEjecuciones, RepositorioEscuelas, ViaEjecucion,
+    RepositorioEjecuciones, RepositorioEscuelas, VehiculoEjecucion, ViaEjecucion,
 )
 from ruteo.aplicacion.vias import AplicarVelocidades, CalcularVelocidades
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.modelo import Escenario, Escuela, Punto
+from ruteo.dominio.vehiculos import Vehiculo
 from ruteo.dominio.vias import version_velocidades
 
 DEPOSITO = Punto(0.3517, -78.1222)
@@ -203,4 +204,53 @@ def prueba_sale_de_la_bodega_a_su_hora_y_guarda_el_dueno_y_la_bodega() -> None:
     assert resultado.escenario == Escenario(hora_salida_s=6 * 3600)
     assert [p.fin_servicio_s for p in resultado.rutas[0].paradas] == [6 * 3600 + 1800, 7 * 3600, 7 * 3600 + 1800]
     assert (resultado.usuario_id, resultado.bodega) == (7, bodega)
+    assert ejecuciones.obtener(1) == resultado
+
+
+def prueba_la_flota_son_los_vehiculos_disponibles_numerados_1_a_k_por_id() -> None:
+    """Toma solo los disponibles, los ordena por id y los numera desde 1 con su nombre, tipo, placa, conductor y capacidad."""
+    vehiculos = (
+        Vehiculo(7, "Furgón", "Furgón", "IBA-777", "Ana", 9000),
+        Vehiculo(2, "Grande", "Camión", "IBA-1234", "Juan", 15000),
+        Vehiculo(5, "Parado", "Camión", "IBA-555", "Luis", 20000, disponible=False),
+        Vehiculo(9, "Chica", "Camioneta", "IBA-999", "Eva", 6500),
+    )
+
+    assert flota_disponible(vehiculos) == (
+        VehiculoEjecucion(1, "Grande", "Camión", "IBA-1234", "Juan", 15000),
+        VehiculoEjecucion(2, "Furgón", "Furgón", "IBA-777", "Ana", 9000),
+        VehiculoEjecucion(3, "Chica", "Camioneta", "IBA-999", "Eva", 6500),
+    )
+
+
+def prueba_sin_vehiculos_disponibles_no_hay_flota() -> None:
+    """Sin vehículos, o con todos no disponibles, falla con el detalle exacto."""
+    for vehiculos in ((), (Vehiculo(1, "Parado", "Camión", "IBA-555", "Luis", 20000, disponible=False),)):
+        with pytest.raises(SinVehiculosDisponibles, match="^Registra al menos un vehículo disponible antes de ejecutar.$"):
+            flota_disponible(vehiculos)
+
+
+def prueba_con_flota_mixta_cada_ruta_lleva_a_lo_sumo_la_capacidad_de_su_vehiculo_y_guarda_la_flota() -> None:
+    """Con flota, el escenario tiene un vehículo por miembro con su capacidad, cada ruta cabe en el suyo y la ejecución guarda la copia."""
+    flota = (
+        VehiculoEjecucion(1, "Grande", "Camión", "IBA-1234", "Juan", 1000),
+        VehiculoEjecucion(2, "Chica", "Camioneta", "IBA-999", "Eva", 500),
+    )
+    escuelas = tuple(replace(e, demanda=d) for e, d in zip(ESCUELAS, (900, 450, 400)))
+    ejecuciones = RepositorioEjecucionesMemoria()
+    caso = EjecutarRuteo(RepositorioFijo(escuelas), FuenteFija(), ejecuciones, DEPOSITO, velocidades())
+
+    resultado = caso.ejecutar(
+        Escenario(vehiculos=9, dias_habiles=2, capacidad_camion=50), ParametrosAco(hormigas=3, iteraciones=5), flota=flota
+    )
+
+    assert resultado.escenario == Escenario(2, 2, capacidades=(1000, 500))
+    assert resultado.flota == flota
+    assert resultado.rutas and all(ruta.vehiculo in (1, 2) and ruta.dia <= 2 for ruta in resultado.rutas)
+    assert all(ruta.carga <= flota[ruta.vehiculo - 1].capacidad_kits for ruta in resultado.rutas)
+    assert len({(ruta.dia, ruta.vehiculo) for ruta in resultado.rutas}) == len(resultado.rutas)
+    for escuela in escuelas:
+        entregados = sum(p.kits for ruta in resultado.rutas for p in ruta.paradas if p.escuela.amie == escuela.amie)
+        pendientes = sum(p.kits_pendientes for p in resultado.pendientes if p.escuela.amie == escuela.amie)
+        assert entregados + pendientes == escuela.demanda
     assert ejecuciones.obtener(1) == resultado

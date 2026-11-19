@@ -10,9 +10,13 @@ from pruebas.ruteo.prueba_bodegas import OTAVALO, con_bodegas, gestor
 from pruebas.ruteo.prueba_ejecutar_ruteo import (
     DEPOSITO, ESCUELAS, FuenteFija, RepositorioEjecucionesMemoria, RepositorioFijo, velocidades,
 )
+from pruebas.ruteo.prueba_vehiculos import RepositorioVehiculosMemoria
 from pruebas.ruteo.prueba_vias import A, RepositorioViasMemoria
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.puertos import ErrorFuenteMatriz
+from ruteo.aplicacion.vehiculos import GestionarVehiculos
+from ruteo.dominio.modelo import Escenario
+from ruteo.dominio.vehiculos import Vehiculo
 from ruteo.presentacion.vistas import VistaEjecucion, VistaEjecuciones
 
 
@@ -23,19 +27,41 @@ class FuenteCaida(FuenteFija):
 
 
 BODEGA_IBARRA = {"id": 1, "nombre": "Bodega Ibarra", "latitud": DEPOSITO.latitud, "longitud": DEPOSITO.longitud, "hora_salida": "07:00"}
+SIN_VEHICULOS = {"detalle": "Registra al menos un vehículo disponible antes de ejecutar."}
+
+
+def flota(*vehiculos: tuple[int, int, bool]) -> RepositorioVehiculosMemoria:
+    """Guarda en memoria, en orden, los vehículos (usuario, capacidad en kits, disponible) con nombre, placa y conductor según su id."""
+    repositorio = RepositorioVehiculosMemoria()
+    for usuario_id, capacidad, disponible in vehiculos:
+        n = len(repositorio.vehiculos) + 1
+        repositorio.guardar(usuario_id, Vehiculo(None, f"Vehículo {n}", "Camión", f"IBA-{1000 + n}", f"Conductor {n}", capacidad, disponible))
+    return repositorio
+
+
+def json_flota(*numeros_ids_capacidades: tuple[int, int, int]) -> list[dict]:
+    """JSON de la flota de una ejecución con los vehículos (número, id de origen, capacidad) creados por `flota`."""
+    return [
+        {"numero": numero, "nombre": f"Vehículo {i}", "tipo": "Camión", "placa": f"IBA-{1000 + i}", "conductor": f"Conductor {i}", "capacidad_kits": c}
+        for numero, i, c in numeros_ids_capacidades
+    ]
 
 
 def ejecutar(
     cuerpo: dict, escuelas=ESCUELAS, fuente=None, ejecuciones=None, vias=None, bodegas=None, perfil=Perfil.PROVEEDOR,
-    usuario_id: int = 1,
+    usuario_id: int = 1, vehiculos=None,
 ):
-    """Invoca la vista con adaptadores falsos y, si no se dan bodegas, la Bodega Ibarra del usuario 1 a las 07:00."""
+    """Invoca la vista con adaptadores falsos y, si no se dan, la Bodega Ibarra del usuario 1 a las 07:00 y tres vehículos suyos de 15000 kits."""
     caso = EjecutarRuteo(
         RepositorioFijo(escuelas), fuente or FuenteFija(), ejecuciones or RepositorioEjecucionesMemoria(), DEPOSITO,
         velocidades(vias),
     )
     repositorio = con_bodegas((1, "Bodega Ibarra", DEPOSITO, 7 * 3600)) if bodegas is None else bodegas
-    vista = VistaEjecuciones.as_view(fabrica_caso_uso=lambda: caso, fabrica_bodegas=lambda: gestor(repositorio))
+    vehiculos = flota(*[(1, 15000, True)] * 3) if vehiculos is None else vehiculos
+    vista = VistaEjecuciones.as_view(
+        fabrica_caso_uso=lambda: caso, fabrica_bodegas=lambda: gestor(repositorio),
+        fabrica_vehiculos=lambda: GestionarVehiculos(vehiculos),
+    )
     peticion = APIRequestFactory().post("/api/ruteo/ejecuciones/", cuerpo, format="json")
     return vista(autenticar(peticion, perfil, usuario_id))
 
@@ -65,7 +91,8 @@ def prueba_responde_201_con_id_rutas_cronograma_y_paradas() -> None:
     ejecuciones = RepositorioEjecucionesMemoria()
     escuelas = tuple(replace(escuela, demanda=100 * i) for i, escuela in enumerate(ESCUELAS, 1))
     respuesta = ejecutar(
-        {"capacidad_camion": 600, "hormigas": 2, "iteraciones": 3, "semilla": 7}, escuelas=escuelas, ejecuciones=ejecuciones
+        {"hormigas": 2, "iteraciones": 3, "semilla": 7}, escuelas=escuelas, ejecuciones=ejecuciones,
+        vehiculos=flota(*[(1, 600, True)] * 3),
     )
 
     assert respuesta.status_code == 201
@@ -79,7 +106,7 @@ def prueba_responde_201_con_id_rutas_cronograma_y_paradas() -> None:
     assert datos["parametros"] == {
         "vehiculos": 3,
         "dias_habiles": 10,
-        "capacidad_camion": 600,
+        "capacidad_camion": None,
         "hormigas": 2,
         "iteraciones": 3,
         "semilla": 7,
@@ -94,39 +121,86 @@ def prueba_responde_201_con_id_rutas_cronograma_y_paradas() -> None:
     assert set(ruta) == {"numero", "dia", "vehiculo", "distancia_km", "carga", "paradas"}
     assert set(ruta["paradas"][0]) == {"amie", "nombre", "latitud", "longitud", "fin_servicio", "kits"}
     assert datos["pendientes"] == []
+    assert datos["flota"] == json_flota((1, 1, 600), (2, 2, 600), (3, 3, 600))
     assert datos["duracion_s"] >= 0
 
 
-def prueba_responde_400_por_campo_si_la_capacidad_es_menor_a_1_sin_ejecutar() -> None:
-    """Una capacidad de 0 o negativa se rechaza en el campo capacidad_camion y no se guarda nada."""
+def prueba_usa_los_vehiculos_disponibles_del_proveedor_numerados_por_id() -> None:
+    """Toma solo los vehículos disponibles del proveedor, en orden de id: la flota los numera 1..K y el escenario lleva sus capacidades."""
     ejecuciones = RepositorioEjecucionesMemoria()
+    vehiculos = flota((1, 15000, True), (2, 9000, True), (1, 20000, False), (1, 6500, True))
 
-    for capacidad in (0, -5):
-        respuesta = ejecutar({"capacidad_camion": capacidad}, ejecuciones=ejecuciones)
-        assert respuesta.status_code == 400
-        assert respuesta.data == {"capacidad_camion": ["Asegúrese de que este valor es mayor o igual a 1."]}
-    assert ejecuciones.ejecuciones == {}
+    datos = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones, vehiculos=vehiculos).data
+
+    assert datos["flota"] == json_flota((1, 1, 15000), (2, 4, 6500))
+    assert (datos["parametros"]["vehiculos"], datos["parametros"]["capacidad_camion"]) == (2, None)
+    assert ejecuciones.obtener(1).escenario == Escenario(2, 10, capacidades=(15000, 6500))
+    assert {ruta["vehiculo"] for ruta in datos["rutas"]} <= {1, 2}
 
 
-def prueba_la_capacidad_vale_15000_por_defecto_e_ignora_el_maximo_de_escuelas() -> None:
-    """Sin capacidad usa 15000 kits; max_escuelas_por_ruta se ignora aunque sea inválido y no aparece en los parámetros."""
+def prueba_ignora_vehiculos_capacidad_y_maximo_de_escuelas_del_cuerpo_aunque_sean_invalidos() -> None:
+    """vehiculos, capacidad_camion y max_escuelas_por_ruta no se validan ni se usan: manda la flota."""
     ejecuciones = RepositorioEjecucionesMemoria()
+    cuerpo = {"vehiculos": 0, "capacidad_camion": -5, "max_escuelas_por_ruta": 0, "hormigas": 2, "iteraciones": 2}
 
-    respuesta = ejecutar({"max_escuelas_por_ruta": 0, "hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones)
+    respuesta = ejecutar(cuerpo, ejecuciones=ejecuciones, vehiculos=flota((1, 700, True)))
 
     assert respuesta.status_code == 201
     assert set(respuesta.data["parametros"]) == {"vehiculos", "dias_habiles", "capacidad_camion", "hormigas", "iteraciones", "semilla"}
-    assert respuesta.data["parametros"]["capacidad_camion"] == 15000
-    assert ejecuciones.obtener(1).escenario.capacidad_camion == 15000
+    assert (respuesta.data["parametros"]["vehiculos"], respuesta.data["parametros"]["capacidad_camion"]) == (1, None)
+    assert ejecuciones.obtener(1).escenario == Escenario(1, 10, capacidades=(700,))
+
+
+def prueba_sin_vehiculos_disponibles_responde_409_sin_ejecutar() -> None:
+    """Sin vehículos, con todos no disponibles o con solo los de otro proveedor responde 409 con el detalle exacto y no guarda nada."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+
+    for vehiculos in (flota(), flota((1, 15000, False)), flota((2, 15000, True))):
+        respuesta = ejecutar({}, ejecuciones=ejecuciones, vehiculos=vehiculos)
+        assert (respuesta.status_code, respuesta.data) == (409, SIN_VEHICULOS)
+    assert ejecuciones.ejecuciones == {}
+
+
+def prueba_sin_bodega_ni_vehiculos_responde_primero_el_409_de_bodega() -> None:
+    """Si faltan la bodega y los vehículos, el 409 es el de la bodega."""
+    respuesta = ejecutar({}, bodegas=con_bodegas(), vehiculos=flota())
+
+    assert (respuesta.status_code, respuesta.data) == (409, {"detalle": "Registra tu bodega antes de ejecutar."})
+
+
+def prueba_con_flota_mixta_cada_ruta_cabe_en_su_vehiculo_de_la_flota() -> None:
+    """Con capacidades 1000 y 500, cada ruta lleva a lo sumo la capacidad del vehículo cuyo número indica, uno por día."""
+    escuelas = tuple(replace(e, demanda=d) for e, d in zip(ESCUELAS, (900, 450, 400)))
+
+    datos = ejecutar(
+        {"dias_habiles": 2, "hormigas": 3, "iteraciones": 5}, escuelas=escuelas, vehiculos=flota((1, 1000, True), (1, 500, True))
+    ).data
+
+    capacidades = {v["numero"]: v["capacidad_kits"] for v in datos["flota"]}
+    assert capacidades == {1: 1000, 2: 500}
+    assert datos["rutas"] and all(ruta["carga"] <= capacidades[ruta["vehiculo"]] for ruta in datos["rutas"])
+    assert len({(ruta["dia"], ruta["vehiculo"]) for ruta in datos["rutas"]}) == len(datos["rutas"])
+
+
+def prueba_la_flota_de_la_ejecucion_no_cambia_al_editar_o_borrar_el_vehiculo() -> None:
+    """La ejecución guarda una copia: editar o borrar después el vehículo no cambia su consulta."""
+    ejecuciones, vehiculos = RepositorioEjecucionesMemoria(), flota((1, 15000, True), (1, 9000, True))
+    creada = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones, vehiculos=vehiculos).data
+
+    gestor_vehiculos = GestionarVehiculos(vehiculos)
+    gestor_vehiculos.actualizar(1, 1, Vehiculo(None, "Otro", "Furgón", "XYZ-999", "Otra", 500, False))
+    gestor_vehiculos.eliminar(1, 2)
+
+    assert consultar(1, ejecuciones).data["flota"] == creada["flota"] == json_flota((1, 1, 15000), (2, 2, 9000))
 
 
 def prueba_la_escuela_dividida_sale_en_varias_rutas_y_lo_que_no_cabe_en_pendientes_por_amie() -> None:
-    """Con un vehículo y un día la escuela de 900 kits va en partes de 400 y lo que no entra queda pendiente con nombre, ordenado por AMIE."""
+    """Con un vehículo de 400 kits y un día la escuela de 900 kits va en partes de 400 y lo que no entra queda pendiente con nombre, ordenado por AMIE."""
     ejecuciones = RepositorioEjecucionesMemoria()
     escuelas = (replace(ESCUELAS[0], demanda=300), replace(ESCUELAS[1], demanda=900), replace(ESCUELAS[2], demanda=50))
-    cuerpo = {"vehiculos": 1, "dias_habiles": 1, "capacidad_camion": 400, "hormigas": 2, "iteraciones": 3}
+    cuerpo = {"dias_habiles": 1, "hormigas": 2, "iteraciones": 3}
 
-    datos = ejecutar(cuerpo, escuelas=escuelas, ejecuciones=ejecuciones).data
+    datos = ejecutar(cuerpo, escuelas=escuelas, ejecuciones=ejecuciones, vehiculos=flota((1, 400, True))).data
 
     assert len(datos["rutas"]) == 1
     ruta = datos["rutas"][0]
@@ -149,28 +223,40 @@ def prueba_una_ejecucion_anterior_a_la_capacidad_responde_capacidad_carga_y_kits
     rutas = tuple(
         replace(ruta, carga=None, paradas=tuple(replace(p, kits=None) for p in ruta.paradas)) for ruta in guardada.rutas
     )
-    ejecuciones.ejecuciones[1] = replace(guardada, rutas=rutas, con_capacidad=False, pendientes=())
+    ejecuciones.ejecuciones[1] = replace(guardada, rutas=rutas, con_capacidad=False, pendientes=(), flota=())
 
     datos = consultar(1, ejecuciones).data
 
     assert datos["parametros"] == {**creada["parametros"], "capacidad_camion": None}
     assert [ruta["carga"] for ruta in datos["rutas"]] == [None] * len(rutas)
     assert {p["kits"] for ruta in datos["rutas"] for p in ruta["paradas"]} == {None}
-    assert datos["pendientes"] == []
+    assert (datos["pendientes"], datos["flota"]) == ([], [])
+
+
+def prueba_una_ejecucion_anterior_a_la_flota_responde_flota_vacia_y_conserva_sus_parametros() -> None:
+    """Una ejecución sin flota guardada responde flota [] con sus vehículos y su capacidad del camión de entonces."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+    creada = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones).data
+    ejecuciones.ejecuciones[1] = replace(ejecuciones.obtener(1), escenario=Escenario(2, 10, 300), flota=())
+
+    datos = consultar(1, ejecuciones).data
+
+    assert datos["flota"] == []
+    assert datos["parametros"] == {**creada["parametros"], "vehiculos": 2, "capacidad_camion": 300}
 
 
 def prueba_responde_400_con_parametros_invalidos() -> None:
-    """Rechaza valores menores a 1 y presupuestos de iteraciones demasiado grandes."""
-    respuesta = ejecutar({"vehiculos": 0, "iteraciones": 5000})
+    """Rechaza días menores a 1 y presupuestos de iteraciones demasiado grandes."""
+    respuesta = ejecutar({"dias_habiles": 0, "iteraciones": 5000})
 
     assert respuesta.status_code == 400
-    assert set(respuesta.data) == {"vehiculos", "iteraciones"}
+    assert set(respuesta.data) == {"dias_habiles", "iteraciones"}
 
 
 def prueba_get_devuelve_el_mismo_json_que_el_post() -> None:
     """La consulta por id responde 200 con el mismo cuerpo que la creación."""
     ejecuciones = RepositorioEjecucionesMemoria()
-    creada = ejecutar({"capacidad_camion": 2, "hormigas": 2, "iteraciones": 3}, ejecuciones=ejecuciones)
+    creada = ejecutar({"hormigas": 2, "iteraciones": 3}, ejecuciones=ejecuciones, vehiculos=flota((1, 500, True), (1, 800, True)))
 
     respuesta = consultar(creada.data["id"], ejecuciones)
 
@@ -229,7 +315,7 @@ def prueba_get_incluye_la_version_de_velocidades_y_el_estado_de_cada_corredor() 
 
     assert set(datos) == {
         "id", "factible", "incumplimientos", "distancia_total_km", "duracion_s", "parametros", "rutas",
-        "version_velocidades", "vias", "bodega", "pendientes",
+        "version_velocidades", "vias", "bodega", "pendientes", "flota",
     }
     assert datos["version_velocidades"] == ejecuciones.obtener(1).version_velocidades != ""
     assert datos["vias"] == [
