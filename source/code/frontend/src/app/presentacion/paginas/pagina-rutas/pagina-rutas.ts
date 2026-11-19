@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { RepositorioBodegas } from '../../../aplicacion/repositorio-bodegas';
+import { RepositorioConfiguracion } from '../../../aplicacion/repositorio-configuracion';
 import { RepositorioEjecuciones } from '../../../aplicacion/repositorio-ejecuciones';
 import { RepositorioVehiculos } from '../../../aplicacion/repositorio-vehiculos';
 import { RepositorioVias } from '../../../aplicacion/repositorio-vias';
@@ -28,6 +29,7 @@ export class PaginaRutas {
   private readonly repositorioVias = inject(RepositorioVias);
   private readonly repositorioBodegas = inject(RepositorioBodegas);
   private readonly repositorioVehiculos = inject(RepositorioVehiculos);
+  private readonly repositorioConfiguracion = inject(RepositorioConfiguracion);
   private readonly router = inject(Router);
   private readonly usuario = inject(ServicioSesion).usuario;
   readonly id = input<string>();
@@ -36,6 +38,7 @@ export class PaginaRutas {
   protected readonly esProveedor = computed(() => this.usuario()?.rol === 'proveedor');
   protected readonly bodegas = signal<Bodega[]>([]);
   protected readonly vehiculos = signal<Vehiculo[] | null>(null);
+  protected readonly diasHabiles = signal<number | null>(null);
   protected readonly formularioAvisaSinFlota = computed(() => {
     const vehiculos = this.vehiculos();
     return vehiculos !== null && disponibles(vehiculos).length === 0;
@@ -57,12 +60,13 @@ export class PaginaRutas {
     (this.ejecucion()?.rutas ?? []).filter((ruta) => this.dia() === null || ruta.dia === this.dia()),
   );
 
-  /** Carga el estado de las vías, las bodegas y la flota del proveedor, y abre la ejecución de la URL cada vez que cambia su id. */
+  /** Carga el estado de las vías, las bodegas, la flota y los días hábiles vigentes del proveedor, y abre la ejecución de la URL cada vez que cambia su id. */
   constructor() {
     this.cargarVias();
     if (this.esProveedor()) {
       this.cargarBodegas();
       this.cargarVehiculos();
+      this.cargarDiasHabiles();
     }
     effect(() => {
       const id = this.id();
@@ -130,6 +134,14 @@ export class PaginaRutas {
     this.repositorioVehiculos.listar().subscribe({
       next: (vehiculos) => this.vehiculos.set(vehiculos),
       error: () => this.vehiculos.set(null),
+    });
+  }
+
+  /** Consulta los días hábiles de la configuración vigente para mostrar el ciclo; si falla, no lo muestra. */
+  private cargarDiasHabiles(): void {
+    this.repositorioConfiguracion.obtener().subscribe({
+      next: (configuracion) => this.diasHabiles.set(configuracion.dias_habiles),
+      error: () => this.diasHabiles.set(null),
     });
   }
 
