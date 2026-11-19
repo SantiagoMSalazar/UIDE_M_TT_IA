@@ -3,6 +3,7 @@ from django.urls import path
 
 from ruteo.presentacion.vistas import VistaEjecucion, VistaEjecuciones, VistaForzadoVia, VistaGeometrias, VistaVias
 from ruteo.presentacion.vistas_bodegas import VistaBodega, VistaBodegaPrincipal, VistaBodegas, VistaVerificacionBodega
+from ruteo.presentacion.vistas_vehiculos import VistaVehiculo, VistaVehiculos
 
 urlpatterns = [
     path("ejecuciones/", VistaEjecuciones.as_view(), name="ejecuciones"),
@@ -14,4 +15,6 @@ urlpatterns = [
     path("bodegas/verificacion/", VistaVerificacionBodega.as_view(), name="verificacion_bodega"),
     path("bodegas/<int:bodega_id>/", VistaBodega.as_view(), name="bodega"),
     path("bodegas/<int:bodega_id>/principal/", VistaBodegaPrincipal.as_view(), name="bodega_principal"),
+    path("vehiculos/", VistaVehiculos.as_view(), name="vehiculos"),
+    path("vehiculos/<int:vehiculo_id>/", VistaVehiculo.as_view(), name="vehiculo"),
 ]

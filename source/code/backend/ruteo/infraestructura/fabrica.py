@@ -13,6 +13,7 @@ from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.importar_instituciones import ImportarInstituciones
 from ruteo.aplicacion.puertos import FuenteMatriz, RepositorioEjecuciones, RepositorioEscuelas, ResolvedorReferencia
 from ruteo.aplicacion.trazar_geometrias import TrazarGeometrias
+from ruteo.aplicacion.vehiculos import GestionarVehiculos
 from ruteo.aplicacion.vias import AplicarVelocidades, CalcularVelocidades, ConsultarVias, ForzarEstadoVia, TrazarCorredores
 from ruteo.dominio.bodegas import Rectangulo
 from ruteo.dominio.modelo import Punto
@@ -25,6 +26,7 @@ from ruteo.infraestructura.red_vial_osrm import RedVialOsrm
 from ruteo.infraestructura.repositorio_bodegas import RepositorioBodegasPostgres
 from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
 from ruteo.infraestructura.repositorio_escuelas import RepositorioEscuelasPostgres
+from ruteo.infraestructura.repositorio_vehiculos import RepositorioVehiculosPostgres
 from ruteo.infraestructura.repositorio_vias import RepositorioViasPostgres
 from ruteo.infraestructura.resolvedor_ortools import ResolvedorOrTools
 
@@ -107,6 +109,12 @@ def construir_gestionar_bodegas() -> GestionarBodegas:
         repositorio, RedVialOsrm(cliente_osrm()), imbabura, settings.RUTEO_BODEGA_DISTANCIA_MAXIMA_RED_M,
         repositorio.en_exclusiva,
     )
+
+
+def construir_gestionar_vehiculos() -> GestionarVehiculos:
+    """Arma la flota sobre PostgreSQL, con cada cambio en una transacción exclusiva por proveedor."""
+    repositorio = RepositorioVehiculosPostgres()
+    return GestionarVehiculos(repositorio, repositorio.en_exclusiva)
 
 
 def construir_trazar_corredores() -> TrazarCorredores:
