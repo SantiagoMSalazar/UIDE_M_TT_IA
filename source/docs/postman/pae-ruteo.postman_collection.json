@@ -624,8 +624,8 @@
               "  pm.response.to.have.status(200);",
               "  const cuerpo = pm.response.json();",
               "  pm.expect(cuerpo).to.have.keys('actualizado', 'aviso', 'antiguedad_s', 'corredores');",
-              "  pm.expect(cuerpo.corredores).to.have.lengthOf(16);",
-              "  pm.expect(cuerpo.corredores[0]).to.have.keys('id', 'descripcion', 'estado_oficial', 'estado_forzado', 'estado_efectivo', 'observaciones', 'consultado_en', 'geometria');",
+              "  pm.expect(cuerpo.corredores).to.have.lengthOf(80);",
+              "  pm.expect(cuerpo.corredores[0]).to.have.keys('id', 'descripcion', 'provincia', 'estado_oficial', 'estado_forzado', 'estado_efectivo', 'observaciones', 'consultado_en', 'geometria');",
               "  pm.collectionVariables.set('corredorId', cuerpo.corredores[0].id);",
               "});"
             ]
@@ -659,6 +659,7 @@
               "  pm.response.to.have.status(200);",
               "  pm.expect(pm.response.json().estado_forzado).to.eql('CERRADA');",
               "  pm.expect(pm.response.json().estado_efectivo).to.eql('CERRADA');",
+              "  pm.expect(pm.response.json().provincia).to.be.a('string').and.not.empty;",
               "});"
             ]
           }
