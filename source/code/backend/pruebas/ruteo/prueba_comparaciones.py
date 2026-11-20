@@ -24,10 +24,10 @@ from ruteo.dominio.modelo import Escenario, Instancia, Punto
 PUBLICABLES = ParametrosAco(hormigas=30, iteraciones=200, alfa=1.5, beta=3.0, rho=0.1, p_mejor=0.2)
 DEPOSITO_COMPARACION = Punto(0.36, -78.13)
 RUTAS_ACO = (
-    RutaProgramada(1, 1, 1, 60000.0, (Parada(ESCUELAS[1], 27000, 40), Parada(ESCUELAS[0], 28800, 60)), 100),
-    RutaProgramada(2, 1, 2, 40000.0, (Parada(ESCUELAS[2], 27000, 30),), 30),
+    RutaProgramada(1, 1, 1, 60000.0, (Parada(ESCUELAS[1], 27000, 40), Parada(ESCUELAS[0], 28800, 60)), 100, 25200),
+    RutaProgramada(2, 1, 2, 40000.0, (Parada(ESCUELAS[2], 27000, 30),), 30, 25800),
 )
-RUTAS_ORTOOLS = (RutaProgramada(1, 1, 1, 105000.0, (Parada(ESCUELAS[0], 27000, 60),), 60),)
+RUTAS_ORTOOLS = (RutaProgramada(1, 1, 1, 105000.0, (Parada(ESCUELAS[0], 27000, 60),), 60, 25200),)
 
 
 def resultado(algoritmo: str, semilla: int | None, km: float, ventana: float = 100.0, segundos: float = 1.0, rutas=()) -> Resultado:
@@ -97,7 +97,7 @@ class ReferenciaUnaRuta(ReferenciaFija):
 
 
 def prueba_cada_corrida_lleva_su_ventana_y_sus_rutas_programadas_con_fin_de_servicio_y_kits() -> None:
-    """Con 10 min por tramo y 20 de servicio desde las 7:30 la ruta termina a las 7:50, 8:20 y 8:50; con límite 8:20 quedan 2 de 3."""
+    """Con 10 min por tramo y 20 de servicio desde las 7:30 la ruta sale a las 7:20 y termina a las 7:50, 8:20 y 8:50; con límite 8:20 quedan 2 de 3."""
     escuelas = tuple(replace(e, demanda=10) for e in ESCUELAS)
     caso = CompararAlgoritmos(RepositorioFijo(escuelas), FuenteFija(), ReferenciaUnaRuta(), DEPOSITO, velocidades())
 
@@ -106,7 +106,7 @@ def prueba_cada_corrida_lleva_su_ventana_y_sus_rutas_programadas_con_fin_de_serv
     ortools = comparacion.ortools
     assert ortools.ventana_pct == pytest.approx(200 / 3)
     assert ortools.rutas_programadas == (
-        RutaProgramada(1, 1, 1, 20000.0, tuple(Parada(e, fin, 10) for e, fin in zip(escuelas, (28200, 30000, 31800))), 30),
+        RutaProgramada(1, 1, 1, 20000.0, tuple(Parada(e, fin, 10) for e, fin in zip(escuelas, (28200, 30000, 31800))), 30, 26400),
     )
     assert all(r.rutas_programadas for r in (comparacion.clarke_wright, *comparacion.aco, *comparacion.gwo))
 

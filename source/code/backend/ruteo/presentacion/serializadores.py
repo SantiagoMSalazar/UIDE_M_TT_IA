@@ -15,10 +15,6 @@ class SerializadorPeticion(serializers.Serializer):
     bodega = serializers.IntegerField(required=False)
 
 
-class SerializadorDiasHabiles(serializers.Serializer):
-    dias_habiles = serializers.IntegerField()
-
-
 class SerializadorPunto(serializers.Serializer):
     latitud = serializers.FloatField(min_value=-90, max_value=90)
     longitud = serializers.FloatField(min_value=-180, max_value=180)
@@ -37,9 +33,29 @@ class SerializadorBodega(SerializadorPunto):
     hora_salida = HoraEstricta(input_formats=["%H:%M"])
 
 
-def hora(segundos: int) -> str:
-    """Convierte segundos desde las 00:00 en HH:MM."""
-    return f"{segundos // 3600:02d}:{segundos % 3600 // 60:02d}"
+FORMATO_HORA = {"invalid": "Usa el formato HH:MM.", "null": "Usa el formato HH:MM."}
+
+
+class SerializadorConfiguracion(serializers.Serializer):
+    dias_habiles = serializers.IntegerField(required=False)
+    hora_inicio_visita = HoraEstricta(input_formats=["%H:%M"], required=False, error_messages=FORMATO_HORA)
+    hora_fin_visita = HoraEstricta(input_formats=["%H:%M"], required=False, error_messages=FORMATO_HORA)
+
+    def validate(self, datos: dict) -> dict:
+        """Exige al menos un campo; sin ninguno responde, como antes, el 400 de campo requerido en dias_habiles."""
+        if not datos:
+            raise serializers.ValidationError({"dias_habiles": [self.fields["dias_habiles"].error_messages["required"]]})
+        return datos
+
+
+def segundos(valor) -> int | None:
+    """Convierte una hora (datetime.time) en segundos desde las 00:00, o None si no hay."""
+    return None if valor is None else valor.hour * 3600 + valor.minute * 60
+
+
+def hora(segundos: int | None) -> str | None:
+    """Convierte segundos desde las 00:00 en HH:MM, o None si no hay."""
+    return None if segundos is None else f"{segundos // 3600:02d}:{segundos % 3600 // 60:02d}"
 
 
 def serializar_bodega(bodega: Bodega | None, con_principal: bool = True) -> dict | None:
@@ -54,11 +70,13 @@ def serializar_bodega(bodega: Bodega | None, con_principal: bool = True) -> dict
 
 
 def serializar_configuracion(configuracion: Configuracion) -> dict:
-    """Convierte la configuración vigente en JSON con los días hábiles, los parámetros de ACO con su semilla y la comparación de origen."""
+    """Convierte la configuración vigente en JSON con los días hábiles, los parámetros de ACO con su semilla, la comparación de origen y el horario de visita HH:MM."""
     return {
         "dias_habiles": configuracion.dias_habiles,
         "aco": serializar_aco(configuracion.aco),
         "comparacion": configuracion.comparacion,
+        "hora_inicio_visita": hora(configuracion.hora_inicio_visita_s),
+        "hora_fin_visita": hora(configuracion.hora_fin_visita_s),
     }
 
 
@@ -71,7 +89,7 @@ def serializar_aco(aco: ParametrosAco) -> dict:
 
 
 def serializar_rutas(rutas: Sequence[RutaProgramada]) -> list[dict]:
-    """Convierte las rutas en JSON con número, día, vehículo, kilómetros, carga y paradas con coordenadas, fin de servicio HH:MM y kits."""
+    """Convierte las rutas en JSON con número, día, vehículo, kilómetros, carga, salida HH:MM (null en las guardadas antes) y paradas con coordenadas, fin de servicio HH:MM y kits."""
     return [
         {
             "numero": ruta.numero,
@@ -79,6 +97,7 @@ def serializar_rutas(rutas: Sequence[RutaProgramada]) -> list[dict]:
             "vehiculo": ruta.vehiculo,
             "distancia_km": round(ruta.distancia_m / 1000, 3),
             "carga": ruta.carga,
+            "salida": hora(ruta.salida_s),
             "paradas": [
                 {
                     "amie": parada.escuela.amie,
@@ -138,8 +157,8 @@ def serializar_sin_acceso(error: EscuelasSinAcceso) -> dict:
 
 
 def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
-    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM, cada ruta con su día, vehículo, carga y kits por parada, los pendientes por AMIE, el estado de vías, la bodega y la flota usados; con flota la capacidad del camión es null."""
-    escenario, parametros = ejecucion.escenario, ejecucion.parametros
+    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM, el horario de visita (null en las anteriores), cada ruta con su día, vehículo, carga, salida y kits por parada, los pendientes por AMIE, el estado de vías, la bodega y la flota usados; con flota la capacidad del camión es null."""
+    escenario, parametros, horario = ejecucion.escenario, ejecucion.parametros, ejecucion.con_horario
     return {
         "id": ejecucion.id,
         "factible": ejecucion.factible,
@@ -153,6 +172,8 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
             "hormigas": parametros.hormigas,
             "iteraciones": parametros.iteraciones,
             "semilla": parametros.semilla,
+            "hora_inicio_visita": hora(escenario.hora_inicio_visita_s) if horario else None,
+            "hora_fin_visita": hora(escenario.hora_limite_servicio_s) if horario else None,
         },
         "rutas": serializar_rutas(ejecucion.rutas),
         "pendientes": [

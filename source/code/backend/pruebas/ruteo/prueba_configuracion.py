@@ -6,9 +6,12 @@ import pytest
 from ruteo.aplicacion.configuracion import GestionarConfiguracion
 from ruteo.aplicacion.puertos import RepositorioConfiguracion
 from ruteo.dominio.aco import ParametrosAco
-from ruteo.dominio.configuracion import Configuracion, ConfiguracionInvalida
+from ruteo.dominio.configuracion import Configuracion, ConfiguracionInvalida, escenario_vigente
+from ruteo.dominio.modelo import Escenario
 
 DIAS_FUERA_DE_RANGO = "Los días hábiles deben estar entre 1 y 60."
+HORARIO_INVERTIDO = "El fin del horario debe ser posterior al inicio."
+SIETE_Y_MEDIA, DIECISEIS = 7 * 3600 + 30 * 60, 16 * 3600
 
 
 class RepositorioConfiguracionMemoria(RepositorioConfiguracion):
@@ -63,7 +66,7 @@ def prueba_sin_configuracion_guardada_la_vigente_son_15_dias_parametros_aco_y_si
 
     configuracion = GestionarConfiguracion(repositorio).obtener()
 
-    assert configuracion == Configuracion(15, ParametrosAco(), None)
+    assert configuracion == Configuracion(15, ParametrosAco(), None, SIETE_Y_MEDIA, DIECISEIS)
     assert configuracion.aco.semilla == 0
     assert repositorio.configuracion is None
 
@@ -76,12 +79,12 @@ def prueba_obtener_devuelve_la_guardada() -> None:
 
 
 @pytest.mark.parametrize("dias", [1, 15, 20, 60])
-def prueba_fijar_dias_habiles_guarda_y_conserva_aco_y_comparacion(dias: int) -> None:
+def prueba_cambiar_dias_habiles_guarda_y_conserva_aco_y_comparacion(dias: int) -> None:
     """Los días entre 1 y 60 se guardan sin tocar los parámetros de ACO ni la comparación de origen."""
     aco = ParametrosAco(hormigas=30, iteraciones=200)
     repositorio = RepositorioConfiguracionMemoria(Configuracion(15, aco, 4))
 
-    configuracion = GestionarConfiguracion(repositorio).fijar_dias_habiles(dias)
+    configuracion = GestionarConfiguracion(repositorio).cambiar(dias_habiles=dias)
 
     assert configuracion == repositorio.configuracion == Configuracion(dias, aco, 4)
 
@@ -92,10 +95,54 @@ def prueba_dias_fuera_de_1_a_60_se_rechazan_sin_guardar(dias: int) -> None:
     repositorio = RepositorioConfiguracionMemoria()
 
     with pytest.raises(ConfiguracionInvalida) as error:
-        GestionarConfiguracion(repositorio).fijar_dias_habiles(dias)
+        GestionarConfiguracion(repositorio).cambiar(dias_habiles=dias)
 
     assert (error.value.campo, str(error.value)) == ("dias_habiles", DIAS_FUERA_DE_RANGO)
     assert repositorio.configuracion is None
+
+
+@pytest.mark.parametrize(("cambios", "esperada"), [
+    ({"hora_inicio_visita_s": 8 * 3600}, Configuracion(20, ParametrosAco(hormigas=30), 4, 8 * 3600, DIECISEIS)),
+    ({"hora_fin_visita_s": 15 * 3600}, Configuracion(20, ParametrosAco(hormigas=30), 4, SIETE_Y_MEDIA, 15 * 3600)),
+    ({"hora_inicio_visita_s": 0, "hora_fin_visita_s": 60}, Configuracion(20, ParametrosAco(hormigas=30), 4, 0, 60)),
+    (
+        {"dias_habiles": 30, "hora_inicio_visita_s": 6 * 3600, "hora_fin_visita_s": 17 * 3600},
+        Configuracion(30, ParametrosAco(hormigas=30), 4, 6 * 3600, 17 * 3600),
+    ),
+])
+def prueba_cambiar_el_horario_lo_combina_con_el_vigente_y_conserva_lo_demas(cambios: dict, esperada: Configuracion) -> None:
+    """Cada campo dado reemplaza al vigente; los que faltan, ACO y la comparación se conservan."""
+    repositorio = RepositorioConfiguracionMemoria(Configuracion(20, ParametrosAco(hormigas=30), 4))
+
+    configuracion = GestionarConfiguracion(repositorio).cambiar(**cambios)
+
+    assert configuracion == repositorio.configuracion == esperada
+
+
+@pytest.mark.parametrize("cambios", [
+    {"hora_inicio_visita_s": DIECISEIS},
+    {"hora_inicio_visita_s": 17 * 3600},
+    {"hora_fin_visita_s": SIETE_Y_MEDIA},
+    {"hora_fin_visita_s": 7 * 3600},
+    {"hora_inicio_visita_s": 10 * 3600, "hora_fin_visita_s": 9 * 3600},
+    {"dias_habiles": 30, "hora_inicio_visita_s": 9 * 3600, "hora_fin_visita_s": 9 * 3600},
+])
+def prueba_un_inicio_igual_o_posterior_al_fin_se_rechaza_sin_guardar(cambios: dict) -> None:
+    """Si, combinado con el vigente, el inicio no es anterior al fin, lanza ConfiguracionInvalida en hora_fin_visita y no guarda nada."""
+    repositorio = RepositorioConfiguracionMemoria(Configuracion(20))
+
+    with pytest.raises(ConfiguracionInvalida) as error:
+        GestionarConfiguracion(repositorio).cambiar(**cambios)
+
+    assert (error.value.campo, str(error.value)) == ("hora_fin_visita", HORARIO_INVERTIDO)
+    assert repositorio.configuracion == Configuracion(20)
+
+
+def prueba_el_escenario_vigente_lleva_los_dias_y_el_horario_de_la_configuracion() -> None:
+    """El escenario de una ejecución o comparación toma los días, el inicio y el fin (límite de servicio) vigentes."""
+    escenario = escenario_vigente(Configuracion(12, hora_inicio_visita_s=8 * 3600, hora_fin_visita_s=15 * 3600))
+
+    assert escenario == Escenario(dias_habiles=12, hora_inicio_visita_s=8 * 3600, hora_limite_servicio_s=15 * 3600)
 
 
 def prueba_publicar_aco_guarda_los_seis_parametros_con_semilla_0_y_la_comparacion() -> None:
@@ -107,6 +154,15 @@ def prueba_publicar_aco_guarda_los_seis_parametros_con_semilla_0_y_la_comparacio
 
     esperada = Configuracion(20, ParametrosAco(hormigas=30, iteraciones=250, alfa=1.5, beta=3.0, rho=0.1, p_mejor=0.2), 7)
     assert configuracion == repositorio.configuracion == esperada
+
+
+def prueba_publicar_conserva_el_horario_de_visita() -> None:
+    """Publicar ACO no toca el inicio ni el fin del horario vigente."""
+    repositorio = RepositorioConfiguracionMemoria(Configuracion(20, ParametrosAco(), None, 8 * 3600, 15 * 3600))
+
+    GestionarConfiguracion(repositorio).publicar_aco(ParametrosAco(hormigas=5), 1)
+
+    assert repositorio.configuracion == Configuracion(20, ParametrosAco(hormigas=5), 1, 8 * 3600, 15 * 3600)
 
 
 def prueba_publicar_sin_configuracion_guardada_parte_de_15_dias() -> None:
@@ -124,7 +180,7 @@ def prueba_cada_cambio_lee_y_guarda_dentro_de_la_unidad_de_trabajo_exclusiva() -
     repositorio = RepositorioVigilado(exclusiva)
     caso = GestionarConfiguracion(repositorio, exclusiva)
 
-    caso.fijar_dias_habiles(20)
+    caso.cambiar(dias_habiles=20)
     caso.publicar_aco(ParametrosAco(hormigas=5), 1)
 
     assert exclusiva.veces == 2

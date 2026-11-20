@@ -96,7 +96,7 @@ def prueba_fijar_dias_y_publicar_a_la_vez_no_se_pisan(sin_configuracion, monkeyp
     """Fijar los días y publicar ACO a la vez: el cerrojo los ordena y la vigente conserva ambos cambios."""
     barrera, comparacion = threading.Barrier(2), crear_comparacion()
     monkeypatch.setattr(fabrica, "RepositorioConfiguracionPostgres", lambda: RepositorioEnEspera(barrera))
-    acciones = (lambda caso: caso.fijar_dias_habiles(20), lambda caso: caso.publicar_aco(PUBLICADOS, comparacion))
+    acciones = (lambda caso: caso.cambiar(dias_habiles=20), lambda caso: caso.publicar_aco(PUBLICADOS, comparacion))
     errores: list = []
 
     def correr(accion) -> None:

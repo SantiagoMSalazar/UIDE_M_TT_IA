@@ -46,11 +46,11 @@ def escenario_de_flota(escenario: Escenario, flota: Sequence[VehiculoEjecucion])
 
 
 def rutas_programadas(programacion: Programacion) -> tuple[RutaProgramada, ...]:
-    """Convierte las rutas programadas en las que se guardan: número, día, vehículo, distancia, paradas con fin de servicio en segundos enteros y kits, y carga."""
+    """Convierte las rutas programadas en las que se guardan: número, día, vehículo, distancia, paradas con fin de servicio en segundos enteros y kits, carga y salida en segundos enteros."""
     return tuple(
         RutaProgramada(
             ruta.numero, ruta.dia, ruta.vehiculo, ruta.distancia_m,
-            tuple(Parada(e.escuela, int(e.fin_servicio_s), e.kits) for e in ruta.entregas), ruta.carga,
+            tuple(Parada(e.escuela, int(e.fin_servicio_s), e.kits) for e in ruta.entregas), ruta.carga, int(ruta.salida_s),
         )
         for ruta in programacion.rutas
     )

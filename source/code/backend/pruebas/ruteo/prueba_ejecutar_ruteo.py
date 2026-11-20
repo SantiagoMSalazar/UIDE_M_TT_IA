@@ -207,6 +207,21 @@ def prueba_sale_de_la_bodega_a_su_hora_y_guarda_el_dueno_y_la_bodega() -> None:
     assert ejecuciones.obtener(1) == resultado
 
 
+def prueba_cada_ruta_guardada_lleva_su_salida_retrasada_por_el_horario_del_escenario() -> None:
+    """Con la bodega a las 06:00, 10 min a la primera escuela e inicio 08:00, la ruta sale a las 07:50 y la primera visita termina a las 08:20."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+    bodega = Bodega(4, "Bodega Otavalo", Punto(0.2343, -78.2611), 6 * 3600, True)
+    caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), FuenteFija(), ejecuciones, DEPOSITO, velocidades())
+    escenario = Escenario(hora_inicio_visita_s=8 * 3600, hora_limite_servicio_s=15 * 3600)
+
+    resultado = caso.ejecutar(escenario, ParametrosAco(hormigas=2, iteraciones=2), bodega, 7)
+
+    assert resultado.escenario == replace(escenario, hora_salida_s=6 * 3600)
+    assert [ruta.salida_s for ruta in resultado.rutas] == [7 * 3600 + 50 * 60]
+    assert [p.fin_servicio_s for p in resultado.rutas[0].paradas] == [8 * 3600 + 20 * 60, 8 * 3600 + 50 * 60, 9 * 3600 + 20 * 60]
+    assert ejecuciones.obtener(1) == resultado
+
+
 def prueba_la_flota_son_los_vehiculos_disponibles_numerados_1_a_k_por_id() -> None:
     """Toma solo los disponibles, los ordena por id y los numera desde 1 con su nombre, tipo, placa, conductor y capacidad."""
     vehiculos = (

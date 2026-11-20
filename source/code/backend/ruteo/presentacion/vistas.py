@@ -12,7 +12,7 @@ from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas, SinVehiculos
 from ruteo.aplicacion.puertos import ErrorFuenteMatriz, EscuelasSinAcceso
 from ruteo.aplicacion.trazar_geometrias import EjecucionInexistente, obtener_visible
 from ruteo.aplicacion.vias import CorredorInexistente, EstadoInvalido
-from ruteo.dominio.modelo import Escenario
+from ruteo.dominio.configuracion import escenario_vigente
 from ruteo.infraestructura.fabrica import (
     construir_consultar_demanda, construir_consultar_vias, construir_ejecutar_ruteo, construir_forzar_estado_via,
     construir_gestionar_bodegas, construir_gestionar_configuracion, construir_gestionar_vehiculos, construir_repositorio_ejecuciones, construir_trazar_geometrias,
@@ -35,7 +35,7 @@ class VistaEjecuciones(APIView):
     fabrica_configuracion = staticmethod(construir_gestionar_configuracion)
 
     def post(self, peticion: Request) -> Response:
-        """Ejecuta ACO con los días hábiles y los parámetros de la configuración vigente y los vehículos disponibles del proveedor, desde la bodega indicada o la principal, y la guarda; 201 con su id, 400 si la bodega es inválida, 409 sin bodegas, sin vehículos disponibles, sin escuelas o con escuelas sin acceso y 503 sin matriz."""
+        """Ejecuta ACO con los días hábiles, el horario de visita y los parámetros de la configuración vigente y los vehículos disponibles del proveedor, desde la bodega indicada o la principal, y la guarda; 201 con su id, 400 si la bodega es inválida, 409 sin bodegas, sin vehículos disponibles, sin escuelas o con escuelas sin acceso y 503 sin matriz."""
         serializador = SerializadorPeticion(data=peticion.data)
         if not serializador.is_valid():
             return Response(serializador.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -43,7 +43,7 @@ class VistaEjecuciones(APIView):
         try:
             bodega = self.fabrica_bodegas().para_ejecutar(peticion.user.id, serializador.validated_data.get("bodega"))
             flota = flota_disponible(self.fabrica_vehiculos().listar(peticion.user.id))
-            escenario = Escenario(dias_habiles=configuracion.dias_habiles)
+            escenario = escenario_vigente(configuracion)
             ejecucion = self.fabrica_caso_uso().ejecutar(escenario, configuracion.aco, bodega, peticion.user.id, flota)
         except BodegaInexistente as error:
             return Response({"bodega": [str(error)]}, status=status.HTTP_400_BAD_REQUEST)
