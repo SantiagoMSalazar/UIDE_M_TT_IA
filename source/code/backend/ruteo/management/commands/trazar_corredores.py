@@ -28,17 +28,18 @@ def leer_catalogo(ruta: Path) -> tuple[CorredorCatalogo, ...]:
 
 
 class Command(BaseCommand):
-    help = "Traza cada corredor del catálogo con OSRM y guarda su geometría, pares y coordenadas de nodos OSM y sus pueblos de paso."
+    help = "Traza cada corredor de los catálogos con OSRM y guarda su geometría, pares y coordenadas de nodos OSM y sus pueblos de paso."
 
     def add_arguments(self, parser) -> None:
-        """Declara la ruta opcional del catálogo (por defecto datos/corredores_imbabura.json de source/BD)."""
-        parser.add_argument("ruta", nargs="?", default=settings.DIRECTORIO_BD / "datos" / "corredores_imbabura.json")
+        """Declara las rutas opcionales de los catálogos (por defecto corredores_imbabura.json y corredores_vecinas.json de source/BD/datos)."""
+        datos = settings.DIRECTORIO_BD / "datos"
+        parser.add_argument("rutas", nargs="*", default=[datos / "corredores_imbabura.json", datos / "corredores_vecinas.json"])
 
-    def handle(self, *args, ruta: str, **opciones) -> None:
-        """Traza todo el catálogo en una transacción e imprime por corredor sus puntos, kilómetros y pares."""
+    def handle(self, *args, rutas: list[str], **opciones) -> None:
+        """Traza todos los catálogos en una transacción e imprime por corredor sus puntos, kilómetros y pares."""
         try:
             with transaction.atomic():
-                resumenes = construir_trazar_corredores().ejecutar(leer_catalogo(ruta))
+                resumenes = construir_trazar_corredores().ejecutar([c for ruta in rutas for c in leer_catalogo(ruta)])
         except (OSError, ValueError, KeyError, LugarSinUbicar, ErrorFuenteMatriz) as error:
             raise CommandError(str(error)) from error
         for r in resumenes:
