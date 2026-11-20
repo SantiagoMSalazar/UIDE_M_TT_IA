@@ -171,7 +171,7 @@ def serializar_sin_acceso(error: EscuelasSinAcceso) -> dict:
 
 
 def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
-    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM, el horario de visita, la velocidad segura y el margen (null en las anteriores), cada ruta con su día, vehículo, carga, salida y kits por parada, los pendientes por AMIE, el estado de vías, la bodega y la flota usados; con flota la capacidad del camión es null."""
+    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM, el horario de visita, la velocidad segura y el margen (null en las anteriores), cada ruta con su día, vehículo, carga, salida y kits por parada, los pendientes y las pospuestas (con sus kits y corredores cerrados) por AMIE, el estado de vías, la bodega y la flota usados; con flota la capacidad del camión es null."""
     escenario, parametros, horario = ejecucion.escenario, ejecucion.parametros, ejecucion.con_horario
     return {
         "id": ejecucion.id,
@@ -194,6 +194,13 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
         "pendientes": [
             {"amie": p.escuela.amie, "nombre": p.escuela.nombre, "kits_pendientes": p.kits_pendientes}
             for p in sorted(ejecucion.pendientes, key=lambda p: p.escuela.amie)
+        ],
+        "pospuestas": [
+            {
+                "amie": p.escuela.amie, "nombre": p.escuela.nombre, "kits": p.kits,
+                "corredores": [{"id": c.id_ecu911, "descripcion": c.descripcion} for c in p.corredores],
+            }
+            for p in sorted(ejecucion.pospuestas, key=lambda p: p.escuela.amie)
         ],
         "version_velocidades": ejecucion.version_velocidades,
         "vias": [{"id": v.id_ecu911, "descripcion": v.descripcion, "estado": v.estado} for v in ejecucion.vias],

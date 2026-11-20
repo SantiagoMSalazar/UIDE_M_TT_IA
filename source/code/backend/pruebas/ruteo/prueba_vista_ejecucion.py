@@ -128,7 +128,7 @@ def prueba_responde_201_con_id_rutas_cronograma_y_paradas() -> None:
     ]
     assert set(ruta) == {"numero", "dia", "vehiculo", "distancia_km", "carga", "salida", "paradas"}
     assert set(ruta["paradas"][0]) == {"amie", "nombre", "latitud", "longitud", "fin_servicio", "kits"}
-    assert datos["pendientes"] == []
+    assert (datos["pendientes"], datos["pospuestas"]) == ([], [])
     assert datos["flota"] == json_flota((1, 1, 600), (2, 2, 600), (3, 3, 600))
     assert datos["duracion_s"] >= 0
 
@@ -392,19 +392,39 @@ def prueba_responde_503_si_la_matriz_no_esta_disponible() -> None:
     assert respuesta.data == {"detalle": "OSRM no responde"}
 
 
-def prueba_responde_409_con_las_escuelas_sin_acceso_y_los_corredores_cerrados() -> None:
-    """Un cierre que aísla escuelas no cae: lista las escuelas por AMIE y nombre y los corredores cerrados."""
-    vias = RepositorioViasMemoria()
+def prueba_responde_201_con_las_escuelas_sin_acceso_pospuestas_y_las_demas_planificadas() -> None:
+    """Un cierre que aísla escuelas ya no aborta: planifica las alcanzables y devuelve cada pospuesta con su nombre, sus kits y los corredores cerrados, ordenadas por AMIE; el GET devuelve lo mismo."""
+    vias, ejecuciones = RepositorioViasMemoria(), RepositorioEjecucionesMemoria()
+    vias.forzar(A, "CERRADA")
+    escuelas = tuple(replace(escuela, demanda=100 * i) for i, escuela in enumerate(ESCUELAS, 1))
+
+    respuesta = ejecutar({}, escuelas=escuelas, fuente=FuenteFija(inaccesibles=(3, 2)), ejecuciones=ejecuciones, vias=vias)
+
+    assert respuesta.status_code == 201
+    cerrados = [{"id": "id-a", "descripcion": "corredor id-a"}]
+    assert respuesta.data["pospuestas"] == [
+        {"amie": "10H00002", "nombre": "Escuela 2", "kits": 200, "corredores": cerrados},
+        {"amie": "10H00003", "nombre": "Escuela 3", "kits": 300, "corredores": cerrados},
+    ]
+    assert [p["amie"] for ruta in respuesta.data["rutas"] for p in ruta["paradas"]] == ["10H00001"]
+    assert (respuesta.data["factible"], respuesta.data["incumplimientos"], respuesta.data["pendientes"]) == (True, [], [])
+    assert consultar(1, ejecuciones).data == respuesta.data
+
+
+def prueba_responde_409_con_las_escuelas_sin_acceso_si_ninguna_es_alcanzable() -> None:
+    """Si el cierre aísla todas las escuelas (o la bodega) responde 409 como antes, con todas por AMIE y nombre y los corredores cerrados, sin guardar nada."""
+    vias, ejecuciones = RepositorioViasMemoria(), RepositorioEjecucionesMemoria()
     vias.forzar(A, "CERRADA")
 
-    respuesta = ejecutar({}, fuente=FuenteFija(inaccesibles=(2,)), vias=vias)
+    respuesta = ejecutar({}, fuente=FuenteFija(inaccesibles=(1, 2, 3)), ejecuciones=ejecuciones, vias=vias)
 
     assert respuesta.status_code == 409
     assert respuesta.data == {
-        "detalle": "las vías cerradas dejan sin acceso por carretera a 1 escuela(s)",
-        "escuelas_sin_acceso": [{"amie": "10H00002", "nombre": "Escuela 2"}],
+        "detalle": "las vías cerradas dejan sin acceso por carretera a 3 escuela(s)",
+        "escuelas_sin_acceso": [{"amie": f"10H0000{i}", "nombre": f"Escuela {i}"} for i in (1, 2, 3)],
         "corredores_cerrados": [{"id": "id-a", "descripcion": "corredor id-a"}],
     }
+    assert ejecuciones.ejecuciones == {}
 
 
 def prueba_get_incluye_la_version_de_velocidades_y_el_estado_de_cada_corredor() -> None:
@@ -417,7 +437,7 @@ def prueba_get_incluye_la_version_de_velocidades_y_el_estado_de_cada_corredor() 
 
     assert set(datos) == {
         "id", "factible", "incumplimientos", "distancia_total_km", "duracion_s", "parametros", "rutas",
-        "version_velocidades", "vias", "bodega", "pendientes", "flota",
+        "version_velocidades", "vias", "bodega", "pendientes", "pospuestas", "flota",
     }
     assert datos["version_velocidades"] == ejecuciones.obtener(1).version_velocidades != ""
     assert datos["vias"] == [

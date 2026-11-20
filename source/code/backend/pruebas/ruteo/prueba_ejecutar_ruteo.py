@@ -8,7 +8,7 @@ import pytest
 from pruebas.ruteo.prueba_vias import A, B, RepositorioViasMemoria
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo, SinEscuelasRegistradas, SinVehiculosDisponibles, flota_disponible
 from ruteo.aplicacion.puertos import (
-    AplicadorVelocidades, Ejecucion, ErrorFuenteMatriz, EscuelasSinAcceso, FuenteMatriz, Institucion,
+    AplicadorVelocidades, Ejecucion, ErrorFuenteMatriz, EscuelasSinAcceso, FuenteMatriz, Institucion, Pospuesta,
     RepositorioEjecuciones, RepositorioEscuelas, VehiculoEjecucion, ViaEjecucion,
 )
 from ruteo.aplicacion.vias import AplicarVelocidades, CalcularVelocidades
@@ -38,17 +38,21 @@ class RepositorioFijo(RepositorioEscuelas):
 
 class FuenteFija(FuenteMatriz):
     def __init__(self, eventos: list | None = None, inaccesibles: tuple[int, ...] = ()) -> None:
-        """Registra los puntos pedidos y, si se dan, los eventos y los puntos que simulará sin ruta."""
+        """Registra los puntos pedidos y, si se dan, los eventos y los índices de la primera petición que simulará sin ruta."""
         self.puntos: list[Punto] = []
         self._eventos = [] if eventos is None else eventos
         self._inaccesibles = inaccesibles
+        self._aislados: set[Punto] | None = None
 
     def obtener(self, puntos: Sequence[Punto], version: str = "") -> tuple[list[list[float]], list[list[float]]]:
-        """Devuelve 5 km y 10 minutos entre cualquier par de puntos distintos o falla con los puntos sin ruta."""
+        """Devuelve 5 km y 10 minutos entre cualquier par de puntos distintos o falla con los índices de los puntos aislados que se pidan."""
         self.puntos = list(puntos)
         self._eventos.append(("matriz", version))
-        if self._inaccesibles:
-            raise ErrorFuenteMatriz("OSRM no encontró ruta", self._inaccesibles)
+        if self._aislados is None:
+            self._aislados = {puntos[i] for i in self._inaccesibles}
+        sin_ruta = tuple(i for i, punto in enumerate(puntos) if punto in self._aislados)
+        if sin_ruta:
+            raise ErrorFuenteMatriz("OSRM no encontró ruta", sin_ruta)
         n = len(puntos)
         return (
             [[0.0 if i == j else 5000.0 for j in range(n)] for i in range(n)],
@@ -110,7 +114,7 @@ def prueba_ejecuta_aco_y_devuelve_rutas_factibles_con_cronograma() -> None:
     assert resultado.distancia_total_m == sum(ruta.distancia_m for ruta in resultado.rutas) == 25000.0
     assert resultado.escenario == Escenario(capacidad_camion=15000)
     assert resultado.parametros == ParametrosAco(hormigas=3, iteraciones=5)
-    assert (resultado.con_capacidad, resultado.pendientes) == (True, ())
+    assert (resultado.con_capacidad, resultado.pendientes, resultado.pospuestas) == (True, (), ())
     assert resultado.duracion_s >= 0
     assert resultado.id == 1
     assert ejecuciones.obtener(1) == resultado
@@ -177,17 +181,38 @@ def prueba_aplica_las_velocidades_antes_de_pedir_la_matriz_y_registra_las_vias()
     assert ejecuciones.obtener(1) == resultado
 
 
-def prueba_falla_con_las_escuelas_sin_acceso_y_los_corredores_cerrados() -> None:
-    """Los puntos sin ruta se traducen a sus escuelas junto con los corredores cerrados vigentes, sin guardar nada."""
+def prueba_pospone_las_escuelas_sin_acceso_y_planifica_las_alcanzables() -> None:
+    """Las escuelas sin ruta con el depósito se posponen con su demanda y los corredores cerrados vigentes; la matriz se vuelve a pedir con las alcanzables bajo las mismas velocidades y la ejecución se guarda sin tratarlas como pendientes."""
+    eventos, vias, ejecuciones = [], RepositorioViasMemoria(), RepositorioEjecucionesMemoria()
+    vias.forzar(A, "CERRADA")
+    vias.forzar(B, "PARCIALMENTE HABILITADA")
+    escuelas = tuple(replace(escuela, demanda=100 * i) for i, escuela in enumerate(ESCUELAS, 1))
+    fuente = FuenteFija(eventos, inaccesibles=(1, 3))
+    caso = EjecutarRuteo(RepositorioFijo(escuelas), fuente, ejecuciones, DEPOSITO, velocidades(vias, eventos))
+
+    resultado = caso.ejecutar(Escenario(), ParametrosAco(hormigas=2, iteraciones=2))
+
+    cerrados = (ViaEjecucion(A, "corredor id-a", "CERRADA"),)
+    assert resultado.pospuestas == (Pospuesta(escuelas[0], 100, cerrados), Pospuesta(escuelas[2], 300, cerrados))
+    assert fuente.puntos == [DEPOSITO, escuelas[1].ubicacion]
+    assert [e[0] if isinstance(e, tuple) else e for e in eventos] == ["aplicar", "matriz", "matriz", "liberar"]
+    assert [p.escuela.amie for ruta in resultado.rutas for p in ruta.paradas] == [escuelas[1].amie]
+    assert (resultado.factible, resultado.incumplimientos, resultado.pendientes) == (True, (), ())
+    assert resultado.distancia_total_m == 10000.0
+    assert ejecuciones.obtener(1) == resultado
+
+
+def prueba_falla_con_las_escuelas_sin_acceso_si_ninguna_es_alcanzable() -> None:
+    """Si ninguna escuela tiene ruta con el depósito (o la bodega está aislada) no hay nada que planificar: falla con todas y los corredores cerrados, sin guardar nada."""
     vias, ejecuciones = RepositorioViasMemoria(), RepositorioEjecucionesMemoria()
     vias.forzar(A, "CERRADA")
     vias.forzar(B, "PARCIALMENTE HABILITADA")
-    caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), FuenteFija(inaccesibles=(1, 3)), ejecuciones, DEPOSITO, velocidades(vias))
+    caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), FuenteFija(inaccesibles=(1, 2, 3)), ejecuciones, DEPOSITO, velocidades(vias))
 
-    with pytest.raises(EscuelasSinAcceso, match=r"^las vías cerradas dejan sin acceso por carretera a 2 escuela\(s\)$") as error:
+    with pytest.raises(EscuelasSinAcceso, match=r"^las vías cerradas dejan sin acceso por carretera a 3 escuela\(s\)$") as error:
         caso.ejecutar(Escenario(), ParametrosAco())
 
-    assert error.value.escuelas == (ESCUELAS[0], ESCUELAS[2])
+    assert error.value.escuelas == ESCUELAS
     assert [c.id_ecu911 for c in error.value.corredores_cerrados] == [A]
     assert ejecuciones.ejecuciones == {}
 

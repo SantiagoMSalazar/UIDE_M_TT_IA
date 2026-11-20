@@ -35,7 +35,7 @@ class VistaEjecuciones(APIView):
     fabrica_configuracion = staticmethod(construir_gestionar_configuracion)
 
     def post(self, peticion: Request) -> Response:
-        """Ejecuta ACO con los días hábiles, el horario de visita y los parámetros de la configuración vigente y los vehículos disponibles del proveedor, desde la bodega indicada o la principal, y la guarda; 201 con su id, 400 si la bodega es inválida, 409 sin bodegas, sin vehículos disponibles, sin escuelas o con escuelas sin acceso y 503 sin matriz."""
+        """Ejecuta ACO con los días hábiles, el horario de visita y los parámetros de la configuración vigente y los vehículos disponibles del proveedor, desde la bodega indicada o la principal, y la guarda; 201 con su id y las escuelas sin acceso pospuestas, 400 si la bodega es inválida, 409 sin bodegas, sin vehículos disponibles, sin escuelas o si ninguna escuela tiene acceso y 503 sin matriz."""
         serializador = SerializadorPeticion(data=peticion.data)
         if not serializador.is_valid():
             return Response(serializador.errors, status=status.HTTP_400_BAD_REQUEST)

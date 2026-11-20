@@ -39,7 +39,7 @@ def prueba_la_instancia_usa_los_tiempos_seguros_del_escenario_y_conserva_las_dis
     """La matriz de tiempos de la instancia, común a todos los motores, sale de OSRM con el tope y el margen del escenario; las distancias no cambian."""
     escenario = Escenario(velocidad_segura_kmh=20, margen_contratiempos_pct=10)
 
-    instancia, _ = armar_instancia(RepositorioFijo(ESCUELAS), FuenteFija(), DEPOSITO, escenario, velocidades())
+    instancia, _, _ = armar_instancia(RepositorioFijo(ESCUELAS), FuenteFija(), DEPOSITO, escenario, velocidades())
 
     assert instancia.tiempos_s == [[0.0 if i == j else 990.0 for j in range(4)] for i in range(4)]
     assert instancia.distancias_m == [[0.0 if i == j else 5000.0 for j in range(4)] for i in range(4)]
@@ -50,7 +50,7 @@ def prueba_la_instancia_por_defecto_suma_el_margen_y_sin_el_es_la_de_osrm(veloci
     """Con 60 km/h y 15 % los 10 min de OSRM pasan a 11 min 30 s; con 120 km/h y 0 % quedan los 10 min de OSRM."""
     escenario = Escenario(velocidad_segura_kmh=velocidad, margen_contratiempos_pct=margen)
 
-    instancia, _ = armar_instancia(RepositorioFijo(ESCUELAS), FuenteFija(), DEPOSITO, escenario, velocidades())
+    instancia, _, _ = armar_instancia(RepositorioFijo(ESCUELAS), FuenteFija(), DEPOSITO, escenario, velocidades())
 
     assert instancia.tiempos_s == [[0.0 if i == j else viaje for j in range(4)] for i in range(4)]
 

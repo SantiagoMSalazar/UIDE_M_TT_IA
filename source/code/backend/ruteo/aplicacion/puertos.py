@@ -100,6 +100,13 @@ class ViaEjecucion:
 
 
 @dataclass(frozen=True, slots=True)
+class Pospuesta:
+    escuela: Escuela
+    kits: int
+    corredores: tuple[ViaEjecucion, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Ejecucion:
     escenario: Escenario
     parametros: ParametrosAco
@@ -118,6 +125,7 @@ class Ejecucion:
     flota: tuple[VehiculoEjecucion, ...] = ()
     con_horario: bool = True
     con_velocidad_segura: bool = True
+    pospuestas: tuple[Pospuesta, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

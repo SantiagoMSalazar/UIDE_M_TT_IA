@@ -14,7 +14,7 @@ from ruteo.aplicacion.comparar_algoritmos import (
 )
 from ruteo.aplicacion.configuracion import GestionarConfiguracion
 from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas
-from ruteo.aplicacion.puertos import ErrorResolvedorReferencia, ResolvedorReferencia
+from ruteo.aplicacion.puertos import ErrorResolvedorReferencia, EscuelasSinAcceso, ResolvedorReferencia
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.configuracion import Configuracion
 from ruteo.dominio.modelo import Escenario, Instancia, Ruta
@@ -120,6 +120,17 @@ def prueba_falla_si_no_hay_escuelas_registradas() -> None:
 
     with pytest.raises(SinEscuelasRegistradas):
         _caso((), referencia).ejecutar((0,))
+    assert referencia.instancias == []
+
+
+def prueba_sigue_fallando_si_las_vias_dejan_escuelas_sin_acceso() -> None:
+    """La comparación no pospone escuelas: con una sola aislada falla con ella, sin llamar a OR-Tools, para comparar siempre la instancia completa."""
+    referencia = ReferenciaFija()
+    caso = CompararAlgoritmos(RepositorioFijo(ESCUELAS), FuenteFija(inaccesibles=(2,)), referencia, DEPOSITO, velocidades())
+
+    with pytest.raises(EscuelasSinAcceso) as error:
+        caso.ejecutar((0,))
+    assert error.value.escuelas == (ESCUELAS[1],)
     assert referencia.instancias == []
 
 
