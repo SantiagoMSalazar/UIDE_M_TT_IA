@@ -1,8 +1,8 @@
 # Esquema de la base de datos
 
-Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py`, `0010_vehiculos.py`, `0011_flota_ejecucion.py`, `0012_configuracion.py`, `0013_comparaciones.py`, `0014_horario_visita.py`, `0015_velocidad_segura.py`, `0016_provincia_corredor.py` y `0017_pospuestas.py` con `python manage.py migrate`.
+Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py`, `0010_vehiculos.py`, `0011_flota_ejecucion.py`, `0012_configuracion.py`, `0013_comparaciones.py`, `0014_horario_visita.py`, `0015_velocidad_segura.py`, `0016_provincia_corredor.py`, `0017_pospuestas.py` y `0018_ciclo_entregas.py` con `python manage.py migrate`.
 
-Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega`, `vehiculo` y `ejecucion_ruteo` la referencian.
+Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega`, `vehiculo`, `ciclo_entrega` y `ejecucion_ruteo` la referencian.
 
 ```mermaid
 erDiagram
@@ -25,6 +25,9 @@ erDiagram
     auth_user ||--o{ bodega : "tiene"
     auth_user ||--o{ vehiculo : "tiene"
     auth_user |o--o{ ejecucion_ruteo : "ejecutó"
+    auth_user ||--o{ ciclo_entrega : "entrega en"
+    ciclo_entrega |o--o{ ejecucion_ruteo : "planificada en"
+    parada_ruta ||--o| entrega_parada : "entregó"
     ejecucion_ruteo ||--o| bodega_ejecucion : "salió de"
     ejecucion_ruteo ||--o{ pendiente_ejecucion : "deja pendiente"
     institucion ||--o{ pendiente_ejecucion : "pendiente en"
@@ -60,6 +63,17 @@ erDiagram
         text conductor "NOT NULL, 1 a 80 caracteres"
         integer capacidad_kits "NOT NULL, CHECK 500 a 50000"
         boolean disponible "NOT NULL, DEFAULT true"
+    }
+    ciclo_entrega {
+        integer id PK
+        integer usuario_id FK "NOT NULL, borra en cascada"
+        integer numero "NOT NULL, CHECK >= 1, UNIQUE con usuario_id; el vigente es el mayor"
+        timestamptz iniciado_en "NOT NULL, DEFAULT now()"
+    }
+    entrega_parada {
+        integer parada_id PK, FK "borra en cascada"
+        integer kits "NOT NULL, CHECK >= 0"
+        timestamptz registrada_en "NOT NULL, DEFAULT now(); se renueva al corregir"
     }
     bodega_ejecucion {
         integer ejecucion_id PK, FK
@@ -121,6 +135,7 @@ erDiagram
         integer hora_fin_visita_s "CHECK 0 a 86399; NULL junto con el inicio"
         integer velocidad_segura_kmh "CHECK 10 a 120; NULL en las anteriores a la 0015"
         integer margen_contratiempos_pct "CHECK 0 a 100; NULL junto con la velocidad"
+        integer ciclo_id FK "NULL sin dueño o si se borra el usuario; índice"
     }
     ruta_ejecucion {
         integer id PK
@@ -306,6 +321,8 @@ Desde la migración `0016`, `corredor_vial.provincia` guarda la provincia del EC
 
 Desde la migración `0017`, una ejecución cuyas vías cerradas dejan escuelas sin ninguna ruta con la bodega ya no se aborta: planifica las alcanzables y guarda en `pospuesta_ejecucion`, por escuela, los kits que no se entregaron (su demanda), y en `corredor_pospuesta` los corredores cerrados que la aíslan (hoy, todos los cerrados de la ejecución, los mismos que listaba el 409 anterior). Cada corredor de `corredor_pospuesta` es clave foránea a `via_ejecucion` de la misma ejecución, así que su descripción y su estado no se repiten. Las pospuestas no son pendientes (`pendiente_ejecucion` sigue siendo lo que no cupo en la flota) ni incumplimientos. Las ejecuciones anteriores no tienen filas y la API devuelve `pospuestas: []`: antes de la `0017` una escuela sin acceso abortaba la ejecución con 409, así que ninguna guardada pudo tener pospuestas. Si ninguna escuela tiene ruta (o la bodega queda aislada) se sigue respondiendo 409 sin guardar nada. Los kits dependen de la ejecución y la escuela, y la relación con los corredores va en su propia tabla, lo que mantiene la tercera forma normal.
 
+Desde la migración `0018`, cada proveedor tiene sus ciclos de entregas en `ciclo_entrega`, numerados desde 1; el vigente es el de mayor número y se crea el 1 la primera vez que se pide. Cada ejecución guarda en `ejecucion_ruteo.ciclo_id` el ciclo vigente de su dueño al ejecutarse; al migrar, las ejecuciones que ya tenían dueño quedan en un ciclo 1 por proveedor que empieza con la primera de ellas, y las que no tienen dueño quedan sin ciclo. `entrega_parada` guarda, por parada, los kits que el proveedor registró como entregados; volver a registrar la misma parada reemplaza el valor (no suma), así se corrige un error. Lo entregado a una escuela en un ciclo es la suma de sus paradas en las ejecuciones de ese ciclo, y la siguiente ejecución del proveedor planifica por escuela lo que falta (demanda − entregado) y omite las que tienen registro y no les falta nada; las pospuestas guardan también lo que falta. "Iniciar nuevo ciclo" agrega otra fila con el número siguiente: la demanda vuelve a ser completa y las entregas de los ciclos anteriores se conservan como historial, sin poder cambiarse. Las reglas (los kits, de 0 hasta lo que le falta a la escuela en el ciclo sin contar lo que ya tenía la parada, y quién registra) viven en `ruteo/dominio/ciclo.py` y `ruteo/aplicacion/ciclo.py`; el esquema solo exige kits de 0 o más. El usuario del ciclo no se repite en la entrega ni el ciclo en la parada: se llega a ellos por la ruta y la ejecución, lo que mantiene la tercera forma normal.
+
 Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ejecucion` una copia de la bodega de salida (id, nombre, coordenadas y hora) tal como era al ejecutar. Es una copia y no una clave foránea a `bodega` porque la bodega se puede mover, renombrar o borrar después, y la ejecución debe seguir mostrando y trazando sus rutas desde donde realmente salió; por eso `bodega_id` no referencia `bodega` y los demás campos dependen de la ejecución, no de `bodega_id` (la misma bodega puede aparecer con datos distintos en dos ejecuciones), lo que mantiene la tercera forma normal. La relación es 1 a 0..1 en tabla aparte para no dejar en `ejecucion_ruteo` cinco columnas nulas a la vez: las ejecuciones anteriores a las bodegas no tienen fila ni dueño y se trazan desde `RUTEO_DEPOSITO_*`.
 
 ## Funciones de acceso a datos
@@ -369,3 +386,10 @@ Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ej
 | `fn_listar_corredores_viales_provincia()` | Los corredores de `fn_listar_corredores_viales` con la provincia de cada uno, ordenados por id del ECU 911 |
 | `fn_guardar_ejecucion_ruteo_pospuestas(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_velocidad` y las `pospuestas` (AMIE, kits e ids de los corredores cerrados que la aíslan); devuelve su id |
 | `fn_obtener_ejecucion_ruteo_pospuestas(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_velocidad` con las `pospuestas` por AMIE, cada una con sus kits y sus corredores (id, descripción y estado en la ejecución); `[]` en las anteriores, o NULL si no existe |
+| `fn_bloquear_ciclo_usuario(usuario_id)` | Toma hasta el fin de la transacción el cerrojo del ciclo de entregas del usuario |
+| `fn_obtener_ciclo_vigente(usuario_id)` | El ciclo vigente del usuario (id, número e inicio); si no tiene ninguno, crea el 1 |
+| `fn_iniciar_ciclo_entrega(usuario_id)` | Crea y devuelve el ciclo siguiente del usuario |
+| `fn_listar_entregas_ciclo(ciclo_id)` | Kits entregados por AMIE en las paradas de las ejecuciones del ciclo, solo las escuelas con algún registro |
+| `fn_registrar_entrega_parada(ejecucion_id, numero, orden, kits)` | Fija los kits entregados en la parada de ese orden de esa ruta, reemplazando el registro anterior |
+| `fn_guardar_ejecucion_ruteo_ciclo(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_pospuestas` y su `ciclo_id`; devuelve su id |
+| `fn_obtener_ejecucion_ruteo_ciclo(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_pospuestas` con su `ciclo_id` y las `entregas` registradas (número de ruta, orden y kits); `[]` sin registros, o NULL si no existe |

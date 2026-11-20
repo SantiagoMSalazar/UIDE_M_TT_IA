@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "PAE Ruteo - API local",
-    "description": "Pruebas manuales del backend local (docker compose up). Antes de ejecutar: importar las escuelas con `docker compose exec backend python manage.py importar_instituciones /bd/datos/dataset_final.xlsx`. La ejecución usa la flota del proveedor: registrar antes al menos un vehículo disponible (sin ninguno responde 409 con `Registra al menos un vehículo disponible antes de ejecutar.`). Los días hábiles y los parámetros de ACO salen de la configuración vigente, que fija el especialista TI. La ejecución de ACO tarda unos 30 s.",
+    "description": "Pruebas manuales del backend local (docker compose up). Antes de ejecutar: importar las escuelas con `docker compose exec backend python manage.py importar_instituciones /bd/datos/dataset_final.xlsx`. La ejecución usa la flota del proveedor: registrar antes al menos un vehículo disponible (sin ninguno responde 409 con `Registra al menos un vehículo disponible antes de ejecutar.`). Los días hábiles y los parámetros de ACO salen de la configuración vigente, que fija el especialista TI. La ejecución de ACO tarda unos 30 s y antes consulta el ECU 911 (si no responde, usa el último estado guardado). Cada ejecución planifica solo lo que falta entregar en el ciclo vigente del proveedor; con todas las escuelas completas responde 409 hasta iniciar un nuevo ciclo.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -169,6 +169,11 @@
               "});",
               "pm.test('incluye la copia de la flota usada', () => {",
               "  pm.expect(pm.response.json().flota).to.be.an('array');",
+              "});",
+              "pm.test('incluye su ciclo de entregas y los kits entregados de cada parada (null sin registro)', () => {",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos).to.have.property('ciclo');",
+              "  datos.rutas.forEach((ruta) => ruta.paradas.forEach((parada) => pm.expect(parada).to.have.property('entregados')));",
               "});"
             ]
           }
@@ -231,6 +236,172 @@
               "pm.test('400 que señala solo bodega (dias_habiles e iteraciones se ignoran)', () => {",
               "  pm.response.to.have.status(400);",
               "  pm.expect(Object.keys(pm.response.json())).to.eql(['bodega']);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ciclo de entregas vigente",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/ciclo/" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con el ciclo vigente del proveedor, sus totales y lo entregado y lo que falta por escuela', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos).to.have.all.keys('id', 'numero', 'iniciado_en', 'kits_total', 'kits_entregados', 'escuelas_total', 'escuelas_completas', 'escuelas');",
+              "  pm.expect(datos.escuelas.length).to.eql(datos.escuelas_total);",
+              "  datos.escuelas.forEach((e) => {",
+              "    pm.expect(e).to.have.all.keys('amie', 'nombre', 'demanda', 'entregados', 'faltan', 'completa');",
+              "    pm.expect(e.faltan).to.eql(Math.max(e.demanda - e.entregados, 0));",
+              "  });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Registrar kits entregados en la primera parada",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "description": "Requiere la sesión del proveedor dueño de la ejecución. Volver a registrar la misma parada reemplaza el valor; 0 marca la parada como visitada sin entrega.",
+        "body": { "mode": "raw", "raw": "{\n  \"kits\": 0\n}" },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/{{ejecucionId}}/rutas/1/paradas/1/entrega/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con los kits registrados y el resumen del ciclo', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos.entregados).to.eql(0);",
+              "  pm.expect(datos.ciclo).to.include.all.keys('id', 'numero', 'kits_entregados', 'escuelas');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Kits entregados negativos (400)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"kits\": -1\n}" },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/{{ejecucionId}}/rutas/1/paradas/1/entrega/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 en kits con el mensaje exacto', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json()).to.eql({ kits: ['Los kits entregados deben ser un entero de 0 en adelante.'] });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Más kits de los que faltan (400)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"kits\": 999999\n}" },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/{{ejecucionId}}/rutas/1/paradas/1/entrega/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 en kits diciendo cuánto le falta a la escuela en el ciclo', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().kits[0]).to.match(/^Los kits entregados no pueden superar los \\d+ que le faltan a la escuela en el ciclo\\.$/);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Entrega en una parada inexistente (404)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"kits\": 0\n}" },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/{{ejecucionId}}/rutas/1/paradas/999/entrega/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('404 con el detalle exacto', () => {",
+              "  pm.response.to.have.status(404);",
+              "  pm.expect(pm.response.json()).to.eql({ detalle: 'no existe la parada 999 de la ruta 1' });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Iniciar nuevo ciclo",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "description": "La demanda vuelve a ser completa; las entregas de los ciclos anteriores se conservan y ya no se pueden cambiar.",
+        "url": "{{baseUrl}}/api/ruteo/ciclo/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 con el ciclo nuevo sin entregas', () => {",
+              "  pm.response.to.have.status(201);",
+              "  const datos = pm.response.json();",
+              "  pm.expect([datos.kits_entregados, datos.escuelas_completas]).to.eql([0, 0]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Entrega en una ejecución de un ciclo anterior (409)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"kits\": 0\n}" },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/{{ejecucionId}}/rutas/1/paradas/1/entrega/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('409 con el detalle exacto', () => {",
+              "  pm.response.to.have.status(409);",
+              "  pm.expect(pm.response.json()).to.eql({ detalle: 'La ejecución es de un ciclo anterior; sus entregas ya no se pueden cambiar.' });",
               "});"
             ]
           }
