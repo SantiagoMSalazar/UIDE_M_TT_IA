@@ -1,4 +1,4 @@
-"""Reglas de la configuración vigente de la planificación: los días hábiles del ciclo, el horario de visita a las escuelas y los parámetros de ACO publicados."""
+"""Reglas de la configuración vigente de la planificación: los días hábiles del ciclo, el horario de visita a las escuelas, la velocidad segura con su margen para contratiempos y los parámetros de ACO publicados."""
 from dataclasses import dataclass, replace
 
 from ruteo.dominio.aco import ParametrosAco
@@ -7,6 +7,9 @@ from ruteo.dominio.modelo import Escenario
 DIAS_HABILES_POR_DEFECTO, DIAS_HABILES_MINIMOS, DIAS_HABILES_MAXIMOS = 15, 1, 60
 DIAS_FUERA_DE_RANGO = f"Los días hábiles deben estar entre {DIAS_HABILES_MINIMOS} y {DIAS_HABILES_MAXIMOS}."
 HORARIO_INVERTIDO = "El fin del horario debe ser posterior al inicio."
+VELOCIDAD_MINIMA, VELOCIDAD_MAXIMA, MARGEN_MINIMO, MARGEN_MAXIMO = 10, 120, 0, 100
+VELOCIDAD_INVALIDA = f"La velocidad segura debe ser un entero entre {VELOCIDAD_MINIMA} y {VELOCIDAD_MAXIMA} km/h."
+MARGEN_INVALIDO = f"El margen de contratiempos debe ser un entero entre {MARGEN_MINIMO} y {MARGEN_MAXIMO} %."
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,6 +19,8 @@ class Configuracion:
     comparacion: int | None = None
     hora_inicio_visita_s: int = Escenario().hora_inicio_visita_s
     hora_fin_visita_s: int = Escenario().hora_limite_servicio_s
+    velocidad_segura_kmh: int = Escenario().velocidad_segura_kmh
+    margen_contratiempos_pct: int = Escenario().margen_contratiempos_pct
 
 
 class ConfiguracionInvalida(Exception):
@@ -27,14 +32,23 @@ class ConfiguracionInvalida(Exception):
 
 def con_cambios(
     configuracion: Configuracion, dias_habiles: int | None = None, hora_inicio_visita_s: int | None = None,
-    hora_fin_visita_s: int | None = None,
+    hora_fin_visita_s: int | None = None, velocidad_segura_kmh: int | None = None, margen_contratiempos_pct: int | None = None,
 ) -> Configuracion:
-    """Devuelve la configuración con los días y el horario dados, conservando los que faltan; lanza ConfiguracionInvalida en dias_habiles si los días no están entre 1 y 60 o en hora_fin_visita si el inicio combinado no es anterior al fin."""
-    if dias_habiles is not None and not DIAS_HABILES_MINIMOS <= dias_habiles <= DIAS_HABILES_MAXIMOS:
-        raise ConfiguracionInvalida(DIAS_FUERA_DE_RANGO, "dias_habiles")
+    """Devuelve la configuración con los días, el horario, la velocidad segura y el margen dados, conservando los que faltan; lanza ConfiguracionInvalida en dias_habiles fuera de 1–60, en velocidad_segura_kmh fuera de 10–120, en margen_contratiempos_pct fuera de 0–100 o en hora_fin_visita si el inicio combinado no es anterior al fin."""
+    rangos = (
+        ("dias_habiles", dias_habiles, DIAS_HABILES_MINIMOS, DIAS_HABILES_MAXIMOS, DIAS_FUERA_DE_RANGO),
+        ("velocidad_segura_kmh", velocidad_segura_kmh, VELOCIDAD_MINIMA, VELOCIDAD_MAXIMA, VELOCIDAD_INVALIDA),
+        ("margen_contratiempos_pct", margen_contratiempos_pct, MARGEN_MINIMO, MARGEN_MAXIMO, MARGEN_INVALIDO),
+    )
+    for campo, valor, minimo, maximo, mensaje in rangos:
+        if valor is not None and not minimo <= valor <= maximo:
+            raise ConfiguracionInvalida(mensaje, campo)
     cambios = {
         campo: valor
-        for campo, valor in (("dias_habiles", dias_habiles), ("hora_inicio_visita_s", hora_inicio_visita_s), ("hora_fin_visita_s", hora_fin_visita_s))
+        for campo, valor in (
+            ("dias_habiles", dias_habiles), ("hora_inicio_visita_s", hora_inicio_visita_s), ("hora_fin_visita_s", hora_fin_visita_s),
+            ("velocidad_segura_kmh", velocidad_segura_kmh), ("margen_contratiempos_pct", margen_contratiempos_pct),
+        )
         if valor is not None
     }
     nueva = replace(configuracion, **cambios)
@@ -44,10 +58,11 @@ def con_cambios(
 
 
 def escenario_vigente(configuracion: Configuracion) -> Escenario:
-    """Escenario de una ejecución o comparación con los días hábiles y el horario de visita vigentes (el fin es el límite de servicio)."""
+    """Escenario de una ejecución o comparación con los días hábiles, el horario de visita (el fin es el límite de servicio), la velocidad segura y el margen vigentes."""
     return Escenario(
         dias_habiles=configuracion.dias_habiles, hora_inicio_visita_s=configuracion.hora_inicio_visita_s,
-        hora_limite_servicio_s=configuracion.hora_fin_visita_s,
+        hora_limite_servicio_s=configuracion.hora_fin_visita_s, velocidad_segura_kmh=configuracion.velocidad_segura_kmh,
+        margen_contratiempos_pct=configuracion.margen_contratiempos_pct,
     )
 
 

@@ -193,7 +193,7 @@ def prueba_falla_con_las_escuelas_sin_acceso_y_los_corredores_cerrados() -> None
 
 
 def prueba_sale_de_la_bodega_a_su_hora_y_guarda_el_dueno_y_la_bodega() -> None:
-    """Con bodega, la matriz parte de ella, el escenario sale a su hora y la ejecución guarda su dueño y la bodega."""
+    """Con bodega, la matriz parte de ella, el escenario sale a su hora y la ejecución guarda su dueño y la bodega; cada viaje de 10 min de OSRM dura 11 min 30 s con el 15 % por defecto."""
     fuente, ejecuciones = FuenteFija(), RepositorioEjecucionesMemoria()
     bodega = Bodega(4, "Bodega Otavalo", Punto(0.2343, -78.2611), 6 * 3600, True)
     caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), fuente, ejecuciones, DEPOSITO, velocidades())
@@ -202,13 +202,13 @@ def prueba_sale_de_la_bodega_a_su_hora_y_guarda_el_dueno_y_la_bodega() -> None:
 
     assert fuente.puntos[0] == bodega.ubicacion
     assert resultado.escenario == Escenario(hora_salida_s=6 * 3600)
-    assert [p.fin_servicio_s for p in resultado.rutas[0].paradas] == [7 * 3600 + 50 * 60, 8 * 3600 + 20 * 60, 8 * 3600 + 50 * 60]
+    assert [p.fin_servicio_s for p in resultado.rutas[0].paradas] == [7 * 3600 + 50 * 60, 8 * 3600 + 21 * 60 + 30, 8 * 3600 + 53 * 60]
     assert (resultado.usuario_id, resultado.bodega) == (7, bodega)
     assert ejecuciones.obtener(1) == resultado
 
 
 def prueba_cada_ruta_guardada_lleva_su_salida_retrasada_por_el_horario_del_escenario() -> None:
-    """Con la bodega a las 06:00, 10 min a la primera escuela e inicio 08:00, la ruta sale a las 07:50 y la primera visita termina a las 08:20."""
+    """Con la bodega a las 06:00, 11 min 30 s a la primera escuela (10 de OSRM + 15 %) e inicio 08:00, la ruta sale a las 07:48:30 y la primera visita termina a las 08:20."""
     ejecuciones = RepositorioEjecucionesMemoria()
     bodega = Bodega(4, "Bodega Otavalo", Punto(0.2343, -78.2611), 6 * 3600, True)
     caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), FuenteFija(), ejecuciones, DEPOSITO, velocidades())
@@ -217,8 +217,28 @@ def prueba_cada_ruta_guardada_lleva_su_salida_retrasada_por_el_horario_del_escen
     resultado = caso.ejecutar(escenario, ParametrosAco(hormigas=2, iteraciones=2), bodega, 7)
 
     assert resultado.escenario == replace(escenario, hora_salida_s=6 * 3600)
-    assert [ruta.salida_s for ruta in resultado.rutas] == [7 * 3600 + 50 * 60]
-    assert [p.fin_servicio_s for p in resultado.rutas[0].paradas] == [8 * 3600 + 20 * 60, 8 * 3600 + 50 * 60, 9 * 3600 + 20 * 60]
+    assert [ruta.salida_s for ruta in resultado.rutas] == [7 * 3600 + 48 * 60 + 30]
+    assert [p.fin_servicio_s for p in resultado.rutas[0].paradas] == [8 * 3600 + 20 * 60, 8 * 3600 + 51 * 60 + 30, 9 * 3600 + 23 * 60]
+    assert ejecuciones.obtener(1) == resultado
+
+
+@pytest.mark.parametrize(("velocidad", "margen", "salida", "fines"), [
+    (120, 0, 7 * 3600 + 20 * 60, [7 * 3600 + 50 * 60, 8 * 3600 + 20 * 60, 8 * 3600 + 50 * 60]),
+    (20, 10, 7 * 3600 + 13 * 60 + 30, [7 * 3600 + 50 * 60, 8 * 3600 + 26 * 60 + 30, 9 * 3600 + 3 * 60]),
+])
+def prueba_los_horarios_usan_la_velocidad_segura_y_el_margen_del_escenario(velocidad: int, margen: int, salida: int, fines: list) -> None:
+    """Con 120 km/h y 0 % los viajes son los 10 min de OSRM, como antes; con 20 km/h y 10 % los 5 km duran 15 min + 10 % = 16 min 30 s; la ejecución guarda ambos valores."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+    bodega = Bodega(4, "Bodega Otavalo", Punto(0.2343, -78.2611), 6 * 3600, True)
+    caso = EjecutarRuteo(RepositorioFijo(ESCUELAS), FuenteFija(), ejecuciones, DEPOSITO, velocidades())
+    escenario = Escenario(velocidad_segura_kmh=velocidad, margen_contratiempos_pct=margen)
+
+    resultado = caso.ejecutar(escenario, ParametrosAco(hormigas=2, iteraciones=2), bodega, 7)
+
+    assert resultado.escenario == replace(escenario, hora_salida_s=6 * 3600)
+    assert [ruta.salida_s for ruta in resultado.rutas] == [salida]
+    assert [p.fin_servicio_s for p in resultado.rutas[0].paradas] == fines
+    assert resultado.distancia_total_m == 20000.0
     assert ejecuciones.obtener(1) == resultado
 
 
@@ -260,6 +280,7 @@ def prueba_con_flota_mixta_cada_ruta_lleva_a_lo_sumo_la_capacidad_de_su_vehiculo
     )
 
     assert resultado.escenario == Escenario(2, 2, capacidades=(1000, 500))
+    assert (resultado.escenario.velocidad_segura_kmh, resultado.escenario.margen_contratiempos_pct) == (60, 15)
     assert resultado.flota == flota
     assert resultado.rutas and all(ruta.vehiculo in (1, 2) and ruta.dia <= 2 for ruta in resultado.rutas)
     assert all(ruta.carga <= flota[ruta.vehiculo - 1].capacidad_kits for ruta in resultado.rutas)

@@ -13,6 +13,7 @@ from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.entregas import Programacion, dividir_entregas, programar
 from ruteo.dominio.evaluacion import evaluar
 from ruteo.dominio.modelo import Escenario, Instancia, Punto
+from ruteo.dominio.tiempos import tiempos_seguros
 from ruteo.dominio.vehiculos import Vehiculo
 
 
@@ -36,12 +37,13 @@ def flota_disponible(vehiculos: Sequence[Vehiculo]) -> tuple[VehiculoEjecucion, 
 
 
 def escenario_de_flota(escenario: Escenario, flota: Sequence[VehiculoEjecucion]) -> Escenario:
-    """Escenario con un vehículo por miembro de la flota y su capacidad, con los días y horarios del escenario dado."""
+    """Escenario con un vehículo por miembro de la flota y su capacidad, con los días, horarios, velocidad segura y margen del escenario dado."""
     return Escenario(
         len(flota), escenario.dias_habiles, tiempo_servicio_s=escenario.tiempo_servicio_s,
         hora_salida_s=escenario.hora_salida_s, hora_inicio_visita_s=escenario.hora_inicio_visita_s,
         hora_limite_servicio_s=escenario.hora_limite_servicio_s,
-        capacidades=tuple(v.capacidad_kits for v in flota),
+        capacidades=tuple(v.capacidad_kits for v in flota), velocidad_segura_kmh=escenario.velocidad_segura_kmh,
+        margen_contratiempos_pct=escenario.margen_contratiempos_pct,
     )
 
 
@@ -60,7 +62,7 @@ def armar_instancia(
     repositorio: RepositorioEscuelas, fuente: FuenteMatriz, deposito: Punto, escenario: Escenario,
     velocidades: AplicarVelocidades,
 ) -> tuple[Instancia, Velocidades]:
-    """Arma la instancia con las escuelas registradas y la matriz desde el depósito pedida con las velocidades de las vías aplicadas."""
+    """Arma la instancia con las escuelas registradas y la matriz desde el depósito pedida con las velocidades de las vías aplicadas; los tiempos van a la velocidad segura y con el margen del escenario."""
     escuelas = repositorio.listar()
     if not escuelas:
         raise SinEscuelasRegistradas(
@@ -76,6 +78,7 @@ def armar_instancia(
                 tuple(escuelas[i - 1] for i in error.inaccesibles),
                 tuple(c for c in aplicadas.corredores if c.estado_efectivo == "CERRADA"),
             ) from error
+    tiempos = tiempos_seguros(distancias, tiempos, escenario.velocidad_segura_kmh, escenario.margen_contratiempos_pct)
     return Instancia(deposito, escuelas, distancias, tiempos, escenario), aplicadas
 
 
