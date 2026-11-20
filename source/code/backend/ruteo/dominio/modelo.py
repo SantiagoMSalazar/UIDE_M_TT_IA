@@ -32,6 +32,7 @@ class Escenario:
     capacidad_camion: int = 15000
     tiempo_servicio_s: int = 20 * 60
     hora_salida_s: int = 7 * 3600
+    hora_inicio_visita_s: int = 7 * 3600 + 30 * 60
     hora_limite_servicio_s: int = 16 * 3600
     capacidades: tuple[int, ...] | None = None
 

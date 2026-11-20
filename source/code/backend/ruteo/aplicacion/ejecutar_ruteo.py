@@ -39,7 +39,8 @@ def escenario_de_flota(escenario: Escenario, flota: Sequence[VehiculoEjecucion])
     """Escenario con un vehículo por miembro de la flota y su capacidad, con los días y horarios del escenario dado."""
     return Escenario(
         len(flota), escenario.dias_habiles, tiempo_servicio_s=escenario.tiempo_servicio_s,
-        hora_salida_s=escenario.hora_salida_s, hora_limite_servicio_s=escenario.hora_limite_servicio_s,
+        hora_salida_s=escenario.hora_salida_s, hora_inicio_visita_s=escenario.hora_inicio_visita_s,
+        hora_limite_servicio_s=escenario.hora_limite_servicio_s,
         capacidades=tuple(v.capacidad_kits for v in flota),
     )
 

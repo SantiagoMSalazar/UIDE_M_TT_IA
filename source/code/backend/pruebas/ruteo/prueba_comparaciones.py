@@ -74,7 +74,7 @@ def programacion(*fines: tuple[float, ...]) -> Programacion:
     """Una ruta programada por tupla de fines de servicio, con una entrega por fin."""
     return Programacion(
         tuple(
-            RutaPlanificada(n, 1, n, 0.0, 0, tuple(Entrega(ESCUELAS[0], 1, fin) for fin in ruta))
+            RutaPlanificada(n, 1, n, 0.0, 0, tuple(Entrega(ESCUELAS[0], 1, fin) for fin in ruta), 0.0)
             for n, ruta in enumerate(fines, start=1)
         ),
         (),
@@ -97,16 +97,16 @@ class ReferenciaUnaRuta(ReferenciaFija):
 
 
 def prueba_cada_corrida_lleva_su_ventana_y_sus_rutas_programadas_con_fin_de_servicio_y_kits() -> None:
-    """Con 10 min por tramo y 20 de servicio desde las 7:00 la ruta termina a las 7:30, 8:00 y 8:30; con límite 8:00 quedan 2 de 3."""
+    """Con 10 min por tramo y 20 de servicio desde las 7:30 la ruta termina a las 7:50, 8:20 y 8:50; con límite 8:20 quedan 2 de 3."""
     escuelas = tuple(replace(e, demanda=10) for e in ESCUELAS)
     caso = CompararAlgoritmos(RepositorioFijo(escuelas), FuenteFija(), ReferenciaUnaRuta(), DEPOSITO, velocidades())
 
-    comparacion = caso.ejecutar((0,), Escenario(hora_limite_servicio_s=8 * 3600), ParametrosAco(hormigas=2, iteraciones=2))
+    comparacion = caso.ejecutar((0,), Escenario(hora_limite_servicio_s=8 * 3600 + 20 * 60), ParametrosAco(hormigas=2, iteraciones=2))
 
     ortools = comparacion.ortools
     assert ortools.ventana_pct == pytest.approx(200 / 3)
     assert ortools.rutas_programadas == (
-        RutaProgramada(1, 1, 1, 20000.0, tuple(Parada(e, fin, 10) for e, fin in zip(escuelas, (27000, 28800, 30600))), 30),
+        RutaProgramada(1, 1, 1, 20000.0, tuple(Parada(e, fin, 10) for e, fin in zip(escuelas, (28200, 30000, 31800))), 30),
     )
     assert all(r.rutas_programadas for r in (comparacion.clarke_wright, *comparacion.aco, *comparacion.gwo))
 

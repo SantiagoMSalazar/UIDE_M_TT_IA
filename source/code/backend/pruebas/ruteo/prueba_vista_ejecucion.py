@@ -117,7 +117,7 @@ def prueba_responde_201_con_id_rutas_cronograma_y_paradas() -> None:
     assert len(datos["rutas"]) == 1
     ruta = datos["rutas"][0]
     assert (ruta["numero"], ruta["dia"], ruta["vehiculo"], ruta["distancia_km"], ruta["carga"]) == (1, 1, 1, 20.0, 600)
-    assert [parada["fin_servicio"] for parada in ruta["paradas"]] == ["07:30", "08:00", "08:30"]
+    assert [parada["fin_servicio"] for parada in ruta["paradas"]] == ["07:50", "08:20", "08:50"]
     assert sorted((parada["amie"], parada["kits"]) for parada in ruta["paradas"]) == [
         ("10H00001", 100), ("10H00002", 200), ("10H00003", 300),
     ]
@@ -404,7 +404,7 @@ def prueba_post_sale_de_la_principal_o_de_la_bodega_indicada_a_su_hora() -> None
         "id": 2, "nombre": "Bodega Otavalo", "latitud": OTAVALO.latitud, "longitud": OTAVALO.longitud, "hora_salida": "06:00",
     }
     assert fuente.puntos[0] == OTAVALO
-    assert [p["fin_servicio"] for p in indicada.data["rutas"][0]["paradas"]] == ["06:30", "07:00", "07:30"]
+    assert [p["fin_servicio"] for p in indicada.data["rutas"][0]["paradas"]] == ["07:50", "08:20", "08:50"]
     assert ejecuciones.obtener(2).usuario_id == 1
 
 

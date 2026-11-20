@@ -32,12 +32,20 @@ def distancia_ruta_m(instancia: Instancia, ruta: Ruta) -> float:
     return sum(instancia.distancias_m[a][b] for a, b in zip(nodos, nodos[1:]))
 
 
-def fines_de_servicio_s(instancia: Instancia, ruta: Ruta) -> list[float]:
-    """Hora, en segundos desde medianoche, en que termina el servicio de cada escuela de la ruta."""
+def salida_ruta_s(instancia: Instancia, ruta: Ruta) -> float:
+    """Hora de salida de la ruta desde el depósito: la de la bodega o, si así llegaría a la primera escuela antes del inicio de las visitas, la justa para llegar al inicio."""
     escenario = instancia.escenario
+    viaje = instancia.tiempos_s[0][ruta[0]] if ruta else 0.0
+    return float(max(escenario.hora_salida_s, escenario.hora_inicio_visita_s - viaje))
+
+
+def fines_de_servicio_s(instancia: Instancia, ruta: Ruta) -> list[float]:
+    """Hora, en segundos desde medianoche, en que termina el servicio de cada escuela si la ruta sale a `salida_ruta_s`: ningún servicio empieza antes del inicio de las visitas y entre escuelas no hay esperas."""
+    escenario = instancia.escenario
+    primer_fin = float(escenario.hora_inicio_visita_s + escenario.tiempo_servicio_s)
     hora, anterior, fines = float(escenario.hora_salida_s), 0, []
     for nodo in ruta:
-        hora += instancia.tiempos_s[anterior][nodo] + escenario.tiempo_servicio_s
+        hora = max(hora + (instancia.tiempos_s[anterior][nodo] + escenario.tiempo_servicio_s), primer_fin)
         fines.append(hora)
         anterior = nodo
     return fines
@@ -91,7 +99,7 @@ def planificar_cronograma(numero_rutas: int, escenario: Escenario, cargas: Seque
 
 
 def _incumplimientos_de_ruta(instancia: Instancia, numero: int, ruta: Ruta, capacidad: int) -> list[str]:
-    """Restricciones propias de una ruta: no vacía, nodos válidos, carga dentro de la capacidad de su vehículo y hora límite."""
+    """Restricciones propias de una ruta: no vacía, nodos válidos, carga dentro de la capacidad de su vehículo y fin del servicio a la hora límite o antes (el inicio de las visitas lo garantiza `fines_de_servicio_s`)."""
     escenario, escuelas = instancia.escenario, instancia.escuelas
     if not ruta:
         return [f"la ruta {numero} está vacía"]

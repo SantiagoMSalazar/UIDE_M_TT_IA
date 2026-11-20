@@ -23,7 +23,8 @@ def resolver_gwo(instancia: Instancia, parametros: ParametrosGwo = ParametrosGwo
     distancias = np.asarray(instancia.distancias_m, dtype=float)
     tiempos = np.asarray(instancia.tiempos_s, dtype=float)
     escenario, cargas = instancia.escenario, np.array((0, *instancia.kits))
-    servibles = escenario.hora_salida_s + (tiempos[0] + escenario.tiempo_servicio_s) <= escenario.hora_limite_servicio_s
+    primer_fin = escenario.hora_inicio_visita_s + escenario.tiempo_servicio_s
+    servibles = np.maximum(escenario.hora_salida_s + (tiempos[0] + escenario.tiempo_servicio_s), primer_fin) <= escenario.hora_limite_servicio_s
     servibles &= cargas <= escenario.capacidad_camion
     servibles[0] = False
     nodos = np.flatnonzero(servibles)

@@ -202,7 +202,7 @@ def prueba_sale_de_la_bodega_a_su_hora_y_guarda_el_dueno_y_la_bodega() -> None:
 
     assert fuente.puntos[0] == bodega.ubicacion
     assert resultado.escenario == Escenario(hora_salida_s=6 * 3600)
-    assert [p.fin_servicio_s for p in resultado.rutas[0].paradas] == [6 * 3600 + 1800, 7 * 3600, 7 * 3600 + 1800]
+    assert [p.fin_servicio_s for p in resultado.rutas[0].paradas] == [7 * 3600 + 50 * 60, 8 * 3600 + 20 * 60, 8 * 3600 + 50 * 60]
     assert (resultado.usuario_id, resultado.bodega) == (7, bodega)
     assert ejecuciones.obtener(1) == resultado
 

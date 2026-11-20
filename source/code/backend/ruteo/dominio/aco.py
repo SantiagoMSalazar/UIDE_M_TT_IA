@@ -31,7 +31,7 @@ def resolver_aco(instancia: Instancia, parametros: ParametrosAco = ParametrosAco
     cargas = np.array((0, *instancia.kits))
     escenario, n = instancia.escenario, len(instancia.escuelas)
     holgura = escenario.hora_limite_servicio_s - escenario.tiempo_servicio_s
-    servibles = (escenario.hora_salida_s + tiempos[0] <= holgura) & (cargas <= escenario.capacidad_camion)
+    servibles = (np.maximum(escenario.hora_salida_s + tiempos[0], escenario.hora_inicio_visita_s) <= holgura) & (cargas <= escenario.capacidad_camion)
     servibles[0] = False
     solas = tuple((int(nodo),) for nodo in np.flatnonzero(~servibles)[1:])
     azar = np.random.default_rng(parametros.semilla)
@@ -63,13 +63,17 @@ def resolver_aco(instancia: Instancia, parametros: ParametrosAco = ParametrosAco
 
 
 def _construir(pesos, tiempos, cargas, servibles, holgura, instancia: Instancia, azar) -> tuple[tuple[Ruta, ...], tuple[int, ...]]:
-    """Una hormiga llena cada ruta con la capacidad de su turno mientras quepan escuelas por kits y hora límite; si ninguna cabe, pasa al turno siguiente."""
+    """Una hormiga llena cada ruta con la capacidad de su turno mientras quepan escuelas por kits y horario de visita; si ninguna cabe, pasa al turno siguiente.
+
+    El servicio de una escuela no empieza antes del inicio de las visitas: la ruta sale más tarde para la primera y las demás se acumulan sin esperas.
+    """
     escenario = instancia.escenario
+    inicio, primer_fin = escenario.hora_inicio_visita_s, escenario.hora_inicio_visita_s + escenario.tiempo_servicio_s
     pendientes, rutas, topes, ruta, turno = servibles.copy(), [], [], [], 0
     actual, hora, carga = 0, float(escenario.hora_salida_s), 0
     while pendientes.any():
         candidatas = np.flatnonzero(
-            pendientes & (hora + tiempos[actual] <= holgura) & (carga + cargas <= escenario.capacidad_turno(turno))
+            pendientes & (np.maximum(hora + tiempos[actual], inicio) <= holgura) & (carga + cargas <= escenario.capacidad_turno(turno))
         )
         if not len(candidatas):
             if ruta:
@@ -80,7 +84,7 @@ def _construir(pesos, tiempos, cargas, servibles, holgura, instancia: Instancia,
         acumulado = np.cumsum(pesos[actual, candidatas])
         posicion = np.searchsorted(acumulado, azar.random() * acumulado[-1], side="right")
         siguiente = int(candidatas[min(posicion, len(candidatas) - 1)])
-        hora += tiempos[actual, siguiente] + escenario.tiempo_servicio_s
+        hora = max(hora + (tiempos[actual, siguiente] + escenario.tiempo_servicio_s), primer_fin)
         carga += cargas[siguiente]
         ruta.append(siguiente)
         pendientes[siguiente] = False
