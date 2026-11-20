@@ -46,6 +46,26 @@ def prueba_guarda_y_lee_el_horario_de_visita_y_la_salida_de_cada_ruta(repositori
     assert [r.salida_s for r in leida.aco[0].rutas_programadas] == [25200, 25800]
 
 
+def prueba_guarda_y_lee_la_velocidad_segura_y_el_margen(repositorio) -> None:
+    """La velocidad segura y el margen de contratiempos arman el escenario leído."""
+    con_velocidad = replace(COMPARACION, escenario=Escenario(dias_habiles=15, velocidad_segura_kmh=45, margen_contratiempos_pct=30))
+
+    leida = repositorio.obtener(repositorio.guardar(con_velocidad))
+
+    assert leida == replace(con_velocidad, id=leida.id, creada=leida.creada)
+
+
+def prueba_una_comparacion_anterior_a_la_velocidad_segura_se_lee_sin_ella(repositorio) -> None:
+    """Con la velocidad y el margen en NULL, como quedan las guardadas antes, se lee con con_velocidad_segura False y lo demás igual."""
+    identificador = repositorio.guardar(COMPARACION)
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE comparacion_algoritmos SET velocidad_segura_kmh = NULL, margen_contratiempos_pct = NULL")
+
+    leida = repositorio.obtener(identificador)
+
+    assert leida == replace(COMPARACION, id=identificador, creada=leida.creada, con_velocidad_segura=False)
+
+
 def prueba_cada_ruta_guarda_su_salida_aunque_otras_corridas_repitan_el_numero(repositorio) -> None:
     """La ruta 1 de ACO semilla 0 y 1, de GWO semilla 1 y de OR-Tools conserva cada una su propia salida."""
     def ruta_1(salida_s: int) -> tuple[RutaProgramada]:
@@ -107,6 +127,8 @@ def prueba_la_configuracion_solo_publica_comparaciones_existentes(repositorio) -
     replace(COMPARACION, aco=(COMPARACION.aco[0], COMPARACION.aco[0])),
     replace(COMPARACION, parametros=replace(PUBLICABLES, rho=0.0)),
     replace(COMPARACION, escenario=Escenario(dias_habiles=15, hora_inicio_visita_s=9 * 3600, hora_limite_servicio_s=9 * 3600)),
+    replace(COMPARACION, escenario=Escenario(dias_habiles=15, velocidad_segura_kmh=121)),
+    replace(COMPARACION, escenario=Escenario(dias_habiles=15, margen_contratiempos_pct=-1)),
 ])
 def prueba_el_esquema_rechaza_ventanas_fuera_de_rango_semillas_repetidas_y_aco_no_publicable(repositorio, invalida) -> None:
     """Las restricciones CHECK y UNIQUE repiten las reglas en la base y no queda nada guardado."""

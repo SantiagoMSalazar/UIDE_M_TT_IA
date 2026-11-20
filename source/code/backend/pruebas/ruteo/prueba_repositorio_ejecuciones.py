@@ -223,6 +223,48 @@ def prueba_una_ejecucion_anterior_al_horario_se_lee_sin_horario_ni_salidas(repos
     assert repositorio.obtener(repositorio.guardar(EJECUCION)).con_horario is True
 
 
+def prueba_guarda_y_lee_la_velocidad_segura_y_el_margen(repositorio) -> None:
+    """La velocidad segura y el margen de contratiempos arman el escenario leído y quedan en sus columnas."""
+    con_velocidad = replace(EJECUCION, escenario=replace(EJECUCION.escenario, velocidad_segura_kmh=45, margen_contratiempos_pct=30))
+
+    identificador = repositorio.guardar(con_velocidad)
+
+    assert repositorio.obtener(identificador) == replace(con_velocidad, id=identificador)
+    assert (columna(identificador, "velocidad_segura_kmh"), columna(identificador, "margen_contratiempos_pct")) == (45, 30)
+
+
+def prueba_una_ejecucion_anterior_a_la_velocidad_segura_se_lee_sin_ella(repositorio) -> None:
+    """Las guardadas con la función del horario se leen con con_velocidad_segura False y los valores por defecto en el escenario; lo demás se conserva."""
+    documento = {
+        "vehiculos": 2, "dias_habiles": 5, "capacidad_camion": 300, "hormigas": 4, "iteraciones": 6, "semilla": 9,
+        "distancia_total_m": 8000.5, "factible": True, "duracion_s": 1.0, "incumplimientos": [],
+        "rutas": [{"numero": 1, "dia": 1, "vehiculo": 1, "distancia_m": 8000.5, "salida_s": 25200, "paradas": [
+            {"amie": "10H2", "fin_servicio_s": 27000, "kits": 120},
+        ]}],
+        "pendientes": [], "version_velocidades": "", "vias": [], "usuario_id": None, "bodega": None, "flota": [],
+        "hora_inicio_visita_s": 28800, "hora_fin_visita_s": 54000,
+    }
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT fn_guardar_ejecucion_ruteo_horario(%s::jsonb)", [json.dumps(documento)])
+        identificador = cursor.fetchone()[0]
+
+    leida = repositorio.obtener(identificador)
+
+    assert (leida.con_velocidad_segura, leida.con_horario) == (False, True)
+    assert leida.escenario == Escenario(2, 5, 300, hora_inicio_visita_s=28800, hora_limite_servicio_s=54000)
+    assert [ruta.salida_s for ruta in leida.rutas] == [25200]
+    assert repositorio.obtener(repositorio.guardar(EJECUCION)).con_velocidad_segura is True
+
+
+@pytest.mark.parametrize("cambios", [
+    {"velocidad_segura_kmh": 9}, {"velocidad_segura_kmh": 121}, {"margen_contratiempos_pct": -1}, {"margen_contratiempos_pct": 101},
+])
+def prueba_el_esquema_rechaza_velocidad_o_margen_fuera_de_rango(repositorio, cambios: dict) -> None:
+    """ejecucion_ruteo solo guarda una velocidad segura entre 10 y 120 km/h y un margen entre 0 y 100 %."""
+    with pytest.raises(IntegrityError), transaction.atomic():
+        repositorio.guardar(replace(EJECUCION, escenario=replace(EJECUCION.escenario, **cambios)))
+
+
 def prueba_el_esquema_rechaza_un_horario_invertido(repositorio) -> None:
     """ejecucion_ruteo solo guarda un inicio del horario anterior a su fin."""
     invertido = replace(EJECUCION.escenario, hora_inicio_visita_s=9 * 3600, hora_limite_servicio_s=9 * 3600)

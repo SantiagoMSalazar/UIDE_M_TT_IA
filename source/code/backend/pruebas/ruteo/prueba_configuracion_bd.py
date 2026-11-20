@@ -68,12 +68,34 @@ def prueba_una_configuracion_guardada_sin_horario_se_lee_con_07_30_y_16_00() -> 
 
 
 @pytest.mark.django_db
+def prueba_guarda_y_lee_la_velocidad_segura_y_el_margen() -> None:
+    """La velocidad segura en km/h y el margen de contratiempos en % se guardan y se leen junto al resto."""
+    repositorio = RepositorioConfiguracionPostgres()
+    configuracion = Configuracion(20, PUBLICADOS, None, 8 * 3600, 15 * 3600, 45, 30)
+
+    repositorio.guardar(configuracion)
+
+    assert repositorio.obtener() == configuracion
+
+
+@pytest.mark.django_db
+def prueba_una_configuracion_guardada_sin_velocidad_segura_se_lee_con_60_km_h_y_15_por_ciento() -> None:
+    """La fila guardada con la función anterior a la velocidad segura toma 60 km/h y 15 % por defecto."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT fn_guardar_configuracion_ruteo_horario(20, 20, 150, 1.0, 4.0, 0.05, 0.05, 0, NULL, 28800, 54000)")
+
+    assert RepositorioConfiguracionPostgres().obtener() == Configuracion(20, ParametrosAco(), None, 28800, 54000, 60, 15)
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     "invalida",
     [Configuracion(0), Configuracion(61), Configuracion(15, ParametrosAco(hormigas=0)), Configuracion(15, ParametrosAco(iteraciones=0)),
      Configuracion(15, ParametrosAco(rho=0)), Configuracion(15, ParametrosAco(p_mejor=1)), Configuracion(15, ParametrosAco(semilla=-1)),
      Configuracion(15, hora_inicio_visita_s=9 * 3600, hora_fin_visita_s=9 * 3600), Configuracion(15, hora_inicio_visita_s=-1),
-     Configuracion(15, hora_fin_visita_s=24 * 3600)],
+     Configuracion(15, hora_fin_visita_s=24 * 3600), Configuracion(15, velocidad_segura_kmh=9),
+     Configuracion(15, velocidad_segura_kmh=121), Configuracion(15, margen_contratiempos_pct=-1),
+     Configuracion(15, margen_contratiempos_pct=101)],
 )
 def prueba_el_esquema_rechaza_valores_fuera_de_las_reglas(invalida: Configuracion) -> None:
     """Las restricciones CHECK repiten las reglas en la base: una configuración inválida no se guarda."""
