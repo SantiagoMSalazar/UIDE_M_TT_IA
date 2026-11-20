@@ -1,0 +1,1782 @@
+{
+  "fuente": "ECU 911, GET https://ecu911.gob.ec/Services/WSVias/ViasWeb.php?estado=A&limit=1000&start=0 (Provincia CARCHI, ESMERALDAS, PICHINCHA y SUCUMBIOS, consulta del 2026-11-20: 76 vías)",
+  "metodo": "Cada corredor se traza con el servicio route de OSRM por sus lugares en orden. Fuera de Imbabura no hay escuelas PAE, así que cada lugar lleva latitud y longitud manual tomadas del extracto OSM del OSRM local (ecuador-latest.osm.pbf de Geofabrik, el mismo del volumen datos_osrm): osm node/<id> es un nodo place (city, town, village o hamlet) o un nodo con ese nombre, y osm way/<id> es un nodo de una vía con ese nombre. Un lugar con canton y parroquia (solo en Imbabura) se ubica en el promedio de sus escuelas (fn_centroide_parroquia). poblado true marca un pueblo (place city, town o village): el estado del corredor no se aplica a los tramos a menos de RUTEO_RADIO_POBLADO_KM de él; los caseríos (hamlet), cruces y puntos sobre la vía no recortan. km_trazado es la longitud de la ruta de OSRM al generar el catálogo, para revisar que sea plausible frente a la descripción. nota explica cada lugar interpretado u omitido. sin_ubicar lista las vías del ECU 911 que no se pudieron ubicar, con el motivo; no se trazan.",
+  "corredores": [
+    {
+      "id": "dd8a40be-f50a-46c5-83eb-bdd57d4f0e3b",
+      "descripcion": "EL ANGEL - MIRA",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "El Ángel",
+          "latitud": 0.6212,
+          "longitud": -77.93963,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423277"
+        },
+        {
+          "nombre": "Mira",
+          "latitud": 0.548816,
+          "longitud": -78.040712,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596778"
+        }
+      ],
+      "km_trazado": 18.5
+    },
+    {
+      "id": "d97b47c7-edc9-4338-9b22-25907458ec37",
+      "descripcion": "JULIO ANDRADE- HUACA",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Julio Andrade",
+          "latitud": 0.660737,
+          "longitud": -77.718115,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/3218053595"
+        },
+        {
+          "nombre": "Huaca",
+          "latitud": 0.634136,
+          "longitud": -77.724791,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249426840"
+        }
+      ],
+      "km_trazado": 3.3,
+      "nota": "Huaca es San Pedro de Huaca (nodo place town de OSM)."
+    },
+    {
+      "id": "d1a955cf-de04-4fbe-97b5-a9f3ba12e675",
+      "descripcion": "SAN GABRIEL - LA PAZ",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "San Gabriel",
+          "latitud": 0.598485,
+          "longitud": -77.835319,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/2882825927"
+        },
+        {
+          "nombre": "La Paz",
+          "latitud": 0.507834,
+          "longitud": -77.866214,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249429731"
+        }
+      ],
+      "km_trazado": 12.8
+    },
+    {
+      "id": "c378c9ae-3736-45eb-92c1-1d888eeae4c0",
+      "descripcion": "BOLIVAR - PIQUIUCHO",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Bolívar",
+          "latitud": 0.502123,
+          "longitud": -77.905132,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249421875"
+        },
+        {
+          "nombre": "Piquiucho",
+          "latitud": 0.440189,
+          "longitud": -77.954912,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/3271191718"
+        }
+      ],
+      "km_trazado": 24.6
+    },
+    {
+      "id": "c2b7f4f4-d6c7-42dc-a503-eb6038bf9d96",
+      "descripcion": "E187 EL ANGEL-MIRA-MASCARILLA",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "El Ángel",
+          "latitud": 0.6212,
+          "longitud": -77.93963,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423277"
+        },
+        {
+          "nombre": "Mira",
+          "latitud": 0.548816,
+          "longitud": -78.040712,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596778"
+        },
+        {
+          "nombre": "Mascarilla",
+          "latitud": 0.486142,
+          "longitud": -78.073495,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/5591353456"
+        }
+      ],
+      "km_trazado": 31.9
+    },
+    {
+      "id": "a77f00ed-4df9-4a76-9d99-9534b773e80e",
+      "descripcion": "TULCAN - JULIO ANDRADE",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Tulcán",
+          "latitud": 0.811571,
+          "longitud": -77.717215,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599402"
+        },
+        {
+          "nombre": "Julio Andrade",
+          "latitud": 0.660737,
+          "longitud": -77.718115,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/3218053595"
+        }
+      ],
+      "km_trazado": 23.2
+    },
+    {
+      "id": "a3094d03-0131-4eca-9136-458c753013f6",
+      "descripcion": "EL ANGEL - BOLIVAR",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "El Ángel",
+          "latitud": 0.6212,
+          "longitud": -77.93963,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423277"
+        },
+        {
+          "nombre": "Bolívar",
+          "latitud": 0.502123,
+          "longitud": -77.905132,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249421875"
+        }
+      ],
+      "km_trazado": 19.4
+    },
+    {
+      "id": "a20c0169-9352-4ca0-ad71-77025dfef510",
+      "descripcion": "LA PAZ- BOLIVAR",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "La Paz",
+          "latitud": 0.507834,
+          "longitud": -77.866214,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249429731"
+        },
+        {
+          "nombre": "Bolívar",
+          "latitud": 0.502123,
+          "longitud": -77.905132,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249421875"
+        }
+      ],
+      "km_trazado": 5.7
+    },
+    {
+      "id": "9178d0c6-43c9-46f1-a6bb-65e628cf43c2",
+      "descripcion": "PEÑAS BLANCAS - MALDONADO",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Peñas Blancas",
+          "latitud": 0.973756,
+          "longitud": -78.198109,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/8725451871"
+        },
+        {
+          "nombre": "Maldonado",
+          "latitud": 0.913473,
+          "longitud": -78.107671,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596133"
+        }
+      ],
+      "km_trazado": 18.7,
+      "nota": "Peñas Blancas es el caserío de Tulcán (nodo 8725451871), no los homónimos de Esmeraldas o Pichincha."
+    },
+    {
+      "id": "9083a9e6-53f1-44c3-ad27-ff6ae7207ac4",
+      "descripcion": "TULCAN - RUMICHACA",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Tulcán",
+          "latitud": 0.811571,
+          "longitud": -77.717215,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599402"
+        },
+        {
+          "nombre": "Rumichaca",
+          "latitud": 0.813487,
+          "longitud": -77.664652,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/428574128"
+        }
+      ],
+      "km_trazado": 7.9
+    },
+    {
+      "id": "87c4e895-2e44-43e5-b421-2d7a6780221e",
+      "descripcion": "MIRA-ESTACIÓN CARCHI",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Mira",
+          "latitud": 0.548816,
+          "longitud": -78.040712,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596778"
+        },
+        {
+          "nombre": "Estación Carchi",
+          "latitud": 0.606752,
+          "longitud": -78.135394,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/2531473967"
+        }
+      ],
+      "km_trazado": 29.6
+    },
+    {
+      "id": "87c2c574-756d-4fb7-91e7-d363ca211779",
+      "descripcion": "CUESACA - BOLIVAR",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Cuesaca",
+          "latitud": 0.516711,
+          "longitud": -77.882279,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/2193176455"
+        },
+        {
+          "nombre": "Bolívar",
+          "latitud": 0.502123,
+          "longitud": -77.905132,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249421875"
+        }
+      ],
+      "km_trazado": 4.0
+    },
+    {
+      "id": "7055de5f-a8a4-4e2a-af1f-0d7687f7e357",
+      "descripcion": "TULCAN - TUFIÑO",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Tulcán",
+          "latitud": 0.811571,
+          "longitud": -77.717215,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599402"
+        },
+        {
+          "nombre": "Tufiño",
+          "latitud": 0.800074,
+          "longitud": -77.855674,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599405"
+        }
+      ],
+      "km_trazado": 18.8
+    },
+    {
+      "id": "5f03717f-b687-4299-8aa7-c5d03bd9d7d6",
+      "descripcion": "CHICAL - MALDONADO - TUFINO",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Chical",
+          "latitud": 0.936942,
+          "longitud": -78.187425,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249422656"
+        },
+        {
+          "nombre": "Maldonado",
+          "latitud": 0.913473,
+          "longitud": -78.107671,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596133"
+        },
+        {
+          "nombre": "Tufiño",
+          "latitud": 0.800074,
+          "longitud": -77.855674,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599405"
+        }
+      ],
+      "km_trazado": 79.9
+    },
+    {
+      "id": "51716dad-23bc-4068-8926-0947743dce4a",
+      "descripcion": "PIQUICHO-TUMBATU",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Piquiucho",
+          "latitud": 0.440189,
+          "longitud": -77.954912,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/3271191718"
+        },
+        {
+          "nombre": "Tumbatú",
+          "latitud": 0.482964,
+          "longitud": -78.021534,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/5123514095"
+        }
+      ],
+      "km_trazado": 11.7
+    },
+    {
+      "id": "482d3da2-d023-47d1-91fb-39c1cbd0ec75",
+      "descripcion": "JULIO ANDRADE - EL CARMELO",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Julio Andrade",
+          "latitud": 0.660737,
+          "longitud": -77.718115,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/3218053595"
+        },
+        {
+          "nombre": "El Carmelo",
+          "latitud": 0.669404,
+          "longitud": -77.589187,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423146"
+        }
+      ],
+      "km_trazado": 26.0
+    },
+    {
+      "id": "38f8e65f-3474-4dea-9d74-7fbe5a891c5b",
+      "descripcion": "CARMELO-JULIO ANDRADE-TULCAN",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "El Carmelo",
+          "latitud": 0.669404,
+          "longitud": -77.589187,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423146"
+        },
+        {
+          "nombre": "Julio Andrade",
+          "latitud": 0.660737,
+          "longitud": -77.718115,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/3218053595"
+        },
+        {
+          "nombre": "Tulcán",
+          "latitud": 0.811571,
+          "longitud": -77.717215,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599402"
+        }
+      ],
+      "km_trazado": 49.9
+    },
+    {
+      "id": "330c5d8f-0e78-4f8d-a6f0-8c1430c29d7c",
+      "descripcion": "SAN FRANCISCO TROJE - EL PLAYON",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "San Francisco del Troje",
+          "latitud": 0.664551,
+          "longitud": -77.673265,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/8725193111"
+        },
+        {
+          "nombre": "El Playón",
+          "latitud": 0.638118,
+          "longitud": -77.623963,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423327"
+        }
+      ],
+      "km_trazado": 9.9,
+      "nota": "El Playón es El Playón de San Francisco (Sucumbíos)."
+    },
+    {
+      "id": "0aa8ead6-c398-4d6c-a1d8-8dfa5ccca818",
+      "descripcion": "JIJON Y CAAMAÑO - LA CAROLINA",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Jijón y Caamaño",
+          "latitud": 0.762022,
+          "longitud": -78.255312,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/509902462"
+        },
+        {
+          "nombre": "La Carolina",
+          "canton": "IBARRA",
+          "parroquia": "CAROLINA",
+          "poblado": true
+        }
+      ],
+      "km_trazado": 5.5,
+      "nota": "Jijón y Caamaño es Río Blanco (nodo place village de OSM con alt_name Jijón y Caamaño). La Carolina es parroquia de Ibarra: se ubica por sus escuelas."
+    },
+    {
+      "id": "03a39215-d1f5-4486-a038-b59b3abe97b1",
+      "descripcion": "CHICAL - GUALCHAN",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Chical",
+          "latitud": 0.936942,
+          "longitud": -78.187425,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249422656"
+        },
+        {
+          "nombre": "Gualchán",
+          "latitud": 0.782752,
+          "longitud": -78.211205,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/2510965666"
+        }
+      ],
+      "km_trazado": 35.1,
+      "nota": "Hay dos caseríos Gualchan sobre la E186; se usa el primero desde Chical (nodo 2510965666), así el corredor no se alarga sobre la E186."
+    },
+    {
+      "id": "028eb59d-58f8-4c90-b51d-6c9d36888958",
+      "descripcion": "CHICAL - QUINSHUL - PENAS BLANCAS - EL PAILON",
+      "provincia": "CARCHI",
+      "lugares": [
+        {
+          "nombre": "Chical",
+          "latitud": 0.936942,
+          "longitud": -78.187425,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249422656"
+        },
+        {
+          "nombre": "Quinshul",
+          "latitud": 0.963211,
+          "longitud": -78.19629,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/8725451869"
+        },
+        {
+          "nombre": "Peñas Blancas",
+          "latitud": 0.973756,
+          "longitud": -78.198109,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/8725451871"
+        },
+        {
+          "nombre": "El Pailón",
+          "latitud": 1.028851,
+          "longitud": -78.252504,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/8725451912"
+        }
+      ],
+      "km_trazado": 14.2
+    },
+    {
+      "id": "fac72ff7-0b69-4abd-88b9-71089f1ea8d0",
+      "descripcion": "ESMERALDAS - EL EDEN - RIOVERDE",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "Esmeraldas",
+          "latitud": 0.966815,
+          "longitud": -79.652385,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423578"
+        },
+        {
+          "nombre": "Rioverde",
+          "latitud": 1.074022,
+          "longitud": -79.413858,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/8230221920"
+        }
+      ],
+      "km_trazado": 38.2,
+      "nota": "El Edén no tiene un lugar en OSM sobre esta vía (el El Edén más cercano está junto a Borbón); queda en el tramo Esmeraldas - Rioverde."
+    },
+    {
+      "id": "f5e9e946-6fe2-48c5-aeff-414d0343cf54",
+      "descripcion": "ESMERALDAS - RIOVERDE - SECTOR COLOPE",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "Esmeraldas",
+          "latitud": 0.966815,
+          "longitud": -79.652385,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423578"
+        },
+        {
+          "nombre": "Sector Colope",
+          "latitud": 0.998143,
+          "longitud": -79.509107,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/7206351250"
+        },
+        {
+          "nombre": "Rioverde",
+          "latitud": 1.074022,
+          "longitud": -79.413858,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/8230221920"
+        }
+      ],
+      "km_trazado": 42.5,
+      "nota": "El sector Colope es La Carmelita de Colope (nodo de OSM), entre Esmeraldas y Rioverde; se traza en orden geográfico."
+    },
+    {
+      "id": "f18b0dd3-8b32-4a48-824d-4540575beb33",
+      "descripcion": "ESMERALDAS - CAMARONES - COLOPE",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "Esmeraldas",
+          "latitud": 0.966815,
+          "longitud": -79.652385,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423578"
+        },
+        {
+          "nombre": "Colope",
+          "latitud": 0.998143,
+          "longitud": -79.509107,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/7206351250"
+        }
+      ],
+      "km_trazado": 25.9,
+      "nota": "Camarones no tiene un lugar en OSM sobre esta vía (los homónimos están en Muisne y Manabí); queda en el tramo Esmeraldas - Colope."
+    },
+    {
+      "id": "cdff6f4e-cfaa-47ec-a4af-712c4ab9b5b7",
+      "descripcion": "Y DEL SALTO-CHAMANGA",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "Y del Salto",
+          "latitud": 0.656687,
+          "longitud": -79.918134,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/8233446081"
+        },
+        {
+          "nombre": "Chamanga",
+          "latitud": 0.269073,
+          "longitud": -79.954526,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599031"
+        }
+      ],
+      "km_trazado": 57.0,
+      "nota": "La Y del Salto se ubica en el caserío El Salto de Muisne (nodo 8233446081)."
+    },
+    {
+      "id": "cddca2a2-8133-46a2-953a-4db1e44fcee7",
+      "descripcion": "VIA QUININDE - EL MIRADOR - ESMERALDAS",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "Quinindé",
+          "latitud": 0.328723,
+          "longitud": -79.472642,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249597187"
+        },
+        {
+          "nombre": "Esmeraldas",
+          "latitud": 0.966815,
+          "longitud": -79.652385,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423578"
+        }
+      ],
+      "km_trazado": 94.7,
+      "nota": "El Mirador no tiene un lugar en OSM sobre esta vía; queda en el tramo Quinindé - Esmeraldas."
+    },
+    {
+      "id": "c45177f5-1015-4ebb-9672-d119669cfe9e",
+      "descripcion": "BORBON - Y DE CALDERON",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "Borbón",
+          "latitud": 1.088344,
+          "longitud": -78.988899,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249421880"
+        },
+        {
+          "nombre": "Y de Calderón",
+          "latitud": 1.191276,
+          "longitud": -78.758898,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/13570478326"
+        }
+      ],
+      "km_trazado": 40.0
+    },
+    {
+      "id": "b59fc2ec-ee15-4f05-9a9d-084bba5855c5",
+      "descripcion": "TONCHIGUE - Y DEL SALTO - MUISNE",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "Tonchigüe",
+          "latitud": 0.827435,
+          "longitud": -79.944135,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599556"
+        },
+        {
+          "nombre": "Y del Salto",
+          "latitud": 0.656687,
+          "longitud": -79.918134,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/8233446081"
+        },
+        {
+          "nombre": "Muisne",
+          "latitud": 0.610424,
+          "longitud": -80.018596,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249600183"
+        }
+      ],
+      "km_trazado": 37.7,
+      "nota": "La Y del Salto se ubica en el caserío El Salto de Muisne (nodo 8233446081)."
+    },
+    {
+      "id": "b03a58d5-809e-4be6-ba90-e17c81259603",
+      "descripcion": "LA INDEPENDENCIA - PUERTO QUITO - LIMITE PROVINCIAL",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "La Independencia",
+          "latitud": 0.041302,
+          "longitud": -79.406717,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/2506430095"
+        },
+        {
+          "nombre": "Puerto Quito",
+          "latitud": 0.122858,
+          "longitud": -79.255447,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249597862"
+        }
+      ],
+      "km_trazado": 30.9,
+      "nota": "El límite provincial Esmeraldas/Pichincha queda entre La Independencia y Puerto Quito; se traza hasta Puerto Quito porque OSM local no tiene el límite."
+    },
+    {
+      "id": "7103327d-d58b-48bb-bfb1-64a5755c301c",
+      "descripcion": "Y DE CALDERON - SAN LORENZO - LIMITE IMBABURA",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "San Lorenzo",
+          "latitud": 1.288339,
+          "longitud": -78.83695,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249598523"
+        },
+        {
+          "nombre": "Y de Calderón",
+          "latitud": 1.191276,
+          "longitud": -78.758898,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/13570478326"
+        },
+        {
+          "nombre": "Alto Tambo",
+          "latitud": 0.913697,
+          "longitud": -78.544148,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249420714"
+        }
+      ],
+      "km_trazado": 58.6,
+      "nota": "Se traza San Lorenzo - Y de Calderón - Alto Tambo, último pueblo de Esmeraldas antes del límite con Imbabura; el tramo Alto Tambo - límite no se cubre porque OSM local no tiene el límite."
+    },
+    {
+      "id": "382d1233-61ec-4e2c-bd67-e3576f9219c7",
+      "descripcion": "SAN MATEO - CHINCA - CHUCAPLE - CUBE - VICHE",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "San Mateo",
+          "latitud": 0.888108,
+          "longitud": -79.631222,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249598279"
+        },
+        {
+          "nombre": "Chinca",
+          "latitud": 0.770705,
+          "longitud": -79.568214,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/249422615"
+        },
+        {
+          "nombre": "Chucaple",
+          "latitud": 0.558096,
+          "longitud": -79.560538,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/2597800876"
+        },
+        {
+          "nombre": "Cube",
+          "latitud": 0.578366,
+          "longitud": -79.639344,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249422900"
+        },
+        {
+          "nombre": "Viche",
+          "latitud": 0.657653,
+          "longitud": -79.541168,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/3164595476"
+        }
+      ],
+      "km_trazado": 85.0
+    },
+    {
+      "id": "1963566c-e9c4-43b9-9132-713b42160bbd",
+      "descripcion": "SAME-SUA-TONCHIGUE",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "Súa",
+          "latitud": 0.863972,
+          "longitud": -79.874627,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599830"
+        },
+        {
+          "nombre": "Same",
+          "latitud": 0.848337,
+          "longitud": -79.922896,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249600112"
+        },
+        {
+          "nombre": "Tonchigüe",
+          "latitud": 0.827435,
+          "longitud": -79.944135,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599556"
+        }
+      ],
+      "km_trazado": 16.9,
+      "nota": "Se traza en orden geográfico Súa - Same - Tonchigüe."
+    },
+    {
+      "id": "11df7a78-647d-4da0-b528-a76e15d5401d",
+      "descripcion": "ESMERALDAS - SAN MATEO - CHAFLU",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "Esmeraldas",
+          "latitud": 0.966815,
+          "longitud": -79.652385,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423578"
+        },
+        {
+          "nombre": "San Mateo",
+          "latitud": 0.888108,
+          "longitud": -79.631222,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249598279"
+        },
+        {
+          "nombre": "Chaflú",
+          "latitud": 0.739998,
+          "longitud": -79.583695,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/2597800875"
+        }
+      ],
+      "km_trazado": 37.5
+    },
+    {
+      "id": "0a3cbc5d-2185-4999-bf19-88049c2d24e2",
+      "descripcion": "Y SAN MATEO - VICHE",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "Y San Mateo",
+          "latitud": 0.888108,
+          "longitud": -79.631222,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249598279"
+        },
+        {
+          "nombre": "Viche",
+          "latitud": 0.657653,
+          "longitud": -79.541168,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/3164595476"
+        }
+      ],
+      "km_trazado": 34.1,
+      "nota": "La Y de San Mateo no está en OSM; se parte del pueblo San Mateo."
+    },
+    {
+      "id": "0485cd5c-be52-472e-b854-8e2b72f5539e",
+      "descripcion": "TACHINA - Y DE SAN MATEO",
+      "provincia": "ESMERALDAS",
+      "lugares": [
+        {
+          "nombre": "Tachina",
+          "latitud": 0.961435,
+          "longitud": -79.629116,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/11544900119"
+        },
+        {
+          "nombre": "Y de San Mateo",
+          "latitud": 0.888108,
+          "longitud": -79.631222,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249598279"
+        }
+      ],
+      "km_trazado": 10.2,
+      "nota": "La Y de San Mateo no está en OSM; se llega al pueblo San Mateo."
+    },
+    {
+      "id": "cd93872f-3917-4692-87ff-e9d873c71f82",
+      "descripcion": "CALACALI-QUITO",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Calacali",
+          "latitud": -0.000822,
+          "longitud": -78.514378,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/360072190"
+        },
+        {
+          "nombre": "Quito",
+          "latitud": -0.220164,
+          "longitud": -78.512327,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/58950371"
+        }
+      ],
+      "km_trazado": 37.9
+    },
+    {
+      "id": "c85b96d2-bc55-43e2-ab3e-1bc726aba325",
+      "descripcion": "SAN MIGUEL DE LOS BANCOS - PEDRO VICENTE MALDONADO",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "San Miguel de los Bancos",
+          "latitud": 0.023128,
+          "longitud": -78.895002,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249597923"
+        },
+        {
+          "nombre": "Pedro Vicente Maldonado",
+          "latitud": 0.086496,
+          "longitud": -79.052577,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596647"
+        }
+      ],
+      "km_trazado": 22.2
+    },
+    {
+      "id": "c264f8e9-caa5-4bea-b393-d0b2687bd503",
+      "descripcion": "CUSUBAMBA-GUAYLLABAMBA",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Cusubamba",
+          "latitud": -0.039489,
+          "longitud": -78.28112,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/4893195621"
+        },
+        {
+          "nombre": "Guayllabamba",
+          "latitud": -0.058771,
+          "longitud": -78.345504,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249424018"
+        }
+      ],
+      "km_trazado": 9.5,
+      "nota": "Cusubamba es el punto así nombrado en OSM junto a Santa Rosa de Cusubamba (nodo 4893195621), no la parroquia de Cotopaxi."
+    },
+    {
+      "id": "c25c9f42-742a-41dd-8bad-2245d9eb58b5",
+      "descripcion": "GUAYLLABAMABA (REDONDEL NORTE)-PUENTE PISQUE-TUMBACO-CAYAMBE",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Guayllabamba",
+          "latitud": -0.058771,
+          "longitud": -78.345504,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249424018"
+        },
+        {
+          "nombre": "Cayambe",
+          "latitud": 0.041064,
+          "longitud": -78.142954,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/58946025"
+        }
+      ],
+      "km_trazado": 35.0,
+      "nota": "Tumbaco queda al sur de Guayllabamba, fuera del camino Guayllabamba - puente del Pisque - Cayambe; se omite. El puente del Pisque queda en el trazado."
+    },
+    {
+      "id": "ae215ee8-bdc9-4365-98e1-2f25372ff5cf",
+      "descripcion": "E-28 TABACUNDO-CAJAS",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Tabacundo",
+          "latitud": 0.048201,
+          "longitud": -78.221644,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599866"
+        },
+        {
+          "nombre": "Cajas",
+          "latitud": 0.118977,
+          "longitud": -78.185854,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/249598743"
+        }
+      ],
+      "km_trazado": 11.5
+    },
+    {
+      "id": "9d0bd0fa-5748-4cc6-8f69-172fc912d790",
+      "descripcion": "INTERVALLES",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Vía Intervalles (Tumbaco)",
+          "latitud": -0.211118,
+          "longitud": -78.420374,
+          "manual": true,
+          "poblado": false,
+          "osm": "way/424676728"
+        },
+        {
+          "nombre": "Vía Intervalles (Conocoto)",
+          "latitud": -0.282711,
+          "longitud": -78.444691,
+          "manual": true,
+          "poblado": false,
+          "osm": "way/424676721"
+        }
+      ],
+      "km_trazado": 12.6,
+      "nota": "Extremos de las vías de OSM con nombre Vía Intervalles (Avenida 2 de Agosto en Tumbaco y Vía Intervalles en Conocoto)."
+    },
+    {
+      "id": "90173460-d525-4705-a6a5-5016b2387533",
+      "descripcion": "TANDAPI - LIMITE PROVINCIAL PICHINCHA /STO.DOMINGO",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Tandapi",
+          "latitud": -0.416031,
+          "longitud": -78.799074,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249431261"
+        },
+        {
+          "nombre": "La Unión del Toachi",
+          "latitud": -0.317806,
+          "longitud": -78.95445,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/2506430213"
+        }
+      ],
+      "km_trazado": 25.6,
+      "nota": "El límite provincial Pichincha/Santo Domingo se toma en La Unión del Toachi, pueblo del límite sobre la vía Alóag - Santo Domingo."
+    },
+    {
+      "id": "79e42a9d-9f38-4993-83d5-5b60865e0bea",
+      "descripcion": "NANEGALITO - CALACALI",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Nanegalito",
+          "latitud": 0.063006,
+          "longitud": -78.68144,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596823"
+        },
+        {
+          "nombre": "Calacali",
+          "latitud": -0.000822,
+          "longitud": -78.514378,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/360072190"
+        }
+      ],
+      "km_trazado": 35.6
+    },
+    {
+      "id": "770c19c7-a897-4816-87d7-23e24f05ade5",
+      "descripcion": "E35 CAYAMBE - CAJAS",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Cayambe",
+          "latitud": 0.041064,
+          "longitud": -78.142954,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/58946025"
+        },
+        {
+          "nombre": "Cajas",
+          "latitud": 0.118977,
+          "longitud": -78.185854,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/249598743"
+        }
+      ],
+      "km_trazado": 15.0
+    },
+    {
+      "id": "739a2c3f-2d2f-4115-802e-435848d9aecf",
+      "descripcion": "SAN MIGUEL DE LOS BANCOS - LAS MERCEDES",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "San Miguel de los Bancos",
+          "latitud": 0.023128,
+          "longitud": -78.895002,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249597923"
+        },
+        {
+          "nombre": "Las Mercedes",
+          "latitud": -0.181792,
+          "longitud": -79.023116,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/1363051714"
+        }
+      ],
+      "km_trazado": 36.9
+    },
+    {
+      "id": "72c5daf4-0a28-431f-a071-455f23acf529",
+      "descripcion": "QUITO - CAYAMBE",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Quito",
+          "latitud": -0.220164,
+          "longitud": -78.512327,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/58950371"
+        },
+        {
+          "nombre": "Cayambe",
+          "latitud": 0.041064,
+          "longitud": -78.142954,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/58946025"
+        }
+      ],
+      "km_trazado": 75.7
+    },
+    {
+      "id": "6f090b14-f2c4-4299-8915-bfc2d0b00e83",
+      "descripcion": "COLLAS -AEROPUERTO",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Collas",
+          "latitud": -0.090089,
+          "longitud": -78.393655,
+          "manual": true,
+          "poblado": false,
+          "osm": "way/893429289"
+        },
+        {
+          "nombre": "Aeropuerto",
+          "latitud": -0.135556,
+          "longitud": -78.358784,
+          "manual": true,
+          "poblado": false,
+          "osm": "way/701206502"
+        }
+      ],
+      "km_trazado": 11.5,
+      "nota": "Extremos de la vía de OSM Vía Collas Tababela: su inicio norte (sentido al aeropuerto) y su llegada al aeropuerto Mariscal Sucre."
+    },
+    {
+      "id": "58cbb19e-1b18-467c-965e-7714ec162a1a",
+      "descripcion": "TABABELA - COLIBRÌ",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Tababela",
+          "latitud": -0.184774,
+          "longitud": -78.344679,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599860"
+        },
+        {
+          "nombre": "Colibrí",
+          "latitud": -0.33205,
+          "longitud": -78.434908,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/4276237775"
+        }
+      ],
+      "km_trazado": 32.8,
+      "nota": "Colibrí es el nodo Redondel del colibri de OSM."
+    },
+    {
+      "id": "4e8e8037-4de0-450f-9a38-3784a0bba16f",
+      "descripcion": "LATACUNGA-QUITO",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Latacunga",
+          "latitud": -0.934031,
+          "longitud": -78.614576,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249429504"
+        },
+        {
+          "nombre": "Quito",
+          "latitud": -0.220164,
+          "longitud": -78.512327,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/58950371"
+        }
+      ],
+      "km_trazado": 90.1
+    },
+    {
+      "id": "29bbb543-4b40-45ec-a414-1dc421be4caa",
+      "descripcion": "QUITO - GUAYLLABAMBA",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Quito",
+          "latitud": -0.220164,
+          "longitud": -78.512327,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/58950371"
+        },
+        {
+          "nombre": "Guayllabamba",
+          "latitud": -0.058771,
+          "longitud": -78.345504,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249424018"
+        }
+      ],
+      "km_trazado": 41.1
+    },
+    {
+      "id": "250cb952-b950-4097-ab88-61321a322cd8",
+      "descripcion": "E35 CHECA - IGUIÑARO",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Checa",
+          "latitud": -0.127588,
+          "longitud": -78.312554,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249422527"
+        },
+        {
+          "nombre": "Iguiñaro",
+          "latitud": -0.126858,
+          "longitud": -78.296355,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/3859958384"
+        }
+      ],
+      "km_trazado": 3.5
+    },
+    {
+      "id": "2254665b-485f-4380-b164-6359dc13f4ae",
+      "descripcion": "NANEGALITO- SAN MIGUEL DE LOS BANCOS",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Nanegalito",
+          "latitud": 0.063006,
+          "longitud": -78.68144,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596823"
+        },
+        {
+          "nombre": "San Miguel de los Bancos",
+          "latitud": 0.023128,
+          "longitud": -78.895002,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249597923"
+        }
+      ],
+      "km_trazado": 39.7
+    },
+    {
+      "id": "1de2d770-f10c-43d0-a979-937532de76e2",
+      "descripcion": "GUAYLLABAMBA - TABACUNDO",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Guayllabamba",
+          "latitud": -0.058771,
+          "longitud": -78.345504,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249424018"
+        },
+        {
+          "nombre": "Tabacundo",
+          "latitud": 0.048201,
+          "longitud": -78.221644,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599866"
+        }
+      ],
+      "km_trazado": 26.5
+    },
+    {
+      "id": "0dd02908-f020-4db5-a273-6171e3da7cf1",
+      "descripcion": "QUITO - MACHACHI ( PANAMERICANA SUR)",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Quito",
+          "latitud": -0.220164,
+          "longitud": -78.512327,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/58950371"
+        },
+        {
+          "nombre": "Machachi",
+          "latitud": -0.512217,
+          "longitud": -78.566102,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596113"
+        }
+      ],
+      "km_trazado": 37.7
+    },
+    {
+      "id": "09fd3778-6fb0-4089-87b9-017dbfe5e54d",
+      "descripcion": "GUAYLLABAMBA - CALDERON",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Guayllabamba",
+          "latitud": -0.058771,
+          "longitud": -78.345504,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249424018"
+        },
+        {
+          "nombre": "Calderón",
+          "latitud": -0.103367,
+          "longitud": -78.423759,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/358107491"
+        }
+      ],
+      "km_trazado": 16.3
+    },
+    {
+      "id": "07ef6f74-277a-44bc-9472-4b79a2d2e20a",
+      "descripcion": "ALOAG-SANTO DOMINGO",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Alóag",
+          "latitud": -0.468649,
+          "longitud": -78.585459,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249420686"
+        },
+        {
+          "nombre": "Santo Domingo",
+          "latitud": -0.254621,
+          "longitud": -79.168672,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599781"
+        }
+      ],
+      "km_trazado": 98.3
+    },
+    {
+      "id": "07b2bc14-1618-4b7d-9510-c73d9a64fad1",
+      "descripcion": "PEDRO VICENTE MALDONADO - PUERTO QUITO",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Pedro Vicente Maldonado",
+          "latitud": 0.086496,
+          "longitud": -79.052577,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596647"
+        },
+        {
+          "nombre": "Puerto Quito",
+          "latitud": 0.122858,
+          "longitud": -79.255447,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249597862"
+        }
+      ],
+      "km_trazado": 26.5
+    },
+    {
+      "id": "0568e5de-1264-4b5e-b3d0-a14ab8e4236b",
+      "descripcion": "VIA PIFO - PAPALLACTA",
+      "provincia": "PICHINCHA",
+      "lugares": [
+        {
+          "nombre": "Pifo",
+          "latitud": -0.225889,
+          "longitud": -78.338878,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596577"
+        },
+        {
+          "nombre": "Papallacta",
+          "latitud": -0.377676,
+          "longitud": -78.140888,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596560"
+        }
+      ],
+      "km_trazado": 46.7
+    },
+    {
+      "id": "f9e98ee0-0863-4401-99c0-300a603b36fd",
+      "descripcion": "LAGO AGRIO - GENERAL FARFAN - CEBAF-PUENTE INTERNACIONAL",
+      "provincia": "SUCUMBIOS",
+      "lugares": [
+        {
+          "nombre": "Lago Agrio",
+          "latitud": 0.085059,
+          "longitud": -76.883493,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249429156"
+        },
+        {
+          "nombre": "General Farfán",
+          "latitud": 0.235955,
+          "longitud": -76.84551,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423930"
+        },
+        {
+          "nombre": "CEBAF - Puente Internacional",
+          "latitud": 0.251785,
+          "longitud": -76.876018,
+          "manual": true,
+          "poblado": false,
+          "osm": "way/93534528"
+        }
+      ],
+      "km_trazado": 26.6,
+      "nota": "El CEBAF está en el Puente Internacional San Miguel (vía de OSM con ese nombre)."
+    },
+    {
+      "id": "d08bc93e-ee1d-4a36-8d30-c37f163b80ed",
+      "descripcion": "SHUSHUFINDI-LIMONCOCHA-PTO ITAYA",
+      "provincia": "SUCUMBIOS",
+      "lugares": [
+        {
+          "nombre": "Shushufindi",
+          "latitud": -0.185547,
+          "longitud": -76.644915,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599931"
+        },
+        {
+          "nombre": "Limoncocha",
+          "latitud": -0.407978,
+          "longitud": -76.622508,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/1036583667"
+        },
+        {
+          "nombre": "Puerto Itaya",
+          "latitud": -0.426062,
+          "longitud": -76.536128,
+          "manual": true,
+          "poblado": false,
+          "osm": "node/2154684950"
+        }
+      ],
+      "km_trazado": 54.7
+    },
+    {
+      "id": "c9ab6d01-5a26-4478-9d24-1ccb6ffca1f2",
+      "descripcion": "LAGO AGRIO - JIVINO VERDE-SHUSHUFINDI",
+      "provincia": "SUCUMBIOS",
+      "lugares": [
+        {
+          "nombre": "Lago Agrio",
+          "latitud": 0.085059,
+          "longitud": -76.883493,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249429156"
+        },
+        {
+          "nombre": "Jivino Verde",
+          "latitud": -0.178873,
+          "longitud": -76.836802,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/1399018744"
+        },
+        {
+          "nombre": "Shushufindi",
+          "latitud": -0.185547,
+          "longitud": -76.644915,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599931"
+        }
+      ],
+      "km_trazado": 56.1
+    },
+    {
+      "id": "c2a5d489-041f-4169-9bfd-31cb5e7ad194",
+      "descripcion": "VIA INTEROCEANICA - LA BONITA -  EL PLAYON",
+      "provincia": "SUCUMBIOS",
+      "lugares": [
+        {
+          "nombre": "Vía Interoceánica (Lumbaquí)",
+          "latitud": 0.047597,
+          "longitud": -77.329042,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249596175"
+        },
+        {
+          "nombre": "La Bonita",
+          "latitud": 0.473594,
+          "longitud": -77.54351,
+          "manual": true,
+          "poblado": false,
+          "osm": "way/378847312"
+        },
+        {
+          "nombre": "El Playón",
+          "latitud": 0.638118,
+          "longitud": -77.623963,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249423327"
+        }
+      ],
+      "km_trazado": 152.6,
+      "nota": "La vía nace de la Interoceánica (E45) en Lumbaquí; La Bonita es la E10 junto a su calle La Bonita; El Playón es El Playón de San Francisco."
+    },
+    {
+      "id": "72cd2d7c-383f-4713-a741-a7af97725a48",
+      "descripcion": "LAGO AGRIO-EL REVENTADOR",
+      "provincia": "SUCUMBIOS",
+      "lugares": [
+        {
+          "nombre": "Lago Agrio",
+          "latitud": 0.085059,
+          "longitud": -76.883493,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249429156"
+        },
+        {
+          "nombre": "El Reventador",
+          "latitud": -0.045847,
+          "longitud": -77.528971,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/1054831086"
+        }
+      ],
+      "km_trazado": 85.5
+    },
+    {
+      "id": "3f3dddba-79d7-4608-9654-f3ae9f0fceb2",
+      "descripcion": "E10/ LAGO AGRIO - CUYABENO (TARAPOA) - PUERTO EL CARMEN",
+      "provincia": "SUCUMBIOS",
+      "lugares": [
+        {
+          "nombre": "Lago Agrio",
+          "latitud": 0.085059,
+          "longitud": -76.883493,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249429156"
+        },
+        {
+          "nombre": "Cuyabeno (Tarapoa)",
+          "latitud": -0.126629,
+          "longitud": -76.341869,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249599198"
+        },
+        {
+          "nombre": "Puerto El Carmen",
+          "latitud": 0.116852,
+          "longitud": -75.865008,
+          "manual": true,
+          "poblado": true,
+          "osm": "node/249597802"
+        }
+      ],
+      "km_trazado": 181.5
+    }
+  ],
+  "sin_ubicar": [
+    {
+      "id": "d32ad45a-297e-4b5e-aff8-4dd27bb87af1",
+      "descripcion": "VIA TRES VIAS HACIA PUEBLO NUEVO",
+      "provincia": "ESMERALDAS",
+      "motivo": "El OSM local no tiene una vía directa entre Las Tres Vías y Pueblo Nuevo (Muisne): OSRM da 121 km por Pedernales para 18 km en línea recta."
+    },
+    {
+      "id": "2cc3973c-2e2e-4432-9066-c122d79b83f7",
+      "descripcion": "PALESTINA  - RIOVERDE",
+      "provincia": "ESMERALDAS",
+      "motivo": "El único Palestina de OSM está a 0,5 km de Rioverde (OSRM da 1,1 km); no puede ser el otro extremo de la vía."
+    },
+    {
+      "id": "b323ea00-abfc-40e3-a43f-b7fb4e868213",
+      "descripcion": "PANAMERICANA NORTE SECTOR PUENTE INTERNACIONAL DE RUMICHACA",
+      "provincia": "CARCHI",
+      "motivo": "Describe un sector (Puente Internacional de Rumichaca), no un tramo entre dos lugares; el tramo lo cubre TULCAN - RUMICHACA."
+    },
+    {
+      "id": "9d14dc8f-ef67-4afe-b5cf-fbfe4e789672",
+      "descripcion": "PANAMERICANA NORTE, SECTOR Y DE JULIO ANDRADE",
+      "provincia": "CARCHI",
+      "motivo": "Describe un sector (Y de Julio Andrade) de la Panamericana, no un tramo entre dos lugares; el tramo lo cubre TULCAN - JULIO ANDRADE."
+    },
+    {
+      "id": "74ffd883-78f9-42a1-b144-3f5fdb9a9ff5",
+      "descripcion": "PANAMERICANA NORTE-SECOR Y DEL BARRIAL",
+      "provincia": "CARCHI",
+      "motivo": "Describe un sector (Y del Barrial) de la Panamericana, no un tramo; El Barrial no está en OSM."
+    },
+    {
+      "id": "6910aacd-713b-483b-a458-27289bb4933a",
+      "descripcion": "SECTOR TIMBRE EN LA VIA  E15",
+      "provincia": "ESMERALDAS",
+      "motivo": "Describe un sector (Timbre) de la E15, no un tramo entre dos lugares."
+    },
+    {
+      "id": "019d2583-bb83-44ab-aea0-83ed38f61ee2",
+      "descripcion": "SECTOR DURANGO  VIA LITA",
+      "provincia": "ESMERALDAS",
+      "motivo": "Describe un sector (Durango) de la vía a Lita, no un tramo; Durango no está en OSM."
+    },
+    {
+      "id": "022d1873-5c48-4672-971b-dfb6dddb9a34",
+      "descripcion": "PANAMERICANA NORTE",
+      "provincia": "PICHINCHA",
+      "motivo": "PANAMERICANA NORTE no nombra lugares; no se puede saber qué tramo de Cayambe describe."
+    },
+    {
+      "id": "c2f5aa26-b04e-41c0-9860-afbe7744e203",
+      "descripcion": "LA INDEPENDENCIA - LIMITE PROVINCIAL ESMERALDAS/PICHINCHA",
+      "provincia": "ESMERALDAS",
+      "motivo": "El límite Esmeraldas/Pichincha no está en el OSM local; el tramo La Independencia - límite queda dentro de LA INDEPENDENCIA - PUERTO QUITO - LIMITE PROVINCIAL."
+    },
+    {
+      "id": "69d8b6d2-bc55-4452-a60d-aa50aa37a5b8",
+      "descripcion": "Y DE SAN LORENZO - BORBON",
+      "provincia": "ESMERALDAS",
+      "motivo": "La Y de San Lorenzo no está en OSM y no se puede confirmar que sea La Y de Calderón; la vía a Borbón la cubre BORBON - Y DE CALDERON."
+    },
+    {
+      "id": "d7eba87d-c8c8-4bcb-ae14-266fdc61c7f8",
+      "descripcion": "INTERCAMBIADOR COLLA 3 - PUENTE DE GUAYLLABAMBA",
+      "provincia": "PICHINCHA",
+      "motivo": "Ni el intercambiador Colla 3 ni el puente de Guayllabamba tienen un nombre en el OSM local que los ubique sin ambigüedad."
+    },
+    {
+      "id": "382ab7c0-a730-4b9f-9732-13d34e69adb7",
+      "descripcion": "VIA PUERTO QUITO - RIO BLANCO",
+      "provincia": "PICHINCHA",
+      "motivo": "Río Blanco es un río; en el OSM local hay varios caseríos con ese nombre cerca de Puerto Quito y no se puede elegir uno."
+    }
+  ]
+}
