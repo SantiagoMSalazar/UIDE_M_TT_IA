@@ -39,8 +39,9 @@ Para actualizar el mapa: `docker compose down` y `docker volume rm pae-ruteo_dat
 1. Crea los primeros usuarios con `crear_usuario` (ver [Cuentas y sesión](#cuentas-y-sesión)); no hay registro desde la web.
 2. Abre http://localhost:4200: sin sesión, toda página salvo `/salud` lleva a `/ingresar` (correo institucional o RUC y contraseña; "Mantener la sesión iniciada" la conserva 14 días).
 3. Un proveedor sin bodegas entra a `/bodegas`: arrastra el pin rojo (o haz clic en el mapa) hasta tu bodega dentro de Imbabura y a menos de 500 m de una vía, pon nombre y hora de salida y confirma. Después `/bodegas` ("Mis bodegas" en el menú del avatar) permite agregar, editar, eliminar y marcar la principal.
-4. En `/rutas` el proveedor elige la bodega de salida (la principal por defecto) y ejecuta; el formulario muestra "Ciclo de N días hábiles" con los días de la configuración vigente y no pide días ni parámetros de ACO. El especialista TI no ejecuta, pero abre cualquier ejecución en `/rutas/<id>`.
+4. En `/rutas` el proveedor elige la bodega de salida (la principal por defecto) y ejecuta; el formulario muestra "Ciclo de N días hábiles" con los días de la configuración vigente y no pide días ni parámetros de ACO. El especialista TI no ejecuta, pero abre cualquier ejecución en `/rutas/<id>`. El detalle de cada ruta y su tooltip en el mapa dicen "Sale HH:MM", la hora en que sale de la bodega (no aparece en las ejecuciones anteriores al horario de visita).
 5. En `/flota` el panel "Capacidad del ciclo" compara la capacidad diaria de la flota disponible con la demanda y avisa si los días mínimos superan los días hábiles vigentes.
+6. En `/comparacion`, "Configuración vigente" deja al especialista TI guardar juntos los días hábiles y el inicio y el fin del horario de visita; si el backend los rechaza, cada error aparece junto a su campo.
 
 Comprobar que todo responde:
 

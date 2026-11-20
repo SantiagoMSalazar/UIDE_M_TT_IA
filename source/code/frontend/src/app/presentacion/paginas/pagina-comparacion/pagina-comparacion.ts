@@ -19,7 +19,7 @@ import {
   textoVista,
   vistasRutas,
 } from '../../../dominio/comparacion';
-import { Configuracion, ErrorConfiguracion } from '../../../dominio/configuracion';
+import { Configuracion, DatosConfiguracion, ErrorConfiguracion } from '../../../dominio/configuracion';
 import { GeometriaRuta } from '../../../dominio/ejecucion';
 import { LeyendaComparacion } from '../../moleculas/leyenda-comparacion/leyenda-comparacion';
 import { CapasComparacion } from '../../organismos/capas-comparacion/capas-comparacion';
@@ -59,8 +59,8 @@ export class PaginaComparacion {
   protected readonly visibles = signal<ClaveAlgoritmo[]>([...ORDEN_CAPAS]);
   protected readonly vista = signal(0);
   protected readonly configuracion = signal<Configuracion | null>(null);
-  protected readonly errorDias = signal<string | null>(null);
-  protected readonly guardandoDias = signal(false);
+  protected readonly erroresConfiguracion = signal<ErrorConfiguracion['campos']>({});
+  protected readonly guardandoConfiguracion = signal(false);
   protected readonly publicando = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly publicadaId = computed(() => {
@@ -142,18 +142,18 @@ export class PaginaComparacion {
     });
   }
 
-  /** Fija los días hábiles del ciclo y muestra bajo el campo el motivo si el backend los rechaza. */
-  protected fijarDias(dias: number): void {
-    this.guardandoDias.set(true);
-    this.repositorioConfiguracion.fijarDiasHabiles(dias).subscribe({
+  /** Fija los días hábiles y el horario de visita; si el backend los rechaza, muestra cada motivo junto a su campo o, sin campos, bajo los días. */
+  protected fijarConfiguracion(datos: DatosConfiguracion): void {
+    this.guardandoConfiguracion.set(true);
+    this.repositorioConfiguracion.actualizar(datos).subscribe({
       next: (configuracion) => {
-        this.guardandoDias.set(false);
-        this.errorDias.set(null);
+        this.guardandoConfiguracion.set(false);
+        this.erroresConfiguracion.set({});
         this.configuracion.set(configuracion);
       },
       error: (error: ErrorConfiguracion) => {
-        this.guardandoDias.set(false);
-        this.errorDias.set(error.campos.dias_habiles ?? error.mensaje);
+        this.guardandoConfiguracion.set(false);
+        this.erroresConfiguracion.set(Object.keys(error.campos).length ? error.campos : { dias_habiles: error.mensaje });
       },
     });
   }

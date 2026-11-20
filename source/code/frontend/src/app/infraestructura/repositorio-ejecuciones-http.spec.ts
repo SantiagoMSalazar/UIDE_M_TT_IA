@@ -17,6 +17,7 @@ const ejecucion: Ejecucion = {
       numero: 1,
       dia: 1,
       vehiculo: 1,
+      salida: '07:10',
       distancia_km: 40.2,
       carga: 640,
       paradas: [

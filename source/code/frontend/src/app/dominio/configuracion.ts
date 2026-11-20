@@ -8,15 +8,20 @@ export interface ParametrosAco {
   semilla: number;
 }
 
-export interface Configuracion {
+export interface DatosConfiguracion {
   dias_habiles: number;
+  hora_inicio_visita: string;
+  hora_fin_visita: string;
+}
+
+export interface Configuracion extends DatosConfiguracion {
   aco: ParametrosAco;
   comparacion: number | null;
 }
 
 export interface ErrorConfiguracion {
   mensaje: string;
-  campos: Partial<Record<'dias_habiles', string>>;
+  campos: Partial<Record<keyof DatosConfiguracion, string>>;
 }
 
 /** Días hábiles del ciclo en texto, por ejemplo "15 días hábiles" o "1 día hábil". */

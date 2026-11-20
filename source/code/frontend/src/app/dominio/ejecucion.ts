@@ -26,6 +26,7 @@ export interface Ruta {
   numero: number;
   dia: number;
   vehiculo: number;
+  salida: string | null;
   distancia_km: number;
   carga: number | null;
   paradas: Parada[];
@@ -69,6 +70,12 @@ const COLORES_VEHICULO = ['#1A73E8', '#E8710A', '#9334E6', '#188038', '#D93025',
 /** Color con el que se dibujan las rutas del vehículo indicado. */
 export function colorVehiculo(vehiculo: number): string {
   return COLORES_VEHICULO[(vehiculo - 1) % COLORES_VEHICULO.length];
+}
+
+/** Nombre de la ruta con su día y su vehículo y, en otra línea, "Sale HH:MM"; sin hora de salida guardada, solo el nombre. */
+export function textoRuta(ruta: Ruta): string {
+  const nombre = `Ruta ${ruta.numero} · Día ${ruta.dia} · Vehículo ${ruta.vehiculo}`;
+  return ruta.salida ? `${nombre}\nSale ${ruta.salida}` : nombre;
 }
 
 /** Días que tienen al menos una ruta, en orden. */

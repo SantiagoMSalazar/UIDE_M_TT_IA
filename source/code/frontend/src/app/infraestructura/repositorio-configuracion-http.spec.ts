@@ -9,6 +9,8 @@ const URL = '/api/ruteo/configuracion/';
 
 const configuracion: Configuracion = {
   dias_habiles: 15,
+  hora_inicio_visita: '07:30',
+  hora_fin_visita: '16:00',
   aco: { hormigas: 20, iteraciones: 150, alfa: 1, beta: 4, rho: 0.05, p_mejor: 0.05, semilla: 0 },
   comparacion: null,
 };
@@ -43,7 +45,7 @@ describe('RepositorioConfiguracionHttp', () => {
   });
 
   it('fija los días hábiles con PUT de solo dias_habiles', async () => {
-    const respuesta = firstValueFrom(repositorio.fijarDiasHabiles(20));
+    const respuesta = firstValueFrom(repositorio.actualizar({ dias_habiles: 20 }));
     const peticion = http.expectOne(URL);
     expect(peticion.request.method).toBe('PUT');
     expect(peticion.request.body).toEqual({ dias_habiles: 20 });
@@ -51,9 +53,37 @@ describe('RepositorioConfiguracionHttp', () => {
     expect(await respuesta).toEqual({ ...configuracion, dias_habiles: 20 });
   });
 
+  it('fija el horario de visita junto a los días hábiles con PUT', async () => {
+    const datos = { dias_habiles: 15, hora_inicio_visita: '08:00', hora_fin_visita: '15:30' };
+    const respuesta = firstValueFrom(repositorio.actualizar(datos));
+    const peticion = http.expectOne(URL);
+    expect(peticion.request.method).toBe('PUT');
+    expect(peticion.request.body).toEqual(datos);
+    peticion.flush({ ...configuracion, ...datos });
+    expect(await respuesta).toEqual({ ...configuracion, ...datos });
+  });
+
+  it('traduce los 400 del horario en el error de cada campo, tal como llegan', async () => {
+    const formato = await errorDe(
+      repositorio.actualizar({ hora_inicio_visita: '7:30' }),
+      { hora_inicio_visita: ['Usa el formato HH:MM.'] },
+      400,
+    );
+    expect(formato).toEqual({ mensaje: 'Revisa los campos marcados.', campos: { hora_inicio_visita: 'Usa el formato HH:MM.' } });
+    const orden = await errorDe(
+      repositorio.actualizar({ hora_inicio_visita: '16:00', hora_fin_visita: '07:30' }),
+      { hora_fin_visita: ['El fin del horario debe ser posterior al inicio.'] },
+      400,
+    );
+    expect(orden).toEqual({
+      mensaje: 'Revisa los campos marcados.',
+      campos: { hora_fin_visita: 'El fin del horario debe ser posterior al inicio.' },
+    });
+  });
+
   it('traduce el 400 de días fuera de rango en el error del campo', async () => {
     const error = await errorDe(
-      repositorio.fijarDiasHabiles(61),
+      repositorio.actualizar({ dias_habiles: 61 }),
       { dias_habiles: ['Los días hábiles deben estar entre 1 y 60.'] },
       400,
     );
@@ -65,7 +95,7 @@ describe('RepositorioConfiguracionHttp', () => {
 
   it('muestra el detalle del 403 del proveedor', async () => {
     const error = await errorDe(
-      repositorio.fijarDiasHabiles(20),
+      repositorio.actualizar({ dias_habiles: 20 }),
       { detalle: 'Tu perfil no tiene acceso a esta sección.' },
       403,
     );

@@ -7,6 +7,7 @@ function ruta(numero: number, dia: number, vehiculo: number, distancia_km: numbe
     numero,
     dia,
     vehiculo,
+    salida: '07:00',
     distancia_km,
     carga: 500,
     paradas: [{ amie: `10H0000${numero}`, nombre: `UE ${numero}`, latitud: 0.3, longitud: -78.1, fin_servicio: '08:00', kits: 500 }],

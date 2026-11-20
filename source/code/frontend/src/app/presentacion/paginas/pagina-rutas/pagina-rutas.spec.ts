@@ -34,6 +34,7 @@ function ruta(numero: number, dia: number, vehiculo: number, escuelas: string[],
     numero,
     dia,
     vehiculo,
+    salida: `07:0${numero}`,
     distancia_km: 10 * numero + 0.25,
     carga: kits * escuelas.length,
     paradas: escuelas.map((amie, indice) => ({
@@ -71,6 +72,8 @@ const ejecucion: Ejecucion = {
 
 const configuracion: Configuracion = {
   dias_habiles: 15,
+  hora_inicio_visita: '07:30',
+  hora_fin_visita: '16:00',
   aco: { hormigas: 20, iteraciones: 150, alfa: 1, beta: 4, rho: 0.05, p_mejor: 0.05, semilla: 0 },
   comparacion: null,
 };
@@ -406,6 +409,28 @@ describe('PaginaRutas', () => {
     expect(paradas[0]).toContain('UE 10H00004');
     expect(paradas[0]).toContain('07:10');
     expect(paradas[2]).toContain('10H00006');
+  });
+
+  it('el detalle de la ruta muestra su hora de salida de la bodega', async () => {
+    const { fixture, pagina } = await renderizar({}, '7');
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[2].click();
+    await fixture.whenStable();
+    expect(pagina.querySelector('.panel-rutas__salida')?.textContent?.trim()).toBe('Sale 07:03');
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[0].click();
+    await fixture.whenStable();
+    expect(pagina.querySelector('.panel-rutas__salida')?.textContent?.trim()).toBe('Sale 07:01');
+  });
+
+  it('el detalle de una ruta anterior al horario no menciona la salida', async () => {
+    const anterior: Ejecucion = { ...ejecucion, rutas: ejecucion.rutas.map((r) => ({ ...r, salida: null })) };
+    const { fixture, pagina } = await renderizar({ obtener: () => of(anterior) }, '7');
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[2].click();
+    await fixture.whenStable();
+    expect(pagina.querySelector('.panel-rutas__salida')).toBeNull();
+    expect(pagina.querySelector('.panel-rutas')!.textContent).not.toContain('Sale');
+    expect(pagina.textContent).not.toContain('null');
+    expect(pagina.querySelector('.panel-rutas__carga')?.textContent?.trim()).toBe('Carga: 1.500 kits');
+    expect(textos(pagina, '.fila-parada').length).toBe(3);
   });
 
   it('el detalle de la ruta muestra su carga y los kits de cada parada', async () => {

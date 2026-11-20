@@ -1,5 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
-import { Configuracion, textoDiasHabiles } from '../../../dominio/configuracion';
+import { Configuracion, DatosConfiguracion, ErrorConfiguracion, textoDiasHabiles } from '../../../dominio/configuracion';
 
 @Component({
   selector: 'app-configuracion-vigente',
@@ -7,9 +7,9 @@ import { Configuracion, textoDiasHabiles } from '../../../dominio/configuracion'
 })
 export class ConfiguracionVigente {
   readonly configuracion = input.required<Configuracion>();
-  readonly error = input<string | null>(null);
+  readonly errores = input<ErrorConfiguracion['campos']>({});
   readonly guardando = input(false);
-  readonly guardar = output<number>();
+  readonly guardar = output<DatosConfiguracion>();
   protected readonly ciclo = computed(() => textoDiasHabiles(this.configuracion().dias_habiles));
   protected readonly parametros = computed(() => {
     const { hormigas, iteraciones, alfa, beta, rho, p_mejor } = this.configuracion().aco;
