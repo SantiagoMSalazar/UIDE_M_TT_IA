@@ -78,6 +78,7 @@ services:
       RUTEO_VELOCIDADES_DIRECTORIO: /velocidades
       RUTEO_VELOCIDADES_APLICADAS: /osrm/velocidades_aplicadas
       RUTEO_VELOCIDADES_ESPERA_SEGUNDOS: ${RUTEO_VELOCIDADES_ESPERA_SEGUNDOS:-300}
+      RUTEO_PROVINCIAS_VIAS: ${RUTEO_PROVINCIAS_VIAS:-IMBABURA,CARCHI,ESMERALDAS,PICHINCHA,SUCUMBIOS}
     command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"]
     volumes:
       - ./backend:/app

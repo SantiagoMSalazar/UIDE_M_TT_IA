@@ -138,9 +138,14 @@ def construir_trazar_corredores() -> TrazarCorredores:
     return TrazarCorredores(RepositorioViasPostgres(), FuenteGeometriaOsrm(cliente_osrm()))
 
 
+def construir_fuente_estado_vias() -> FuenteEstadoViasEcu911:
+    """Arma la fuente del ECU 911 con las provincias configuradas: Imbabura y sus vecinas por defecto."""
+    return FuenteEstadoViasEcu911(cliente_ecu911(), settings.RUTEO_PROVINCIAS_VIAS)
+
+
 def construir_consultar_vias() -> ConsultarVias:
     """Arma la consulta del estado de vías con el servicio del ECU 911 y el historial en PostgreSQL."""
-    return ConsultarVias(FuenteEstadoViasEcu911(cliente_ecu911()), RepositorioViasPostgres())
+    return ConsultarVias(construir_fuente_estado_vias(), RepositorioViasPostgres())
 
 
 def construir_forzar_estado_via() -> ForzarEstadoVia:
