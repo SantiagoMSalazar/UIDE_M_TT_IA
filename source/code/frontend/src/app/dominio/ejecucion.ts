@@ -20,6 +20,7 @@ export interface Parada {
   longitud: number;
   fin_servicio: string;
   kits: number | null;
+  entregados?: number | null;
 }
 
 export interface Ruta {
@@ -59,6 +60,7 @@ export interface Ejecucion {
   pendientes: Pendiente[];
   pospuestas: Pospuesta[];
   flota: VehiculoEjecucion[];
+  ciclo: number | null;
 }
 
 export interface GeometriaRuta {

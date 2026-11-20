@@ -21,7 +21,7 @@ const ejecucion: Ejecucion = {
       distancia_km: 40.2,
       carga: 640,
       paradas: [
-        { amie: '10H00001', nombre: 'UE Uno', latitud: 0.35, longitud: -78.12, fin_servicio: '07:40', kits: 640 },
+        { amie: '10H00001', nombre: 'UE Uno', latitud: 0.35, longitud: -78.12, fin_servicio: '07:40', kits: 640, entregados: 600 },
       ],
     },
   ],
@@ -33,6 +33,7 @@ const ejecucion: Ejecucion = {
     { amie: '10H00046', nombre: 'UE Intag', kits: 80, corredores: [{ id: 'b', descripcion: 'COTACACHI- APUELA-GARCIA MORENO' }] },
   ],
   flota: [{ numero: 1, nombre: 'NHR blanco', tipo: 'Camión', placa: 'IBA-1234', conductor: 'Luis Andrade', capacidad_kits: 15000 }],
+  ciclo: 2,
 };
 
 const geometrias: GeometriaRuta[] = [
