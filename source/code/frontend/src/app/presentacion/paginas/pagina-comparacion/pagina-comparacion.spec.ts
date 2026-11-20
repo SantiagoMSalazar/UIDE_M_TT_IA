@@ -27,8 +27,18 @@ const configuracion: Configuracion = {
   dias_habiles: 15,
   hora_inicio_visita: '07:30',
   hora_fin_visita: '16:00',
+  velocidad_segura_kmh: 60,
+  margen_contratiempos_pct: 15,
   aco: { hormigas: 20, iteraciones: 150, alfa: 1, beta: 4, rho: 0.05, p_mejor: 0.05, semilla: 0 },
   comparacion: null,
+};
+
+const vigentes: DatosConfiguracion = {
+  dias_habiles: 15,
+  hora_inicio_visita: '07:30',
+  hora_fin_visita: '16:00',
+  velocidad_segura_kmh: 60,
+  margen_contratiempos_pct: 15,
 };
 
 const publicada: Configuracion = { ...configuracion, aco: comparacionEjemplo.aco, comparacion: 3 };
@@ -257,10 +267,14 @@ describe('PaginaComparacion', () => {
     expect(pagina.querySelector<HTMLInputElement>('input[name="dias_habiles"]')!.value).toBe('15');
     expect(pagina.querySelector<HTMLInputElement>('input[name="hora_inicio_visita"]')!.value).toBe('07:30');
     expect(pagina.querySelector<HTMLInputElement>('input[name="hora_fin_visita"]')!.value).toBe('16:00');
+    expect(pagina.querySelector<HTMLInputElement>('input[name="velocidad_segura_kmh"]')!.value).toBe('60');
+    expect(pagina.querySelector<HTMLInputElement>('input[name="margen_contratiempos_pct"]')!.value).toBe('15');
     expect(textos(pagina, '.configuracion-vigente .campo__etiqueta')).toEqual([
       'Días hábiles del ciclo',
       'Inicio del horario de visita',
       'Fin del horario de visita',
+      'Velocidad segura (km/h)',
+      'Margen para contratiempos (%)',
     ]);
     expect(textos(pagina, '.configuracion-vigente__aco')).toEqual(['Hormigas 20 Iteraciones 150 α 1 β 4 ρ 0,05 p_mejor 0,05']);
     expect(pagina.querySelectorAll('.configuracion-vigente__aco input').length).toBe(0);
@@ -275,12 +289,12 @@ describe('PaginaComparacion', () => {
     const { fixture, pagina } = await renderizar({ actualizarConfiguracion: fijar });
     const campo = escribir(pagina, 'dias_habiles', '61');
     await (boton(pagina, 'Guardar').click(), fixture.whenStable());
-    expect(fijar).toHaveBeenCalledWith({ dias_habiles: 61, hora_inicio_visita: '07:30', hora_fin_visita: '16:00' });
+    expect(fijar).toHaveBeenCalledWith({ ...vigentes, dias_habiles: 61 });
     expect(textos(pagina, '.configuracion-vigente .campo__error')).toEqual([mensaje]);
     expect(errorDeCampo(pagina, 'dias_habiles')).toBe(mensaje);
     escribir(pagina, 'dias_habiles', '20');
     await (boton(pagina, 'Guardar').click(), fixture.whenStable());
-    expect(fijar).toHaveBeenLastCalledWith({ dias_habiles: 20, hora_inicio_visita: '07:30', hora_fin_visita: '16:00' });
+    expect(fijar).toHaveBeenLastCalledWith({ ...vigentes, dias_habiles: 20 });
     expect(pagina.querySelector('.configuracion-vigente .campo__error')).toBeNull();
     expect(campo.value).toBe('20');
   });
@@ -291,7 +305,7 @@ describe('PaginaComparacion', () => {
     escribir(pagina, 'hora_fin_visita', '15:30');
     await (boton(pagina, 'Guardar').click(), fixture.whenStable());
     expect(repositorio.actualizarConfiguracion).toHaveBeenCalledWith({
-      dias_habiles: 15,
+      ...vigentes,
       hora_inicio_visita: '08:00',
       hora_fin_visita: '15:30',
     });
@@ -316,7 +330,7 @@ describe('PaginaComparacion', () => {
     escribir(pagina, 'hora_inicio_visita', '16:00');
     escribir(pagina, 'hora_fin_visita', '07:30');
     await (boton(pagina, 'Guardar').click(), fixture.whenStable());
-    expect(fijar).toHaveBeenCalledWith({ dias_habiles: 15, hora_inicio_visita: '16:00', hora_fin_visita: '07:30' });
+    expect(fijar).toHaveBeenCalledWith({ ...vigentes, hora_inicio_visita: '16:00', hora_fin_visita: '07:30' });
     expect(errorDeCampo(pagina, 'hora_fin_visita')).toBe('El fin del horario debe ser posterior al inicio.');
     expect(errorDeCampo(pagina, 'hora_inicio_visita')).toBeNull();
     expect(errorDeCampo(pagina, 'dias_habiles')).toBeNull();
@@ -324,6 +338,39 @@ describe('PaginaComparacion', () => {
     expect(errorDeCampo(pagina, 'hora_inicio_visita')).toBe('Usa el formato HH:MM.');
     expect(errorDeCampo(pagina, 'hora_fin_visita')).toBeNull();
     expect(textos(pagina, '.configuracion-vigente .campo__error')).toEqual(['Usa el formato HH:MM.']);
+  });
+
+  it('fija la velocidad segura y el margen junto a los demás campos y muestra la configuración que queda', async () => {
+    const { fixture, pagina, repositorio } = await renderizar();
+    escribir(pagina, 'velocidad_segura_kmh', '45');
+    escribir(pagina, 'margen_contratiempos_pct', '20');
+    await (boton(pagina, 'Guardar').click(), fixture.whenStable());
+    expect(repositorio.actualizarConfiguracion).toHaveBeenCalledWith({ ...vigentes, velocidad_segura_kmh: 45, margen_contratiempos_pct: 20 });
+    expect(pagina.querySelector<HTMLInputElement>('input[name="velocidad_segura_kmh"]')!.value).toBe('45');
+    expect(pagina.querySelector<HTMLInputElement>('input[name="margen_contratiempos_pct"]')!.value).toBe('20');
+    expect(pagina.querySelector('.configuracion-vigente .campo__error')).toBeNull();
+  });
+
+  it('muestra cada error 400 de la velocidad segura y el margen junto a su campo, tal como lo devuelve el backend', async () => {
+    const velocidad = 'La velocidad segura debe ser un entero entre 10 y 120 km/h.';
+    const margen = 'El margen de contratiempos debe ser un entero entre 0 y 100 %.';
+    const fijar = vi
+      .fn()
+      .mockReturnValueOnce(throwError(() => ({ mensaje: 'Revisa los campos marcados.', campos: { velocidad_segura_kmh: velocidad } })))
+      .mockReturnValueOnce(throwError(() => ({ mensaje: 'Revisa los campos marcados.', campos: { margen_contratiempos_pct: margen } })));
+    const { fixture, pagina } = await renderizar({ actualizarConfiguracion: fijar });
+    escribir(pagina, 'velocidad_segura_kmh', '121');
+    await (boton(pagina, 'Guardar').click(), fixture.whenStable());
+    expect(fijar).toHaveBeenCalledWith({ ...vigentes, velocidad_segura_kmh: 121 });
+    expect(errorDeCampo(pagina, 'velocidad_segura_kmh')).toBe(velocidad);
+    expect(errorDeCampo(pagina, 'margen_contratiempos_pct')).toBeNull();
+    expect(errorDeCampo(pagina, 'dias_habiles')).toBeNull();
+    escribir(pagina, 'velocidad_segura_kmh', '60');
+    escribir(pagina, 'margen_contratiempos_pct', '101');
+    await (boton(pagina, 'Guardar').click(), fixture.whenStable());
+    expect(fijar).toHaveBeenLastCalledWith({ ...vigentes, margen_contratiempos_pct: 101 });
+    expect(errorDeCampo(pagina, 'margen_contratiempos_pct')).toBe(margen);
+    expect(textos(pagina, '.configuracion-vigente .campo__error')).toEqual([margen]);
   });
 
   it('muestra bajo los días hábiles el motivo de un rechazo sin campos', async () => {

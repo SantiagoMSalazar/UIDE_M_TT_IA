@@ -12,6 +12,8 @@ export interface DatosConfiguracion {
   dias_habiles: number;
   hora_inicio_visita: string;
   hora_fin_visita: string;
+  velocidad_segura_kmh: number;
+  margen_contratiempos_pct: number;
 }
 
 export interface Configuracion extends DatosConfiguracion {

@@ -16,7 +16,7 @@ export class RepositorioConfiguracionHttp extends RepositorioConfiguracion {
     return traducirErrores(this.http.get<Configuracion>(URL));
   }
 
-  /** Fija los días hábiles y el horario de visita enviados con PUT /api/ruteo/configuracion/. */
+  /** Fija los días hábiles, el horario de visita, la velocidad segura y el margen enviados con PUT /api/ruteo/configuracion/. */
   actualizar(datos: Partial<DatosConfiguracion>): Observable<Configuracion> {
     return traducirErrores(this.http.put<Configuracion>(URL, datos));
   }

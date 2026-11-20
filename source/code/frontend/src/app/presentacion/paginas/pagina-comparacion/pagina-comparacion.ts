@@ -142,7 +142,7 @@ export class PaginaComparacion {
     });
   }
 
-  /** Fija los días hábiles y el horario de visita; si el backend los rechaza, muestra cada motivo junto a su campo o, sin campos, bajo los días. */
+  /** Fija los días hábiles, el horario de visita, la velocidad segura y el margen; si el backend los rechaza, muestra cada motivo junto a su campo o, sin campos, bajo los días. */
   protected fijarConfiguracion(datos: DatosConfiguracion): void {
     this.guardandoConfiguracion.set(true);
     this.repositorioConfiguracion.actualizar(datos).subscribe({
