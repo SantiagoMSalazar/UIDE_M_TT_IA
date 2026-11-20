@@ -1,6 +1,6 @@
 # Esquema de la base de datos
 
-Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py`, `0010_vehiculos.py`, `0011_flota_ejecucion.py`, `0012_configuracion.py` y `0013_comparaciones.py` con `python manage.py migrate`.
+Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py`, `0010_vehiculos.py`, `0011_flota_ejecucion.py`, `0012_configuracion.py`, `0013_comparaciones.py` y `0014_horario_visita.py` con `python manage.py migrate`.
 
 Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega`, `vehiculo` y `ejecucion_ruteo` la referencian.
 
@@ -113,6 +113,8 @@ erDiagram
         double duracion_s "NOT NULL, segundos, CHECK >= 0"
         text version_velocidades "NOT NULL, SHA-256 o vacía (base)"
         integer usuario_id FK "NULL en las anteriores a las bodegas o si se borra el usuario"
+        integer hora_inicio_visita_s "CHECK 0 a 86399 y < hora_fin_visita_s; NULL en las anteriores a la 0014"
+        integer hora_fin_visita_s "CHECK 0 a 86399; NULL junto con el inicio"
     }
     ruta_ejecucion {
         integer id PK
@@ -121,6 +123,7 @@ erDiagram
         integer dia "NOT NULL, CHECK >= 1"
         integer vehiculo "NOT NULL, CHECK >= 1"
         double distancia_m "NOT NULL, CHECK >= 0"
+        integer salida_s "segundos desde las 00:00, CHECK >= 0; NULL en las anteriores a la 0014"
     }
     parada_ruta {
         integer id PK
@@ -155,6 +158,8 @@ erDiagram
         double p_mejor "NOT NULL, CHECK > 0 y < 1"
         integer semilla "NOT NULL, CHECK >= 0"
         integer comparacion_id FK "NULL si no se publicó ninguna"
+        integer hora_inicio_visita_s "NOT NULL, DEFAULT 27000 (07:30), CHECK 0 a 86399 y < hora_fin_visita_s"
+        integer hora_fin_visita_s "NOT NULL, DEFAULT 57600 (16:00), CHECK 0 a 86399"
     }
     comparacion_algoritmos {
         integer id PK
@@ -171,6 +176,8 @@ erDiagram
         double beta "NOT NULL, CHECK >= 0"
         double rho "NOT NULL, CHECK > 0 y <= 1"
         double p_mejor "NOT NULL, CHECK > 0 y < 1"
+        integer hora_inicio_visita_s "CHECK 0 a 86399 y < hora_fin_visita_s; NULL en las anteriores a la 0014"
+        integer hora_fin_visita_s "CHECK 0 a 86399; NULL junto con el inicio"
     }
     corrida_comparacion {
         integer id PK
@@ -191,6 +198,7 @@ erDiagram
         integer dia "NOT NULL, CHECK >= 1"
         integer vehiculo "NOT NULL, CHECK >= 1"
         double distancia_m "NOT NULL, CHECK >= 0"
+        integer salida_s "segundos desde las 00:00, CHECK >= 0; NULL en las anteriores a la 0014"
     }
     parada_corrida {
         integer id PK
@@ -269,6 +277,8 @@ Desde la migración `0012`, `configuracion_ruteo` guarda la configuración vigen
 
 Desde la migración `0013`, `manage.py comparar_algoritmos --guardar` guarda en `comparacion_algoritmos` el escenario fijo de la comparación (instituciones, vehículos, capacidad y días hábiles vigentes), el depósito y los parámetros de ACO; en `corrida_comparacion` una fila por algoritmo y semilla (Clarke-Wright y OR-Tools sin semilla) con distancia, rutas, días, factibilidad, segundos y ventana (porcentaje de paradas programadas que terminan a lo sumo a la hora límite de servicio); y en `ruta_corrida` y `parada_corrida` solo las rutas de la mejor corrida de cada algoritmo (la de menor distancia; ante empate, la primera semilla). Las semillas no se guardan aparte: son las de las corridas de ACO y GWO, y el número de corridas por algoritmo se cuenta al leer. La carga de una ruta se deriva de los kits de sus paradas, como en las ejecuciones. Las estadísticas (Friedman, Wilcoxon, Mann-Whitney, brechas y medias) no se guardan: se calculan al leer desde las corridas, lo que mantiene la tercera forma normal. `configuracion_ruteo.comparacion_id` pasa a ser clave foránea a `comparacion_algoritmos`; la migración la deja en NULL antes de crearla porque antes no había comparaciones guardadas.
 
+Desde la migración `0014`, `configuracion_ruteo` guarda también el horario de visita a las escuelas que fija el especialista TI (`hora_inicio_visita_s` y `hora_fin_visita_s`, en segundos desde las 00:00); la fila que ya existía toma 07:30 y 16:00, los mismos valores por defecto del dominio. Cada ejecución y cada comparación guardan el horario con que se calcularon en sus propias columnas, y cada ruta (`ruta_ejecucion.salida_s` y `ruta_corrida.salida_s`) la hora a la que sale de la bodega, que puede ser posterior a la de la bodega para llegar a la primera escuela a la hora de inicio o después (`source/docs/decisiones.md`, D4). Las filas guardadas antes quedan en NULL y la API las devuelve `null`; el esquema exige que el inicio y el fin sean ambos NULL o ambos no nulos, con el inicio antes del fin. La salida depende de la ruta y el horario de la ejecución o comparación, lo que mantiene la tercera forma normal.
+
 Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ejecucion` una copia de la bodega de salida (id, nombre, coordenadas y hora) tal como era al ejecutar. Es una copia y no una clave foránea a `bodega` porque la bodega se puede mover, renombrar o borrar después, y la ejecución debe seguir mostrando y trazando sus rutas desde donde realmente salió; por eso `bodega_id` no referencia `bodega` y los demás campos dependen de la ejecución, no de `bodega_id` (la misma bodega puede aparecer con datos distintos en dos ejecuciones), lo que mantiene la tercera forma normal. La relación es 1 a 0..1 en tabla aparte para no dejar en `ejecucion_ruteo` cinco columnas nulas a la vez: las ejecuciones anteriores a las bodegas no tienen fila ni dueño y se trazan desde `RUTEO_DEPOSITO_*`.
 
 ## Funciones de acceso a datos
@@ -315,4 +325,10 @@ Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ej
 | `fn_guardar_comparacion_algoritmos(comparacion jsonb)` | Guarda la comparación, cada corrida y las rutas que traiga con sus paradas por AMIE (orden, fin de servicio y kits); devuelve su id |
 | `fn_listar_comparaciones_algoritmos()` | Comparaciones de la más nueva a la más vieja con su escenario, ACO y corridas por algoritmo |
 | `fn_obtener_comparacion_algoritmos(id)` | La comparación en JSON con sus corridas por algoritmo y semilla y sus rutas con `carga` y paradas, o NULL si no existe |
-| `fn_bloquear_configuracion_ruteo()` | Toma hasta el fin de la transacción el cerrojo consultivo de la configuración (`pg_advisory_xact_lock`); fijar los días y publicar ACO lo toman antes de leerla para que dos cambios simultáneos no se pisen |
+| `fn_bloquear_configuracion_ruteo()` | Toma hasta el fin de la transacción el cerrojo consultivo de la configuración (`pg_advisory_xact_lock`); cambiar los días o el horario y publicar ACO lo toman antes de leerla para que dos cambios simultáneos no se pisen |
+| `fn_obtener_configuracion_ruteo_horario()` | La configuración vigente de `fn_obtener_configuracion_ruteo` con `hora_inicio_visita_s` y `hora_fin_visita_s`, o ninguna fila si nunca se guardó |
+| `fn_guardar_configuracion_ruteo_horario(dias_habiles, hormigas, iteraciones, alfa, beta, rho, p_mejor, semilla, comparacion_id, hora_inicio_visita_s, hora_fin_visita_s)` | Guarda con `fn_guardar_configuracion_ruteo` y le fija el horario de visita |
+| `fn_guardar_ejecucion_ruteo_horario(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_flota`, su horario de visita y la `salida_s` de cada ruta; devuelve su id |
+| `fn_obtener_ejecucion_ruteo_horario(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_flota` con `hora_inicio_visita_s`, `hora_fin_visita_s` y la `salida_s` de cada ruta (NULL en las anteriores), o NULL si no existe |
+| `fn_guardar_comparacion_algoritmos_horario(comparacion jsonb)` | Guarda la comparación con `fn_guardar_comparacion_algoritmos`, su horario de visita y la `salida_s` de cada ruta; devuelve su id |
+| `fn_obtener_comparacion_algoritmos_horario(id)` | La comparación de `fn_obtener_comparacion_algoritmos` con `hora_inicio_visita_s`, `hora_fin_visita_s` y la `salida_s` de cada ruta (NULL en las anteriores), o NULL si no existe |
