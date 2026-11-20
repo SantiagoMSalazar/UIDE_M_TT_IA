@@ -376,6 +376,15 @@ def prueba_comando_usa_los_dias_habiles_vigentes_y_los_parametros_aco_por_defect
     assert not any("guardada" in linea for linea in lineas)
 
 
+def prueba_comando_usa_el_horario_de_visita_vigente(monkeypatch, configuracion_vigente) -> None:
+    """El escenario de la comparación lleva el inicio y el fin (límite de servicio) del horario vigente."""
+    configuracion_vigente.configuracion = Configuracion(12, hora_inicio_visita_s=8 * 3600, hora_fin_visita_s=15 * 3600)
+
+    caso, _ = _llamar(monkeypatch, _comparacion(100.0, (100.0,)))
+
+    assert caso.escenario == Escenario(dias_habiles=12, hora_inicio_visita_s=8 * 3600, hora_limite_servicio_s=15 * 3600)
+
+
 def prueba_comando_pasa_las_opciones_de_aco_y_con_guardar_informa_el_id(monkeypatch) -> None:
     """--hormigas, --iteraciones, --alfa, --beta, --rho y --p-mejor llegan a ACO; con --guardar imprime el id guardado al final."""
     caso, lineas = _llamar(

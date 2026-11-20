@@ -32,8 +32,8 @@ EJECUCION = Ejecucion(
     1.25,
     ("ruta 2: termina el servicio a las 16:10, después de las 16:00", "faltan escuelas"),
     (
-        RutaProgramada(1, 1, 1, 8000.5, (Parada(DOS, 27000, 120), Parada(UNO, 28800, 0)), 120),
-        RutaProgramada(2, 1, 2, 4345.178, (Parada(UNO, 58200, 300),), 300),
+        RutaProgramada(1, 1, 1, 8000.5, (Parada(DOS, 27000, 120), Parada(UNO, 28800, 0)), 120, 25200),
+        RutaProgramada(2, 1, 2, 4345.178, (Parada(UNO, 58200, 300),), 300, 26400),
     ),
     pendientes=(Pendiente(UNO, 450), Pendiente(DOS, 7)),
 )
@@ -189,6 +189,46 @@ def prueba_una_ejecucion_sin_flota_se_lee_con_flota_vacia_y_sus_parametros(repos
     for identificador in (anterior, repositorio.guardar(EJECUCION)):
         leida = repositorio.obtener(identificador)
         assert (leida.flota, leida.escenario, leida.con_capacidad) == ((), Escenario(2, 5, 300), True)
+
+
+def prueba_guarda_y_lee_el_horario_de_visita_y_la_salida_de_cada_ruta(repositorio) -> None:
+    """El inicio y el fin del horario arman el escenario leído y cada ruta conserva su salida en segundos."""
+    escenario = replace(EJECUCION.escenario, hora_inicio_visita_s=8 * 3600, hora_limite_servicio_s=15 * 3600 + 1800)
+    con_horario = replace(EJECUCION, escenario=escenario)
+
+    identificador = repositorio.guardar(con_horario)
+
+    assert repositorio.obtener(identificador) == replace(con_horario, id=identificador)
+    assert [ruta.salida_s for ruta in repositorio.obtener(identificador).rutas] == [25200, 26400]
+    assert (columna(identificador, "hora_inicio_visita_s"), columna(identificador, "hora_fin_visita_s")) == (28800, 55800)
+
+
+def prueba_una_ejecucion_anterior_al_horario_se_lee_sin_horario_ni_salidas(repositorio) -> None:
+    """Las guardadas con la función de la flota se leen con con_horario False, el horario por defecto en el escenario y salidas None."""
+    documento = {
+        "vehiculos": 2, "dias_habiles": 5, "capacidad_camion": 300, "hormigas": 4, "iteraciones": 6, "semilla": 9,
+        "distancia_total_m": 8000.5, "factible": True, "duracion_s": 1.0, "incumplimientos": [],
+        "rutas": [{"numero": 1, "dia": 1, "vehiculo": 1, "distancia_m": 8000.5, "paradas": [
+            {"amie": "10H2", "fin_servicio_s": 27000, "kits": 120},
+        ]}],
+        "pendientes": [], "version_velocidades": "", "vias": [], "usuario_id": None, "bodega": None, "flota": [],
+    }
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT fn_guardar_ejecucion_ruteo_flota(%s::jsonb)", [json.dumps(documento)])
+        identificador = cursor.fetchone()[0]
+
+    leida = repositorio.obtener(identificador)
+
+    assert (leida.con_horario, leida.escenario, [ruta.salida_s for ruta in leida.rutas]) == (False, Escenario(2, 5, 300), [None])
+    assert repositorio.obtener(repositorio.guardar(EJECUCION)).con_horario is True
+
+
+def prueba_el_esquema_rechaza_un_horario_invertido(repositorio) -> None:
+    """ejecucion_ruteo solo guarda un inicio del horario anterior a su fin."""
+    invertido = replace(EJECUCION.escenario, hora_inicio_visita_s=9 * 3600, hora_limite_servicio_s=9 * 3600)
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        repositorio.guardar(replace(EJECUCION, escenario=invertido))
 
 
 def prueba_guarda_el_dueno_mientras_existe(repositorio) -> None:

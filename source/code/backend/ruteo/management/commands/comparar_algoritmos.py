@@ -7,8 +7,7 @@ from ruteo.aplicacion.comparar_algoritmos import contrastar, friedman, mann_whit
 from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas
 from ruteo.aplicacion.puertos import ErrorFuenteMatriz, ErrorResolvedorReferencia
 from ruteo.dominio.aco import ParametrosAco
-from ruteo.dominio.configuracion import ConfiguracionInvalida, validar_aco
-from ruteo.dominio.modelo import Escenario
+from ruteo.dominio.configuracion import ConfiguracionInvalida, escenario_vigente, validar_aco
 from ruteo.infraestructura.fabrica import construir_comparar_algoritmos, construir_gestionar_configuracion
 from ruteo.presentacion.serializadores_comparaciones import escribir_csv
 
@@ -19,7 +18,7 @@ OPCIONES_ACO = (("hormigas", int), ("iteraciones", int), ("alfa", float), ("beta
 class Command(BaseCommand):
     help = (
         "Compara Clarke-Wright + 2-opt y OR-Tools (una vez) con ACO y GWO en varias semillas sobre la misma instancia, "
-        "con los días hábiles de la configuración vigente; con --guardar la guarda para la pantalla de comparación."
+        "con los días hábiles y el horario de visita de la configuración vigente; con --guardar la guarda para la pantalla de comparación."
     )
 
     def add_arguments(self, parser) -> None:
@@ -49,7 +48,7 @@ class Command(BaseCommand):
             validar_aco(parametros)
         except ConfiguracionInvalida as error:
             raise CommandError(str(error)) from error
-        escenario = Escenario(dias_habiles=construir_gestionar_configuracion().obtener().dias_habiles)
+        escenario = escenario_vigente(construir_gestionar_configuracion().obtener())
         try:
             comparacion = construir_comparar_algoritmos().ejecutar(
                 semillas or list(range(corridas or 5)), escenario, parametros, guardar=guardar,

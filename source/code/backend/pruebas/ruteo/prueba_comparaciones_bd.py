@@ -2,7 +2,7 @@
 from dataclasses import replace
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 
 from pruebas.ruteo.prueba_comparaciones import COMPARACION, PUBLICABLES
 from pruebas.ruteo.prueba_ejecutar_ruteo import ESCUELAS
@@ -35,6 +35,30 @@ def prueba_guarda_y_lee_la_comparacion_completa(repositorio: RepositorioComparac
     assert leida == replace(COMPARACION, id=identificador, creada=leida.creada)
 
 
+def prueba_guarda_y_lee_el_horario_de_visita_y_la_salida_de_cada_ruta(repositorio) -> None:
+    """El inicio y el fin del horario arman el escenario leído y cada ruta guardada conserva su salida en segundos."""
+    escenario = Escenario(dias_habiles=15, hora_inicio_visita_s=8 * 3600, hora_limite_servicio_s=15 * 3600)
+    con_horario = replace(COMPARACION, escenario=escenario)
+
+    leida = repositorio.obtener(repositorio.guardar(con_horario))
+
+    assert leida == replace(con_horario, id=leida.id, creada=leida.creada)
+    assert [r.salida_s for r in leida.aco[0].rutas_programadas] == [25200, 25800]
+
+
+def prueba_una_comparacion_anterior_al_horario_se_lee_sin_horario_ni_salidas(repositorio) -> None:
+    """Con el horario y las salidas en NULL, como quedan las guardadas antes, se lee con con_horario False y salidas None."""
+    identificador = repositorio.guardar(COMPARACION)
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE comparacion_algoritmos SET hora_inicio_visita_s = NULL, hora_fin_visita_s = NULL")
+        cursor.execute("UPDATE ruta_corrida SET salida_s = NULL")
+
+    leida = repositorio.obtener(identificador)
+
+    assert (leida.con_horario, leida.escenario) == (False, COMPARACION.escenario)
+    assert {r.salida_s for c in (*leida.aco, *leida.gwo, leida.ortools) for r in c.rutas_programadas} == {None}
+
+
 def prueba_lista_de_la_mas_nueva_a_la_mas_vieja_y_una_desconocida_es_none(repositorio) -> None:
     """La lista resume cada comparación con sus corridas por algoritmo; un id desconocido devuelve None."""
     primera = repositorio.guardar(COMPARACION)
@@ -63,6 +87,7 @@ def prueba_la_configuracion_solo_publica_comparaciones_existentes(repositorio) -
     replace(COMPARACION, aco=(replace(COMPARACION.aco[0], ventana_pct=100.5),)),
     replace(COMPARACION, aco=(COMPARACION.aco[0], COMPARACION.aco[0])),
     replace(COMPARACION, parametros=replace(PUBLICABLES, rho=0.0)),
+    replace(COMPARACION, escenario=Escenario(dias_habiles=15, hora_inicio_visita_s=9 * 3600, hora_limite_servicio_s=9 * 3600)),
 ])
 def prueba_el_esquema_rechaza_ventanas_fuera_de_rango_semillas_repetidas_y_aco_no_publicable(repositorio, invalida) -> None:
     """Las restricciones CHECK y UNIQUE repiten las reglas en la base y no queda nada guardado."""
