@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from cuentas.dominio.perfiles import Perfil
 from cuentas.presentacion.seguridad import con_perfil, perfil_de_peticion
 from ruteo.aplicacion.bodegas import BodegaInexistente, SinBodegas
-from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas, SinVehiculosDisponibles, flota_disponible
+from ruteo.aplicacion.ejecutar_ruteo import CicloCompleto, SinEscuelasRegistradas, SinVehiculosDisponibles, flota_disponible
 from ruteo.aplicacion.puertos import ErrorFuenteMatriz, EscuelasSinAcceso
 from ruteo.aplicacion.trazar_geometrias import EjecucionInexistente, obtener_visible
 from ruteo.aplicacion.vias import CorredorInexistente, EstadoInvalido
@@ -35,7 +35,7 @@ class VistaEjecuciones(APIView):
     fabrica_configuracion = staticmethod(construir_gestionar_configuracion)
 
     def post(self, peticion: Request) -> Response:
-        """Ejecuta ACO con los días hábiles, el horario de visita y los parámetros de la configuración vigente y los vehículos disponibles del proveedor, desde la bodega indicada o la principal, y la guarda; 201 con su id, 400 si la bodega es inválida, 409 sin bodegas, sin vehículos disponibles, sin escuelas o con escuelas sin acceso y 503 sin matriz."""
+        """Ejecuta ACO con los días hábiles, el horario de visita y los parámetros de la configuración vigente y los vehículos disponibles del proveedor, desde la bodega indicada o la principal, con lo que falta entregar en su ciclo, y la guarda; 201 con su id y las escuelas sin acceso pospuestas, 400 si la bodega es inválida, 409 sin bodegas, sin vehículos disponibles, sin escuelas, con todas las escuelas completas en el ciclo o si ninguna escuela tiene acceso y 503 sin matriz."""
         serializador = SerializadorPeticion(data=peticion.data)
         if not serializador.is_valid():
             return Response(serializador.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -47,7 +47,7 @@ class VistaEjecuciones(APIView):
             ejecucion = self.fabrica_caso_uso().ejecutar(escenario, configuracion.aco, bodega, peticion.user.id, flota)
         except BodegaInexistente as error:
             return Response({"bodega": [str(error)]}, status=status.HTTP_400_BAD_REQUEST)
-        except (SinBodegas, SinVehiculosDisponibles, SinEscuelasRegistradas) as error:
+        except (SinBodegas, SinVehiculosDisponibles, SinEscuelasRegistradas, CicloCompleto) as error:
             return Response({"detalle": str(error)}, status=status.HTTP_409_CONFLICT)
         except EscuelasSinAcceso as error:
             return Response(serializar_sin_acceso(error), status=status.HTTP_409_CONFLICT)

@@ -6,7 +6,7 @@ from django.db import connections
 
 from ruteo.aplicacion.puertos import Coordenadas, CorredorVial, EstadoOficialVia, RepositorioVias
 from ruteo.dominio.modelo import Punto
-from ruteo.dominio.vias import Par
+from ruteo.dominio.vias import PROVINCIA_IMBABURA, Par
 
 
 class RepositorioViasPostgres(RepositorioVias):
@@ -27,12 +27,13 @@ class RepositorioViasPostgres(RepositorioVias):
 
     def registrar(
         self, id_ecu911: str, descripcion: str, geometria: Coordenadas, pares: Sequence[Par],
-        nodos: Sequence[tuple[int, Punto]] = (), poblados: Sequence[Punto] = (),
+        nodos: Sequence[tuple[int, Punto]] = (), poblados: Sequence[Punto] = (), provincia: str = PROVINCIA_IMBABURA,
     ) -> None:
-        """Invoca fn_registrar_corredor_vial_nodos con la geometría, los pares, los nodos y los pueblos en JSON."""
-        self._consultar("SELECT fn_registrar_corredor_vial_nodos(%s, %s, %s::jsonb, %s::jsonb, %s::jsonb, %s::jsonb)", [
+        """Invoca fn_registrar_corredor_vial_provincia con la geometría, los pares, los nodos y los pueblos en JSON y la provincia."""
+        self._consultar("SELECT fn_registrar_corredor_vial_provincia(%s, %s, %s::jsonb, %s::jsonb, %s::jsonb, %s::jsonb, %s)", [
             id_ecu911, descripcion, json.dumps(geometria), json.dumps(pares),
             json.dumps([(n, p.latitud, p.longitud) for n, p in nodos]), json.dumps([(p.latitud, p.longitud) for p in poblados]),
+            provincia,
         ])
 
     def guardar_consulta(self, estados: Sequence[EstadoOficialVia]) -> None:
@@ -41,10 +42,10 @@ class RepositorioViasPostgres(RepositorioVias):
         self._consultar("SELECT fn_guardar_consulta_vias(%s::jsonb)", [json.dumps(documento)])
 
     def listar(self) -> tuple[CorredorVial, ...]:
-        """Lee los corredores con fn_listar_corredores_viales."""
-        filas = self._consultar("SELECT * FROM fn_listar_corredores_viales()")
+        """Lee los corredores con su provincia con fn_listar_corredores_viales_provincia."""
+        filas = self._consultar("SELECT * FROM fn_listar_corredores_viales_provincia()")
         return tuple(
-            CorredorVial(*fila[:-1], tuple(tuple(c) for c in json.loads(fila[-1]))) for fila in filas
+            CorredorVial(*fila[:-2], tuple(tuple(c) for c in json.loads(fila[-2])), fila[-1]) for fila in filas
         )
 
     def forzar(self, id_ecu911: str, estado: str | None) -> bool:

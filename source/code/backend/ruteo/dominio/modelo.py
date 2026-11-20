@@ -35,6 +35,8 @@ class Escenario:
     hora_inicio_visita_s: int = 7 * 3600 + 30 * 60
     hora_limite_servicio_s: int = 16 * 3600
     capacidades: tuple[int, ...] | None = None
+    velocidad_segura_kmh: int = 60
+    margen_contratiempos_pct: int = 15
 
     def __post_init__(self) -> None:
         """Valida vehículos, días y capacidades; sin capacidades la flota son K camiones de `capacidad_camion`, y con ellas debe haber una por vehículo y `capacidad_camion` pasa a ser la mayor."""

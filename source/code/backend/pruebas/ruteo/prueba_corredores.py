@@ -1,17 +1,23 @@
-"""Pruebas del catálogo de corredores de Imbabura y de su trazado con el servicio route de OSRM."""
+"""Pruebas de los catálogos de corredores de Imbabura y de sus provincias vecinas y de su trazado con el servicio route de OSRM."""
 import json
+from contextlib import nullcontext
+from io import StringIO
 
 import httpx
 import pytest
 from django.conf import settings
+from django.core.management import call_command
 
 from pruebas.ruteo.prueba_vias import RepositorioViasMemoria
-from ruteo.aplicacion.vias import CorredorCatalogo, Lugar, LugarSinUbicar, TrazarCorredores
+from ruteo.aplicacion.vias import CorredorCatalogo, Lugar, LugarSinUbicar, ResumenTrazado, TrazarCorredores
 from ruteo.dominio.modelo import Punto
 from ruteo.infraestructura.fuente_geometria_osrm import ErrorRutaOsrm, FuenteGeometriaOsrm
+from ruteo.management.commands import trazar_corredores
 from ruteo.management.commands.trazar_corredores import leer_catalogo
 
 CATALOGO = settings.DIRECTORIO_BD / "datos" / "corredores_imbabura.json"
+VECINAS = settings.DIRECTORIO_BD / "datos" / "corredores_vecinas.json"
+PROVINCIAS_VECINAS = {"CARCHI": 24, "ESMERALDAS": 20, "PICHINCHA": 26, "SUCUMBIOS": 6}
 
 
 def ruta_osrm(peticion: httpx.Request) -> httpx.Response:
@@ -57,9 +63,20 @@ def prueba_traza_cada_corredor_por_sus_lugares_y_guarda_los_pares() -> None:
         ((11, 12), (12, 11), (12, 13), (13, 12), (13, 14), (14, 13)),
         ((11, Punto(0.29, -78.26)), (12, Punto(0.35, -78.4)), (13, Punto(0.38, -78.48)), (14, Punto(0.39, -78.5))),
         (Punto(0.2968, -78.2657),),
+        "IMBABURA",
     )
     assert (resumen.id_ecu911, resumen.distancia_m, resumen.pares) == ("id-a", 25300.0, 6)
     assert resumen.puntos == (("Cotacachi", Punto(0.2968, -78.2657)), ("Apuela", Punto(0.3865, -78.4874)))
+
+
+def prueba_traza_el_corredor_con_su_provincia() -> None:
+    """El corredor de una provincia vecina se guarda con su provincia."""
+    repositorio = RepositorioConParroquias()
+    corredor = CorredorCatalogo("id-c", "TULCAN - JULIO ANDRADE", CORREDOR.lugares[1:] * 2, "CARCHI")
+
+    TrazarCorredores(repositorio, fuente([])).ejecutar([corredor])
+
+    assert repositorio.registrados["id-c"][-1] == "CARCHI"
 
 
 def prueba_falla_si_la_geometria_no_coincide_con_los_nodos() -> None:
@@ -111,3 +128,77 @@ def prueba_el_catalogo_marca_los_pueblos_y_los_puntos_sobre_la_via() -> None:
         "Pinsaquí",
     }
     assert [l.poblado for l in leer_catalogo(CATALOGO)[0].lugares] == [True, True, True]
+
+
+def prueba_el_catalogo_vecino_tiene_las_76_vias_trazadas_o_sin_ubicar_con_motivo() -> None:
+    """Las 76 vías de Carchi, Esmeraldas, Pichincha y Sucumbíos están una sola vez: trazadas o en sin_ubicar con su motivo."""
+    datos = json.loads(VECINAS.read_text(encoding="utf-8"))
+    vias = datos["corredores"] + datos["sin_ubicar"]
+    imbabura = {c.id_ecu911 for c in leer_catalogo(CATALOGO)}
+
+    assert len(datos["corredores"]) == 64
+    assert len({v["id"] for v in vias}) == len(vias) == 76
+    assert {p: sum(v["provincia"] == p for v in vias) for p in PROVINCIAS_VECINAS} == PROVINCIAS_VECINAS
+    assert not imbabura & {v["id"] for v in vias}
+    assert all(v["motivo"] for v in datos["sin_ubicar"])
+
+
+def prueba_los_catalogos_dan_la_provincia_de_cada_corredor() -> None:
+    """Los corredores de Imbabura van en IMBABURA y cada vecino trazado en la provincia de su campo provincia."""
+    datos = json.loads(VECINAS.read_text(encoding="utf-8"))
+
+    assert {c.provincia for c in leer_catalogo(CATALOGO)} == {"IMBABURA"}
+    assert [c.provincia for c in leer_catalogo(VECINAS)] == [c["provincia"] for c in datos["corredores"]]
+    assert {c.provincia for c in leer_catalogo(VECINAS)} == set(PROVINCIAS_VECINAS)
+
+
+def prueba_los_lugares_vecinos_traen_coordenadas_de_osm() -> None:
+    """Fuera de Imbabura cada lugar lleva latitud y longitud manuales con su origen en OSM y dice si es pueblo."""
+    catalogo = leer_catalogo(VECINAS)
+    datos = json.loads(VECINAS.read_text(encoding="utf-8"))
+    lugares = [lugar for corredor in datos["corredores"] for lugar in corredor["lugares"]]
+    sin_punto = [lugar for corredor in catalogo for lugar in corredor.lugares if lugar.punto is None]
+
+    assert all(len(c.lugares) >= 2 for c in catalogo)
+    assert all(lugar["manual"] is True and lugar["osm"].startswith(("node/", "way/")) for lugar in lugares if "latitud" in lugar)
+    assert [(lugar.nombre, lugar.canton, lugar.parroquia) for lugar in sin_punto] == [("La Carolina", "IBARRA", "CAROLINA")]
+    assert all(-1.0 < l.punto.latitud < 1.4 and -80.1 < l.punto.longitud < -75.8 for c in catalogo for l in c.lugares if l.punto)
+
+
+class TrazadoEnMemoria:
+    def __init__(self) -> None:
+        """Arranca sin catálogos recibidos."""
+        self.recibidos = []
+
+    def ejecutar(self, catalogo):
+        """Registra el catálogo y devuelve un resumen por corredor."""
+        self.recibidos.append(catalogo)
+        return tuple(ResumenTrazado(c.id_ecu911, c.descripcion, (), 1000.0, 2) for c in catalogo)
+
+
+def prueba_el_comando_traza_por_defecto_imbabura_y_las_vecinas(monkeypatch) -> None:
+    """Sin rutas, trazar_corredores traza en una sola corrida los corredores de Imbabura y los de las provincias vecinas."""
+    trazado = TrazadoEnMemoria()
+    monkeypatch.setattr(trazar_corredores, "construir_trazar_corredores", lambda: trazado)
+    monkeypatch.setattr(trazar_corredores.transaction, "atomic", nullcontext)
+    salida = StringIO()
+
+    call_command("trazar_corredores", stdout=salida)
+
+    catalogo, = trazado.recibidos
+    assert [c.id_ecu911 for c in catalogo] == [c.id_ecu911 for c in leer_catalogo(CATALOGO) + leer_catalogo(VECINAS)]
+    assert salida.getvalue().splitlines()[-1] == "Corredores trazados: 80"
+
+
+def prueba_el_comando_traza_solo_el_catalogo_indicado(monkeypatch) -> None:
+    """Con una ruta, trazar_corredores traza solo ese catálogo, como antes."""
+    trazado = TrazadoEnMemoria()
+    monkeypatch.setattr(trazar_corredores, "construir_trazar_corredores", lambda: trazado)
+    monkeypatch.setattr(trazar_corredores.transaction, "atomic", nullcontext)
+    salida = StringIO()
+
+    call_command("trazar_corredores", str(CATALOGO), stdout=salida)
+
+    assert [c.id_ecu911 for c in trazado.recibidos[0]] == [c.id_ecu911 for c in leer_catalogo(CATALOGO)]
+    assert salida.getvalue().splitlines()[0] == "IBARRA - LA ESPERANZA - RUMIPAMBA - ZULETA: ; 1.0 km; 2 pares"
+    assert salida.getvalue().splitlines()[-1] == "Corredores trazados: 16"

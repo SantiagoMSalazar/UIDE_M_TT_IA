@@ -212,7 +212,7 @@ class CompararAlgoritmos:
         guardar: bool = False,
     ) -> Comparacion:
         """Arma la instancia una vez con la demanda dividida por la mayor capacidad de la flota, corre OR-Tools primero para fallar pronto, Clarke-Wright, y ACO con los parámetros dados y GWO por semilla; con guardar, persiste la comparación con las rutas de la mejor corrida de cada algoritmo y la devuelve con su id."""
-        instancia, _ = armar_instancia(self._repositorio, self._fuente, self._deposito, escenario, self._velocidades)
+        instancia, _, _ = armar_instancia(self._repositorio, self._fuente, self._deposito, escenario, self._velocidades)
         instituciones = len(instancia.escuelas)
         instancia = dividir_entregas(instancia)
         ortools = _medir(instancia, "OR-Tools", None, self._referencia.resolver)

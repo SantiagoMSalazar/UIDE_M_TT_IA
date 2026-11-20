@@ -4,6 +4,8 @@ import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { RepositorioBodegas } from '../../../aplicacion/repositorio-bodegas';
+import { RepositorioCiclo } from '../../../aplicacion/repositorio-ciclo';
+import { Ciclo, RespuestaEntrega } from '../../../dominio/ciclo';
 import { RepositorioConfiguracion } from '../../../aplicacion/repositorio-configuracion';
 import { Configuracion } from '../../../dominio/configuracion';
 import { RepositorioEjecuciones } from '../../../aplicacion/repositorio-ejecuciones';
@@ -44,6 +46,7 @@ function ruta(numero: number, dia: number, vehiculo: number, escuelas: string[],
       longitud: -78.1,
       fin_servicio: `07:${10 + indice}`,
       kits,
+      entregados: null,
     })),
   };
 }
@@ -67,13 +70,42 @@ const ejecucion: Ejecucion = {
   ],
   bodega: null,
   pendientes: [],
+  pospuestas: [],
   flota: [],
+  ciclo: 1,
 };
+
+/** Ciclo de prueba de las seis escuelas de la ejecución, de 500 kits cada una, con los kits entregados a las primeras. */
+function cicloCon(entregados: number[] = [], numero = 1): Ciclo {
+  const escuelas = [1, 2, 3, 4, 5, 6].map((i, indice) => {
+    const entregado = entregados[indice];
+    const faltan = Math.max(500 - (entregado ?? 0), 0);
+    return { amie: `10H0000${i}`, nombre: `UE 10H0000${i}`, demanda: 500, entregados: entregado ?? 0, faltan, completa: entregado !== undefined && faltan === 0 };
+  });
+  return {
+    id: numero,
+    numero,
+    iniciado_en: '2026-11-20T08:00:00+00:00',
+    kits_total: 3000,
+    kits_entregados: escuelas.reduce((total, escuela) => total + escuela.entregados, 0),
+    escuelas_total: 6,
+    escuelas_completas: escuelas.filter((escuela) => escuela.completa).length,
+    escuelas,
+  };
+}
+
+interface RepositorioCicloFalso {
+  obtener: () => Observable<Ciclo>;
+  iniciar: () => Observable<Ciclo>;
+  registrarEntrega: (ejecucion: number, numero: number, orden: number, kits: number | null) => Observable<RespuestaEntrega>;
+}
 
 const configuracion: Configuracion = {
   dias_habiles: 15,
   hora_inicio_visita: '07:30',
   hora_fin_visita: '16:00',
+  velocidad_segura_kmh: 60,
+  margen_contratiempos_pct: 15,
   aco: { hormigas: 20, iteraciones: 150, alfa: 1, beta: 4, rho: 0.05, p_mejor: 0.05, semilla: 0 },
   comparacion: null,
 };
@@ -88,11 +120,17 @@ const flotaEjecucion: VehiculoEjecucion[] = [
   { numero: 2, nombre: 'Furgón', tipo: 'Furgón', placa: 'IBA-5521', conductor: 'María Cuasquer', capacidad_kits: 9000 },
 ];
 
-/** Crea un corredor de prueba con su estado oficial y, si se da, el forzado. */
-function corredor(id: string, descripcion: string, forzado: Corredor['estado_forzado'] = null): Corredor {
+/** Crea un corredor de prueba con su estado oficial, si se da el forzado, y su provincia (Imbabura si no se da). */
+function corredor(
+  id: string,
+  descripcion: string,
+  forzado: Corredor['estado_forzado'] = null,
+  provincia = 'IMBABURA',
+): Corredor {
   return {
     id,
     descripcion,
+    provincia,
     estado_oficial: 'HABILITADA',
     estado_forzado: forzado,
     estado_efectivo: forzado ?? 'HABILITADA',
@@ -138,8 +176,17 @@ async function renderizar(
     bodegas?: Bodega[];
     vehiculos?: Vehiculo[];
     configuracion?: () => Observable<Configuracion>;
+    ciclos?: Partial<RepositorioCicloFalso>;
   } = {},
 ) {
+  const ciclos: RepositorioCicloFalso = {
+    obtener: vi.fn(() => of(cicloCon())),
+    iniciar: vi.fn(() => of(cicloCon([], 2))),
+    registrarEntrega: vi.fn((_e: number, _n: number, _o: number, kits: number | null) =>
+      of({ entregados: kits ?? 0, ciclo: cicloCon([kits ?? 0]) }),
+    ),
+    ...sesionActual.ciclos,
+  };
   const completo: Repositorio = {
     ejecutar: vi.fn(() => of(ejecucion)),
     obtener: vi.fn(() => of(ejecucion)),
@@ -163,6 +210,7 @@ async function renderizar(
       { provide: RepositorioBodegas, useValue: { listar: listarBodegas } },
       { provide: RepositorioVehiculos, useValue: { listar: listarVehiculos } },
       { provide: RepositorioConfiguracion, useValue: { obtener: obtenerConfiguracion } },
+      { provide: RepositorioCiclo, useValue: ciclos },
     ],
   });
   TestBed.overrideComponent(PaginaRutas, {
@@ -185,7 +233,24 @@ async function renderizar(
     listarBodegas,
     listarVehiculos,
     obtenerConfiguracion,
+    ciclos,
   };
+}
+
+/** Pulsa el botón cuyo texto es el indicado y espera a que la vista se actualice. */
+async function pulsar(fixture: ComponentFixture<PaginaRutas>, texto: string): Promise<void> {
+  [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button')]
+    .find((boton) => boton.textContent!.trim() === texto)!
+    .click();
+  await fixture.whenStable();
+}
+
+/** Escribe los kits en la entrada de la parada indicada (desde 0) de la ruta abierta y pulsa su "Guardar". */
+async function registrar(fixture: ComponentFixture<PaginaRutas>, parada: number, kits: string): Promise<void> {
+  const fila = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.fila-parada')[parada];
+  fila.querySelector<HTMLInputElement>('input[name="entregados"]')!.value = kits;
+  fila.querySelector<HTMLButtonElement>('.fila-parada__guardar')!.click();
+  await fixture.whenStable();
 }
 
 /** Abre el menú del avatar y entrega los textos de sus opciones. */
@@ -482,6 +547,39 @@ describe('PaginaRutas', () => {
     expect(filas[1]).toContain('300 kits pendientes');
   });
 
+  it('el resumen lista las escuelas pospuestas por vías cerradas con sus kits y los corredores que las aíslan', async () => {
+    const cerrados = [
+      { id: 'b', descripcion: 'COTACACHI- APUELA-GARCIA MORENO' },
+      { id: 'c', descripcion: 'QUIROGA -OTAVALO' },
+    ];
+    const pospuestas = [
+      { amie: '10H00046', nombre: 'UE Intag', kits: 1200, corredores: cerrados },
+      { amie: '10H00047', nombre: 'UE Apuela', kits: 300, corredores: cerrados },
+    ];
+    const { pagina } = await renderizar({ obtener: () => of({ ...ejecucion, pospuestas }) }, '7');
+    const bloque = pagina.querySelector('.resumen-ejecucion__pospuestas')!;
+    expect(bloque.querySelector('.resumen-ejecucion__pospuestas-titulo')?.textContent?.trim()).toBe(
+      'Pospuestas por vías cerradas: 2 escuelas (1.500 kits)',
+    );
+    expect(bloque.querySelector('.resumen-ejecucion__pospuestas-aviso')?.textContent?.trim()).toBe(
+      'No tienen ruta posible hoy; entran en la próxima replanificación',
+    );
+    const filas = textos(pagina, '.resumen-ejecucion__pospuestas li');
+    expect(filas.length).toBe(2);
+    expect(filas[0]).toContain('UE Intag');
+    expect(filas[0]).toContain('AMIE 10H00046 · 1.200 kits');
+    expect(filas[0]).toContain('Cerradas: COTACACHI- APUELA-GARCIA MORENO, QUIROGA -OTAVALO');
+    expect(filas[1]).toContain('UE Apuela');
+    expect(filas[1]).toContain('AMIE 10H00047 · 300 kits');
+    expect(pagina.querySelector('.resumen-ejecucion__pendientes')).toBeNull();
+  });
+
+  it('el resumen no muestra pospuestas cuando todas las escuelas tuvieron ruta', async () => {
+    const { pagina } = await renderizar({}, '7');
+    expect(pagina.querySelector('.resumen-ejecucion__pospuestas')).toBeNull();
+    expect(pagina.querySelector('.resumen-ejecucion')!.textContent).not.toContain('Pospuestas');
+  });
+
   it('el resumen no muestra pendientes cuando se entregó todo', async () => {
     const { pagina } = await renderizar({}, '7');
     expect(pagina.querySelector('.resumen-ejecucion')).not.toBeNull();
@@ -550,6 +648,35 @@ describe('PaginaRutas', () => {
     expect(pagina.querySelector('.panel-vias')?.textContent).toContain('se aplica en la próxima ejecución');
     expect(pagina.querySelector('.panel-vias__aviso')).toBeNull();
     expect(mapa(fixture).corredores()).toEqual(vias.corredores);
+  });
+
+  it('agrupa los corredores por provincia con cuántos están habilitados, parciales y cerrados, y sigue forzando', async () => {
+    const porProvincia: EstadoVias = {
+      ...vias,
+      corredores: [
+        corredor('c1', 'TULCAN - JULIO ANDRADE', 'CERRADA', 'CARCHI'),
+        corredor('a', 'IBARRA - IMBAYA - URCUQUI'),
+        corredor('c2', 'TULCAN - MALDONADO', 'PARCIALMENTE HABILITADA', 'CARCHI'),
+        corredor('c3', 'SAN GABRIEL - EL ANGEL', null, 'CARCHI'),
+      ],
+    };
+    const { fixture, pagina, repositorio } = await renderizar({ consultar: vi.fn(() => of(porProvincia)) });
+    expect(textos(pagina, '.panel-vias__provincia')).toEqual([
+      'IMBABURA · habilitadas 1 · parciales 0 · cerradas 0',
+      'CARCHI · habilitadas 1 · parciales 1 · cerradas 1',
+    ]);
+    const listas = pagina.querySelectorAll('.panel-vias__lista');
+    expect(listas).toHaveLength(2);
+    expect(textos(listas[1] as HTMLElement, '.fila-via strong')).toEqual([
+      'TULCAN - JULIO ANDRADE',
+      'TULCAN - MALDONADO',
+      'SAN GABRIEL - EL ANGEL',
+    ]);
+    const selector = listas[1].querySelector<HTMLSelectElement>('.fila-via select')!;
+    selector.value = 'HABILITADA';
+    selector.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(repositorio.forzar).toHaveBeenCalledWith('c1', 'HABILITADA');
   });
 
   it('avisa cuando el ECU 911 no respondió y se usa la última consulta guardada', async () => {
@@ -713,6 +840,111 @@ describe('PaginaRutas', () => {
     expect(opciones.map((boton) => boton.textContent!.trim())).toEqual(['Comparar algoritmos', 'Cerrar sesión']);
     opciones[0].click();
     expect(navegarA).toHaveBeenCalledWith('/comparacion');
+  });
+
+  it('muestra el avance del ciclo y que la próxima ejecución planifica solo lo que falta', async () => {
+    const { pagina, ciclos } = await renderizar({}, undefined, {
+      ciclos: { obtener: vi.fn(() => of(cicloCon([500, 200]))) },
+    });
+    expect(ciclos.obtener).toHaveBeenCalledTimes(1);
+    expect(pagina.querySelector('.panel-ciclo__avance')?.textContent?.trim()).toBe(
+      'Ciclo 1 · 700 de 3.000 kits entregados · 1 de 6 escuelas completas',
+    );
+    expect(pagina.querySelector('.formulario-ejecucion__por-planificar')?.textContent?.trim()).toBe(
+      'La próxima ejecución planifica solo lo que falta: 2.300 kits de 5 escuelas.',
+    );
+  });
+
+  it('con todas las escuelas completas avisa que hay que iniciar un nuevo ciclo', async () => {
+    const { pagina } = await renderizar({}, undefined, {
+      ciclos: { obtener: vi.fn(() => of(cicloCon([500, 500, 500, 500, 500, 500]))) },
+    });
+    expect(pagina.querySelector('.formulario-ejecucion__por-planificar')?.textContent?.trim()).toBe(
+      'Todas las escuelas tienen sus kits entregados; inicia un nuevo ciclo para volver a planificar.',
+    );
+  });
+
+  it('pide confirmación antes de iniciar un nuevo ciclo y muestra el ciclo nuevo', async () => {
+    const { fixture, pagina, ciclos } = await renderizar({}, undefined, {
+      ciclos: { obtener: vi.fn(() => of(cicloCon([500]))) },
+    });
+    await pulsar(fixture, 'Iniciar nuevo ciclo');
+    expect(ciclos.iniciar).not.toHaveBeenCalled();
+    expect(pagina.querySelector('.panel-ciclo__confirmacion')?.textContent).toContain(
+      '¿Iniciar un nuevo ciclo? La demanda vuelve a ser completa y las entregas registradas quedan como historial.',
+    );
+    await pulsar(fixture, 'Cancelar');
+    expect(pagina.querySelector('.panel-ciclo__confirmacion')).toBeNull();
+    await pulsar(fixture, 'Iniciar nuevo ciclo');
+    await pulsar(fixture, 'Sí, iniciar');
+    expect(ciclos.iniciar).toHaveBeenCalledTimes(1);
+    expect(pagina.querySelector('.panel-ciclo__avance')?.textContent?.trim()).toBe(
+      'Ciclo 2 · 0 de 3.000 kits entregados · 0 de 6 escuelas completas',
+    );
+  });
+
+  it('muestra el error al iniciar un nuevo ciclo', async () => {
+    const { fixture, pagina } = await renderizar({}, undefined, {
+      ciclos: { iniciar: vi.fn(() => throwError(() => ({ mensaje: 'No se pudo conectar con el servidor.', campos: {} }))) },
+    });
+    await pulsar(fixture, 'Iniciar nuevo ciclo');
+    await pulsar(fixture, 'Sí, iniciar');
+    expect(pagina.querySelector('.panel-ciclo .campo__error')?.textContent?.trim()).toBe('No se pudo conectar con el servidor.');
+  });
+
+  it('registra los kits entregados de una parada y muestra lo entregado y lo que falta de la escuela', async () => {
+    const { fixture, pagina, ciclos } = await renderizar({}, '7');
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[0].click();
+    await fixture.whenStable();
+    expect(textos(pagina, '.fila-parada__avance')).toEqual(['Entregados 0 de 500 · faltan 500', 'Entregados 0 de 500 · faltan 500']);
+    await registrar(fixture, 0, '300');
+    expect(ciclos.registrarEntrega).toHaveBeenCalledWith(7, 1, 1, 300);
+    expect(pagina.querySelectorAll<HTMLInputElement>('input[name="entregados"]')[0].value).toBe('300');
+    expect(textos(pagina, '.fila-parada__avance')[0]).toBe('Entregados 300 de 500 · faltan 200');
+    expect(pagina.querySelector('.panel-ciclo__avance')?.textContent).toContain('300 de 3.000 kits entregados');
+    expect(textos(pagina, '.fila-parada__kits')).toEqual(['500 kits', '500 kits']);
+  });
+
+  it('envía null si la entrada de kits queda vacía y muestra el error del backend en esa parada', async () => {
+    const mensaje = 'Los kits entregados deben ser un entero de 0 en adelante.';
+    const { fixture, pagina, ciclos } = await renderizar({}, '7', {
+      ciclos: { registrarEntrega: vi.fn(() => throwError(() => ({ mensaje: 'Revisa los campos marcados.', campos: { kits: mensaje } }))) },
+    });
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[0].click();
+    await fixture.whenStable();
+    await registrar(fixture, 1, '');
+    expect(ciclos.registrarEntrega).toHaveBeenCalledWith(7, 1, 2, null);
+    expect(textos(pagina, '.fila-parada__error')).toEqual([mensaje]);
+    expect(pagina.querySelectorAll('.fila-parada')[1].querySelector('.fila-parada__error')).not.toBeNull();
+    expect(textos(pagina, '.fila-parada__avance')[1]).toBe('Entregados 0 de 500 · faltan 500');
+  });
+
+  it('una ejecución de un ciclo anterior muestra lo entregado sin dejar editar', async () => {
+    const anterior: Ejecucion = {
+      ...ejecucion,
+      rutas: [{ ...ejecucion.rutas[0], paradas: ejecucion.rutas[0].paradas.map((p, i) => ({ ...p, entregados: i ? null : 120 })) }],
+    };
+    const { fixture, pagina } = await renderizar({ obtener: () => of(anterior) }, '7', {
+      ciclos: { obtener: vi.fn(() => of(cicloCon([], 2))) },
+    });
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[0].click();
+    await fixture.whenStable();
+    expect(pagina.querySelector('input[name="entregados"]')).toBeNull();
+    expect(pagina.querySelector('.fila-parada__avance')).toBeNull();
+    expect(textos(pagina, '.fila-parada__entregados')).toEqual(['Entregó 120 kits']);
+    expect(pagina.querySelector('.panel-rutas__ciclo-anterior')?.textContent?.trim()).toBe(
+      'Ejecución de un ciclo anterior: sus entregas quedan como historial.',
+    );
+  });
+
+  it('el especialista TI no consulta el ciclo ni registra entregas', async () => {
+    const { fixture, pagina, ciclos } = await renderizar({}, '7', { usuario: especialista });
+    pagina.querySelectorAll<HTMLButtonElement>('.fila-ruta')[0].click();
+    await fixture.whenStable();
+    expect(ciclos.obtener).not.toHaveBeenCalled();
+    expect(pagina.querySelector('.panel-ciclo')).toBeNull();
+    expect(pagina.querySelector('input[name="entregados"]')).toBeNull();
+    expect(textos(pagina, '.fila-parada').length).toBe(2);
   });
 
   it('cierra la sesión y lleva a /ingresar', async () => {

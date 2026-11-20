@@ -93,7 +93,7 @@ def prueba_la_ruta_de_una_ejecucion_apunta_a_su_vista() -> None:
 
 
 def prueba_responde_201_con_id_rutas_cronograma_y_paradas() -> None:
-    """Guarda la ejecución y devuelve su id, la distancia total, la factibilidad y cada ruta con su carga y sus paradas con kits."""
+    """Guarda la ejecución y devuelve su id, la distancia total, la factibilidad y cada ruta con su carga y sus paradas con kits; cada viaje de 10 min de OSRM dura 11 min 30 s con el 15 % vigente."""
     ejecuciones = RepositorioEjecucionesMemoria()
     escuelas = tuple(replace(escuela, demanda=100 * i) for i, escuela in enumerate(ESCUELAS, 1))
     respuesta = ejecutar({}, escuelas=escuelas, ejecuciones=ejecuciones, vehiculos=flota(*[(1, 600, True)] * 3))
@@ -115,18 +115,21 @@ def prueba_responde_201_con_id_rutas_cronograma_y_paradas() -> None:
         "semilla": 0,
         "hora_inicio_visita": "07:30",
         "hora_fin_visita": "16:00",
+        "velocidad_segura_kmh": 60,
+        "margen_contratiempos_pct": 15,
     }
     assert len(datos["rutas"]) == 1
     ruta = datos["rutas"][0]
     assert (ruta["numero"], ruta["dia"], ruta["vehiculo"], ruta["distancia_km"], ruta["carga"]) == (1, 1, 1, 20.0, 600)
-    assert ruta["salida"] == "07:20"
-    assert [parada["fin_servicio"] for parada in ruta["paradas"]] == ["07:50", "08:20", "08:50"]
+    assert ruta["salida"] == "07:18"
+    assert [parada["fin_servicio"] for parada in ruta["paradas"]] == ["07:50", "08:21", "08:53"]
     assert sorted((parada["amie"], parada["kits"]) for parada in ruta["paradas"]) == [
         ("10H00001", 100), ("10H00002", 200), ("10H00003", 300),
     ]
     assert set(ruta) == {"numero", "dia", "vehiculo", "distancia_km", "carga", "salida", "paradas"}
-    assert set(ruta["paradas"][0]) == {"amie", "nombre", "latitud", "longitud", "fin_servicio", "kits"}
-    assert datos["pendientes"] == []
+    assert set(ruta["paradas"][0]) == {"amie", "nombre", "latitud", "longitud", "fin_servicio", "kits", "entregados"}
+    assert {parada["entregados"] for parada in ruta["paradas"]} == {None}
+    assert (datos["pendientes"], datos["pospuestas"]) == ([], [])
     assert datos["flota"] == json_flota((1, 1, 600), (2, 2, 600), (3, 3, 600))
     assert datos["duracion_s"] >= 0
 
@@ -154,6 +157,7 @@ def prueba_ignora_vehiculos_capacidad_y_maximo_de_escuelas_del_cuerpo_aunque_sea
     assert respuesta.status_code == 201
     assert set(respuesta.data["parametros"]) == {
         "vehiculos", "dias_habiles", "capacidad_camion", "hormigas", "iteraciones", "semilla", "hora_inicio_visita", "hora_fin_visita",
+        "velocidad_segura_kmh", "margen_contratiempos_pct",
     }
     assert (respuesta.data["parametros"]["vehiculos"], respuesta.data["parametros"]["capacidad_camion"]) == (1, None)
     assert ejecuciones.obtener(1).escenario == Escenario(1, 10, capacidades=(700,))
@@ -270,18 +274,45 @@ def prueba_una_ejecucion_anterior_al_horario_responde_horario_y_salidas_null() -
 
 
 def prueba_usa_el_horario_vigente_y_lo_informa_en_parametros_y_en_la_salida_de_cada_ruta() -> None:
-    """Con el horario vigente 08:00–15:00 y la bodega a las 07:00, la ruta sale a las 07:50, visita desde las 08:00 y la ejecución lo guarda."""
+    """Con el horario vigente 08:00–15:00, la bodega a las 07:00 y 11 min 30 s por viaje, la ruta sale a las 07:48, visita desde las 08:00 y la ejecución lo guarda."""
     ejecuciones = RepositorioEjecucionesMemoria()
     configuracion = Configuracion(10, ParametrosAco(hormigas=2, iteraciones=3), None, 8 * 3600, 15 * 3600)
 
     datos = ejecutar({}, ejecuciones=ejecuciones, configuracion=configuracion).data
 
     assert (datos["parametros"]["hora_inicio_visita"], datos["parametros"]["hora_fin_visita"]) == ("08:00", "15:00")
-    assert [ruta["salida"] for ruta in datos["rutas"]] == ["07:50"]
-    assert [p["fin_servicio"] for p in datos["rutas"][0]["paradas"]] == ["08:20", "08:50", "09:20"]
+    assert [ruta["salida"] for ruta in datos["rutas"]] == ["07:48"]
+    assert [p["fin_servicio"] for p in datos["rutas"][0]["paradas"]] == ["08:20", "08:51", "09:23"]
     escenario = ejecuciones.obtener(1).escenario
     assert (escenario.hora_inicio_visita_s, escenario.hora_limite_servicio_s) == (8 * 3600, 15 * 3600)
     assert consultar(1, ejecuciones).data == datos
+
+
+def prueba_usa_la_velocidad_segura_y_el_margen_vigentes_y_los_informa_en_parametros() -> None:
+    """Con 20 km/h y 10 % vigentes, los 5 km de cada viaje duran 15 min + 10 % = 16 min 30 s: la ruta sale a las 07:13 y la ejecución guarda ambos valores."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+    configuracion = Configuracion(10, ParametrosAco(hormigas=2, iteraciones=3), velocidad_segura_kmh=20, margen_contratiempos_pct=10)
+
+    datos = ejecutar({}, ejecuciones=ejecuciones, configuracion=configuracion).data
+
+    assert (datos["parametros"]["velocidad_segura_kmh"], datos["parametros"]["margen_contratiempos_pct"]) == (20, 10)
+    assert [ruta["salida"] for ruta in datos["rutas"]] == ["07:13"]
+    assert [p["fin_servicio"] for p in datos["rutas"][0]["paradas"]] == ["07:50", "08:26", "09:03"]
+    assert datos["distancia_total_km"] == 20.0
+    escenario = ejecuciones.obtener(1).escenario
+    assert (escenario.velocidad_segura_kmh, escenario.margen_contratiempos_pct) == (20, 10)
+    assert consultar(1, ejecuciones).data == datos
+
+
+def prueba_una_ejecucion_anterior_a_la_velocidad_segura_responde_velocidad_y_margen_null() -> None:
+    """Las ejecuciones guardadas antes de la velocidad segura responden velocidad_segura_kmh y margen_contratiempos_pct null; lo demás no cambia."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+    creada = ejecutar({}, ejecuciones=ejecuciones).data
+    ejecuciones.ejecuciones[1] = replace(ejecuciones.obtener(1), con_velocidad_segura=False)
+
+    datos = consultar(1, ejecuciones).data
+
+    assert datos == {**creada, "parametros": {**creada["parametros"], "velocidad_segura_kmh": None, "margen_contratiempos_pct": None}}
 
 
 def prueba_toma_dias_y_aco_de_la_configuracion_vigente_e_ignora_los_del_cuerpo_aunque_sean_invalidos() -> None:
@@ -295,7 +326,7 @@ def prueba_toma_dias_y_aco_de_la_configuracion_vigente_e_ignora_los_del_cuerpo_a
     assert respuesta.status_code == 201
     assert respuesta.data["parametros"] == {
         "vehiculos": 3, "dias_habiles": 2, "capacidad_camion": None, "hormigas": 3, "iteraciones": 4, "semilla": 0,
-        "hora_inicio_visita": "07:30", "hora_fin_visita": "16:00",
+        "hora_inicio_visita": "07:30", "hora_fin_visita": "16:00", "velocidad_segura_kmh": 60, "margen_contratiempos_pct": 15,
     }
     guardada = ejecuciones.obtener(1)
     assert (guardada.escenario.dias_habiles, guardada.parametros) == (2, aco)
@@ -310,7 +341,7 @@ def prueba_sin_configuracion_guardada_ejecuta_con_15_dias_y_los_parametros_aco_p
     assert respuesta.status_code == 201
     assert respuesta.data["parametros"] == {
         "vehiculos": 3, "dias_habiles": 15, "capacidad_camion": None, "hormigas": 20, "iteraciones": 150, "semilla": 0,
-        "hora_inicio_visita": "07:30", "hora_fin_visita": "16:00",
+        "hora_inicio_visita": "07:30", "hora_fin_visita": "16:00", "velocidad_segura_kmh": 60, "margen_contratiempos_pct": 15,
     }
     assert ejecuciones.obtener(1).parametros == ParametrosAco()
 
@@ -362,19 +393,39 @@ def prueba_responde_503_si_la_matriz_no_esta_disponible() -> None:
     assert respuesta.data == {"detalle": "OSRM no responde"}
 
 
-def prueba_responde_409_con_las_escuelas_sin_acceso_y_los_corredores_cerrados() -> None:
-    """Un cierre que aísla escuelas no cae: lista las escuelas por AMIE y nombre y los corredores cerrados."""
-    vias = RepositorioViasMemoria()
+def prueba_responde_201_con_las_escuelas_sin_acceso_pospuestas_y_las_demas_planificadas() -> None:
+    """Un cierre que aísla escuelas ya no aborta: planifica las alcanzables y devuelve cada pospuesta con su nombre, sus kits y los corredores cerrados, ordenadas por AMIE; el GET devuelve lo mismo."""
+    vias, ejecuciones = RepositorioViasMemoria(), RepositorioEjecucionesMemoria()
+    vias.forzar(A, "CERRADA")
+    escuelas = tuple(replace(escuela, demanda=100 * i) for i, escuela in enumerate(ESCUELAS, 1))
+
+    respuesta = ejecutar({}, escuelas=escuelas, fuente=FuenteFija(inaccesibles=(3, 2)), ejecuciones=ejecuciones, vias=vias)
+
+    assert respuesta.status_code == 201
+    cerrados = [{"id": "id-a", "descripcion": "corredor id-a"}]
+    assert respuesta.data["pospuestas"] == [
+        {"amie": "10H00002", "nombre": "Escuela 2", "kits": 200, "corredores": cerrados},
+        {"amie": "10H00003", "nombre": "Escuela 3", "kits": 300, "corredores": cerrados},
+    ]
+    assert [p["amie"] for ruta in respuesta.data["rutas"] for p in ruta["paradas"]] == ["10H00001"]
+    assert (respuesta.data["factible"], respuesta.data["incumplimientos"], respuesta.data["pendientes"]) == (True, [], [])
+    assert consultar(1, ejecuciones).data == respuesta.data
+
+
+def prueba_responde_409_con_las_escuelas_sin_acceso_si_ninguna_es_alcanzable() -> None:
+    """Si el cierre aísla todas las escuelas (o la bodega) responde 409 como antes, con todas por AMIE y nombre y los corredores cerrados, sin guardar nada."""
+    vias, ejecuciones = RepositorioViasMemoria(), RepositorioEjecucionesMemoria()
     vias.forzar(A, "CERRADA")
 
-    respuesta = ejecutar({}, fuente=FuenteFija(inaccesibles=(2,)), vias=vias)
+    respuesta = ejecutar({}, fuente=FuenteFija(inaccesibles=(1, 2, 3)), ejecuciones=ejecuciones, vias=vias)
 
     assert respuesta.status_code == 409
     assert respuesta.data == {
-        "detalle": "las vías cerradas dejan sin acceso por carretera a 1 escuela(s)",
-        "escuelas_sin_acceso": [{"amie": "10H00002", "nombre": "Escuela 2"}],
+        "detalle": "las vías cerradas dejan sin acceso por carretera a 3 escuela(s)",
+        "escuelas_sin_acceso": [{"amie": f"10H0000{i}", "nombre": f"Escuela {i}"} for i in (1, 2, 3)],
         "corredores_cerrados": [{"id": "id-a", "descripcion": "corredor id-a"}],
     }
+    assert ejecuciones.ejecuciones == {}
 
 
 def prueba_get_incluye_la_version_de_velocidades_y_el_estado_de_cada_corredor() -> None:
@@ -387,8 +438,9 @@ def prueba_get_incluye_la_version_de_velocidades_y_el_estado_de_cada_corredor() 
 
     assert set(datos) == {
         "id", "factible", "incumplimientos", "distancia_total_km", "duracion_s", "parametros", "rutas",
-        "version_velocidades", "vias", "bodega", "pendientes", "flota",
+        "version_velocidades", "vias", "bodega", "pendientes", "pospuestas", "flota", "ciclo",
     }
+    assert datos["ciclo"] is None
     assert datos["version_velocidades"] == ejecuciones.obtener(1).version_velocidades != ""
     assert datos["vias"] == [
         {"id": "id-a", "descripcion": "corredor id-a", "estado": "CERRADA"},
@@ -441,7 +493,7 @@ def prueba_post_sale_de_la_principal_o_de_la_bodega_indicada_a_su_hora() -> None
         "id": 2, "nombre": "Bodega Otavalo", "latitud": OTAVALO.latitud, "longitud": OTAVALO.longitud, "hora_salida": "06:00",
     }
     assert fuente.puntos[0] == OTAVALO
-    assert [p["fin_servicio"] for p in indicada.data["rutas"][0]["paradas"]] == ["07:50", "08:20", "08:50"]
+    assert [p["fin_servicio"] for p in indicada.data["rutas"][0]["paradas"]] == ["07:50", "08:21", "08:53"]
     assert ejecuciones.obtener(2).usuario_id == 1
 
 

@@ -10,7 +10,7 @@ from ruteo.aplicacion.puertos import (
 )
 from ruteo.dominio.modelo import Punto
 from ruteo.dominio.vias import (
-    ESTADOS, Fila, coordenadas_nodos, filas_velocidades, pares_consecutivos, pares_fuera_de_poblados, version_velocidades,
+    ESTADOS, PROVINCIA_IMBABURA, Fila, coordenadas_nodos, filas_velocidades, pares_consecutivos, pares_fuera_de_poblados, version_velocidades,
 )
 
 
@@ -40,6 +40,7 @@ class CorredorCatalogo:
     id_ecu911: str
     descripcion: str
     lugares: tuple[Lugar, ...]
+    provincia: str = PROVINCIA_IMBABURA
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +79,7 @@ class TrazarCorredores:
         self._fuente = fuente
 
     def ejecutar(self, catalogo: Sequence[CorredorCatalogo]) -> tuple[ResumenTrazado, ...]:
-        """Traza cada corredor por sus lugares en orden y guarda geometría, pares, coordenadas de nodos de todo el catálogo y pueblos."""
+        """Traza cada corredor por sus lugares en orden y guarda geometría, pares, coordenadas de nodos de todo el catálogo, pueblos y provincia."""
         ubicados = [tuple((lugar, self._ubicar(lugar, corredor)) for lugar in corredor.lugares) for corredor in catalogo]
         trazados = [self._fuente.trazar_con_nodos([punto for _, punto in lugares]) for lugares in ubicados]
         coordenadas = coordenadas_nodos(tramo for t in trazados for tramo in zip(t.nodos, t.puntos_nodos))
@@ -87,7 +88,9 @@ class TrazarCorredores:
             pares = pares_consecutivos(trazado.nodos)
             nodos = tuple(sorted({n: coordenadas[n] for tramo in trazado.nodos for n in tramo}.items()))
             poblados = tuple(punto for lugar, punto in lugares if lugar.poblado)
-            self._repositorio.registrar(corredor.id_ecu911, corredor.descripcion, trazado.geometria, pares, nodos, poblados)
+            self._repositorio.registrar(
+                corredor.id_ecu911, corredor.descripcion, trazado.geometria, pares, nodos, poblados, corredor.provincia
+            )
             puntos = tuple((lugar.nombre, punto) for lugar, punto in lugares)
             resumenes.append(ResumenTrazado(corredor.id_ecu911, corredor.descripcion, puntos, trazado.distancia_m, len(pares)))
         return tuple(resumenes)

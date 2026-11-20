@@ -46,6 +46,8 @@ const configuracion: Configuracion = {
   dias_habiles: 15,
   hora_inicio_visita: '07:30',
   hora_fin_visita: '16:00',
+  velocidad_segura_kmh: 60,
+  margen_contratiempos_pct: 15,
   aco: { hormigas: 20, iteraciones: 150, alfa: 1, beta: 4, rho: 0.05, p_mejor: 0.05, semilla: 0 },
   comparacion: null,
 };

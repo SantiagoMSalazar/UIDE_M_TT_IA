@@ -16,15 +16,18 @@ class GestionarConfiguracion:
         self._en_exclusiva = en_exclusiva
 
     def obtener(self) -> Configuracion:
-        """Devuelve la configuración guardada o, si no hay, la de 15 días hábiles, horario 07:30–16:00 y los ParametrosAco por defecto."""
+        """Devuelve la configuración guardada o, si no hay, la de 15 días hábiles, horario 07:30–16:00, 60 km/h con 15 % de margen y los ParametrosAco por defecto."""
         return self._repositorio.obtener() or Configuracion()
 
     def cambiar(
         self, dias_habiles: int | None = None, hora_inicio_visita_s: int | None = None, hora_fin_visita_s: int | None = None,
+        velocidad_segura_kmh: int | None = None, margen_contratiempos_pct: int | None = None,
     ) -> Configuracion:
-        """Valida y guarda los días hábiles y el horario de visita dados, combinados con la vigente, sin tocar ACO ni la comparación; devuelve la configuración vigente."""
+        """Valida y guarda los días hábiles, el horario de visita, la velocidad segura y el margen dados, combinados con la vigente, sin tocar ACO ni la comparación; devuelve la configuración vigente."""
         with self._en_exclusiva():
-            configuracion = con_cambios(self.obtener(), dias_habiles, hora_inicio_visita_s, hora_fin_visita_s)
+            configuracion = con_cambios(
+                self.obtener(), dias_habiles, hora_inicio_visita_s, hora_fin_visita_s, velocidad_segura_kmh, margen_contratiempos_pct,
+            )
             self._repositorio.guardar(configuracion)
             return configuracion
 

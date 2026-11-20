@@ -1,6 +1,6 @@
-import { Component, input, output } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { formatear } from '../../../dominio/ejecucion';
-import { ESTADOS_VIA, EstadoVia, EstadoVias, formatearFecha } from '../../../dominio/via';
+import { ESTADOS_VIA, EstadoVia, EstadoVias, agruparPorProvincia, formatearFecha } from '../../../dominio/via';
 import { EstadoViaChip } from '../../atomos/estado-via/estado-via';
 
 @Component({
@@ -13,6 +13,7 @@ export class PanelVias {
   readonly error = input<string | null>(null);
   readonly forzar = output<{ id: string; estado: EstadoVia }>();
   readonly quitar = output<string>();
+  protected readonly provincias = computed(() => agruparPorProvincia(this.estado()?.corredores ?? []));
   protected readonly estados = ESTADOS_VIA;
   protected readonly formatear = formatear;
   protected readonly formatearFecha = formatearFecha;

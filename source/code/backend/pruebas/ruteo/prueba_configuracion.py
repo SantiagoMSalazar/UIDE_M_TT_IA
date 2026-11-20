@@ -11,6 +11,8 @@ from ruteo.dominio.modelo import Escenario
 
 DIAS_FUERA_DE_RANGO = "Los días hábiles deben estar entre 1 y 60."
 HORARIO_INVERTIDO = "El fin del horario debe ser posterior al inicio."
+VELOCIDAD_FUERA_DE_RANGO = "La velocidad segura debe ser un entero entre 10 y 120 km/h."
+MARGEN_FUERA_DE_RANGO = "El margen de contratiempos debe ser un entero entre 0 y 100 %."
 SIETE_Y_MEDIA, DIECISEIS = 7 * 3600 + 30 * 60, 16 * 3600
 
 
@@ -66,7 +68,7 @@ def prueba_sin_configuracion_guardada_la_vigente_son_15_dias_parametros_aco_y_si
 
     configuracion = GestionarConfiguracion(repositorio).obtener()
 
-    assert configuracion == Configuracion(15, ParametrosAco(), None, SIETE_Y_MEDIA, DIECISEIS)
+    assert configuracion == Configuracion(15, ParametrosAco(), None, SIETE_Y_MEDIA, DIECISEIS, 60, 15)
     assert configuracion.aco.semilla == 0
     assert repositorio.configuracion is None
 
@@ -143,6 +145,60 @@ def prueba_el_escenario_vigente_lleva_los_dias_y_el_horario_de_la_configuracion(
     escenario = escenario_vigente(Configuracion(12, hora_inicio_visita_s=8 * 3600, hora_fin_visita_s=15 * 3600))
 
     assert escenario == Escenario(dias_habiles=12, hora_inicio_visita_s=8 * 3600, hora_limite_servicio_s=15 * 3600)
+
+
+def prueba_el_escenario_vigente_lleva_la_velocidad_segura_y_el_margen_de_la_configuracion() -> None:
+    """El escenario de una ejecución o comparación toma la velocidad segura y el margen de contratiempos vigentes."""
+    escenario = escenario_vigente(Configuracion(12, velocidad_segura_kmh=45, margen_contratiempos_pct=30))
+
+    assert escenario == Escenario(dias_habiles=12, velocidad_segura_kmh=45, margen_contratiempos_pct=30)
+
+
+@pytest.mark.parametrize(("cambios", "esperada"), [
+    ({"velocidad_segura_kmh": 10}, Configuracion(20, ParametrosAco(hormigas=30), 4, velocidad_segura_kmh=10)),
+    ({"velocidad_segura_kmh": 120}, Configuracion(20, ParametrosAco(hormigas=30), 4, velocidad_segura_kmh=120)),
+    ({"margen_contratiempos_pct": 0}, Configuracion(20, ParametrosAco(hormigas=30), 4, margen_contratiempos_pct=0)),
+    ({"margen_contratiempos_pct": 100}, Configuracion(20, ParametrosAco(hormigas=30), 4, margen_contratiempos_pct=100)),
+    (
+        {"dias_habiles": 30, "hora_fin_visita_s": 15 * 3600, "velocidad_segura_kmh": 50, "margen_contratiempos_pct": 20},
+        Configuracion(30, ParametrosAco(hormigas=30), 4, SIETE_Y_MEDIA, 15 * 3600, 50, 20),
+    ),
+])
+def prueba_cambiar_la_velocidad_y_el_margen_los_combina_con_la_vigente(cambios: dict, esperada: Configuracion) -> None:
+    """La velocidad entre 10 y 120 km/h y el margen entre 0 y 100 % reemplazan a los vigentes; lo que falta, ACO y la comparación se conservan."""
+    repositorio = RepositorioConfiguracionMemoria(Configuracion(20, ParametrosAco(hormigas=30), 4))
+
+    configuracion = GestionarConfiguracion(repositorio).cambiar(**cambios)
+
+    assert configuracion == repositorio.configuracion == esperada
+
+
+@pytest.mark.parametrize(("cambios", "campo", "mensaje"), [
+    ({"velocidad_segura_kmh": 9}, "velocidad_segura_kmh", VELOCIDAD_FUERA_DE_RANGO),
+    ({"velocidad_segura_kmh": 121}, "velocidad_segura_kmh", VELOCIDAD_FUERA_DE_RANGO),
+    ({"velocidad_segura_kmh": 0}, "velocidad_segura_kmh", VELOCIDAD_FUERA_DE_RANGO),
+    ({"margen_contratiempos_pct": -1}, "margen_contratiempos_pct", MARGEN_FUERA_DE_RANGO),
+    ({"margen_contratiempos_pct": 101}, "margen_contratiempos_pct", MARGEN_FUERA_DE_RANGO),
+    ({"dias_habiles": 30, "margen_contratiempos_pct": 101}, "margen_contratiempos_pct", MARGEN_FUERA_DE_RANGO),
+])
+def prueba_velocidad_o_margen_fuera_de_rango_se_rechazan_sin_guardar(cambios: dict, campo: str, mensaje: str) -> None:
+    """Una velocidad fuera de 10–120 km/h o un margen fuera de 0–100 % lanzan ConfiguracionInvalida en su campo con el mensaje exacto y no guardan nada."""
+    repositorio = RepositorioConfiguracionMemoria(Configuracion(20))
+
+    with pytest.raises(ConfiguracionInvalida) as error:
+        GestionarConfiguracion(repositorio).cambiar(**cambios)
+
+    assert (error.value.campo, str(error.value)) == (campo, mensaje)
+    assert repositorio.configuracion == Configuracion(20)
+
+
+def prueba_publicar_conserva_la_velocidad_segura_y_el_margen() -> None:
+    """Publicar ACO no toca la velocidad segura ni el margen vigentes."""
+    repositorio = RepositorioConfiguracionMemoria(Configuracion(20, velocidad_segura_kmh=50, margen_contratiempos_pct=5))
+
+    GestionarConfiguracion(repositorio).publicar_aco(ParametrosAco(hormigas=5), 1)
+
+    assert repositorio.configuracion == Configuracion(20, ParametrosAco(hormigas=5), 1, velocidad_segura_kmh=50, margen_contratiempos_pct=5)
 
 
 def prueba_publicar_aco_guarda_los_seis_parametros_con_semilla_0_y_la_comparacion() -> None:

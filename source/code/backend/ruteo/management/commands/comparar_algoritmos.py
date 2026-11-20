@@ -18,7 +18,8 @@ OPCIONES_ACO = (("hormigas", int), ("iteraciones", int), ("alfa", float), ("beta
 class Command(BaseCommand):
     help = (
         "Compara Clarke-Wright + 2-opt y OR-Tools (una vez) con ACO y GWO en varias semillas sobre la misma instancia, "
-        "con los días hábiles y el horario de visita de la configuración vigente; con --guardar la guarda para la pantalla de comparación."
+        "con los días hábiles, el horario de visita, la velocidad segura y el margen de contratiempos de la configuración vigente; "
+        "con --guardar la guarda para la pantalla de comparación."
     )
 
     def add_arguments(self, parser) -> None:

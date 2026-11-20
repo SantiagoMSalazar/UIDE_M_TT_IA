@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "PAE Ruteo - API local",
-    "description": "Pruebas manuales del backend local (docker compose up). Antes de ejecutar: importar las escuelas con `docker compose exec backend python manage.py importar_instituciones /bd/datos/dataset_final.xlsx`. La ejecución usa la flota del proveedor: registrar antes al menos un vehículo disponible (sin ninguno responde 409 con `Registra al menos un vehículo disponible antes de ejecutar.`). Los días hábiles y los parámetros de ACO salen de la configuración vigente, que fija el especialista TI. La ejecución de ACO tarda unos 30 s.",
+    "description": "Pruebas manuales del backend local (docker compose up). Antes de ejecutar: importar las escuelas con `docker compose exec backend python manage.py importar_instituciones /bd/datos/dataset_final.xlsx`. La ejecución usa la flota del proveedor: registrar antes al menos un vehículo disponible (sin ninguno responde 409 con `Registra al menos un vehículo disponible antes de ejecutar.`). Los días hábiles y los parámetros de ACO salen de la configuración vigente, que fija el especialista TI. La ejecución de ACO tarda unos 30 s y antes consulta el ECU 911 (si no responde, usa el último estado guardado). Cada ejecución planifica solo lo que falta entregar en el ciclo vigente del proveedor; con todas las escuelas completas responde 409 hasta iniciar un nuevo ciclo.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -41,7 +41,7 @@
               "pm.test('200 con los días hábiles, los parámetros de ACO, la comparación de origen y el horario de visita', () => {",
               "  pm.response.to.have.status(200);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita');",
+              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita', 'velocidad_segura_kmh', 'margen_contratiempos_pct');",
               "  pm.expect(datos.hora_inicio_visita).to.match(/^\\d{2}:\\d{2}$/);",
               "  pm.expect(datos.hora_fin_visita > datos.hora_inicio_visita).to.be.true;",
               "  pm.expect(datos.aco).to.have.all.keys('hormigas', 'iteraciones', 'alfa', 'beta', 'rho', 'p_mejor', 'semilla');",
@@ -88,6 +88,16 @@
               "  });",
               "  pm.expect(datos.pendientes).to.be.an('array');",
               "});",
+              "pm.test('Las escuelas sin ruta por vías cerradas se posponen (201, no 409): kits y corredores cerrados, y no van en las rutas', () => {",
+              "  pm.expect(datos.pospuestas).to.be.an('array');",
+              "  const enRutas = new Set(datos.rutas.flatMap(r => r.paradas.map(p => p.amie)));",
+              "  datos.pospuestas.forEach(p => {",
+              "    pm.expect(p).to.have.all.keys('amie', 'nombre', 'kits', 'corredores');",
+              "    pm.expect(p.kits).to.be.at.least(0);",
+              "    p.corredores.forEach(c => pm.expect(c).to.have.all.keys('id', 'descripcion'));",
+              "    pm.expect(enRutas.has(p.amie)).to.eql(false);",
+              "  });",
+              "});",
               "console.log(`id ${datos.id}: ${datos.distancia_total_km} km, ${datos.rutas.length} rutas, ${datos.duracion_s} s`);"
             ]
           }
@@ -115,7 +125,7 @@
               "  pm.response.to.have.status(201);",
               "  const datos = pm.response.json();",
               "  const vigente = JSON.parse(pm.collectionVariables.get('configuracion'));",
-              "  pm.expect(datos.parametros).to.eql({ vehiculos: datos.flota.length, dias_habiles: vigente.dias_habiles, capacidad_camion: null, hormigas: vigente.aco.hormigas, iteraciones: vigente.aco.iteraciones, semilla: vigente.aco.semilla, hora_inicio_visita: vigente.hora_inicio_visita, hora_fin_visita: vigente.hora_fin_visita });",
+              "  pm.expect(datos.parametros).to.eql({ vehiculos: datos.flota.length, dias_habiles: vigente.dias_habiles, capacidad_camion: null, hormigas: vigente.aco.hormigas, iteraciones: vigente.aco.iteraciones, semilla: vigente.aco.semilla, hora_inicio_visita: vigente.hora_inicio_visita, hora_fin_visita: vigente.hora_fin_visita, velocidad_segura_kmh: vigente.velocidad_segura_kmh, margen_contratiempos_pct: vigente.margen_contratiempos_pct });",
               "  datos.rutas.forEach(r => pm.expect(r.carga).to.be.at.most(datos.flota[r.vehiculo - 1].capacidad_kits));",
               "  datos.pendientes.forEach(p => pm.expect(p.kits_pendientes).to.be.above(0));",
               "});"
@@ -152,8 +162,18 @@
               "  });",
               "  datos.pendientes.forEach((p) => pm.expect(p).to.have.all.keys('amie', 'nombre', 'kits_pendientes'));",
               "});",
+              "pm.test('incluye las escuelas pospuestas por vías cerradas ([] en las anteriores a la 0017)', () => {",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos.pospuestas).to.be.an('array');",
+              "  datos.pospuestas.forEach((p) => pm.expect(p).to.have.all.keys('amie', 'nombre', 'kits', 'corredores'));",
+              "});",
               "pm.test('incluye la copia de la flota usada', () => {",
               "  pm.expect(pm.response.json().flota).to.be.an('array');",
+              "});",
+              "pm.test('incluye su ciclo de entregas y los kits entregados de cada parada (null sin registro)', () => {",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos).to.have.property('ciclo');",
+              "  datos.rutas.forEach((ruta) => ruta.paradas.forEach((parada) => pm.expect(parada).to.have.property('entregados')));",
               "});"
             ]
           }
@@ -223,6 +243,172 @@
       ]
     },
     {
+      "name": "Ciclo de entregas vigente",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/ciclo/" },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con el ciclo vigente del proveedor, sus totales y lo entregado y lo que falta por escuela', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos).to.have.all.keys('id', 'numero', 'iniciado_en', 'kits_total', 'kits_entregados', 'escuelas_total', 'escuelas_completas', 'escuelas');",
+              "  pm.expect(datos.escuelas.length).to.eql(datos.escuelas_total);",
+              "  datos.escuelas.forEach((e) => {",
+              "    pm.expect(e).to.have.all.keys('amie', 'nombre', 'demanda', 'entregados', 'faltan', 'completa');",
+              "    pm.expect(e.faltan).to.eql(Math.max(e.demanda - e.entregados, 0));",
+              "  });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Registrar kits entregados en la primera parada",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "description": "Requiere la sesión del proveedor dueño de la ejecución. Volver a registrar la misma parada reemplaza el valor; 0 marca la parada como visitada sin entrega.",
+        "body": { "mode": "raw", "raw": "{\n  \"kits\": 0\n}" },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/{{ejecucionId}}/rutas/1/paradas/1/entrega/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con los kits registrados y el resumen del ciclo', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos.entregados).to.eql(0);",
+              "  pm.expect(datos.ciclo).to.include.all.keys('id', 'numero', 'kits_entregados', 'escuelas');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Kits entregados negativos (400)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"kits\": -1\n}" },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/{{ejecucionId}}/rutas/1/paradas/1/entrega/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 en kits con el mensaje exacto', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json()).to.eql({ kits: ['Los kits entregados deben ser un entero de 0 en adelante.'] });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Más kits de los que faltan (400)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"kits\": 999999\n}" },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/{{ejecucionId}}/rutas/1/paradas/1/entrega/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 en kits diciendo cuánto le falta a la escuela en el ciclo', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().kits[0]).to.match(/^Los kits entregados no pueden superar los \\d+ que le faltan a la escuela en el ciclo\\.$/);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Entrega en una parada inexistente (404)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"kits\": 0\n}" },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/{{ejecucionId}}/rutas/1/paradas/999/entrega/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('404 con el detalle exacto', () => {",
+              "  pm.response.to.have.status(404);",
+              "  pm.expect(pm.response.json()).to.eql({ detalle: 'no existe la parada 999 de la ruta 1' });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Iniciar nuevo ciclo",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "description": "La demanda vuelve a ser completa; las entregas de los ciclos anteriores se conservan y ya no se pueden cambiar.",
+        "url": "{{baseUrl}}/api/ruteo/ciclo/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 con el ciclo nuevo sin entregas', () => {",
+              "  pm.response.to.have.status(201);",
+              "  const datos = pm.response.json();",
+              "  pm.expect([datos.kits_entregados, datos.escuelas_completas]).to.eql([0, 0]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Entrega en una ejecución de un ciclo anterior (409)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"kits\": 0\n}" },
+        "url": "{{baseUrl}}/api/ruteo/ejecuciones/{{ejecucionId}}/rutas/1/paradas/1/entrega/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('409 con el detalle exacto', () => {",
+              "  pm.response.to.have.status(409);",
+              "  pm.expect(pm.response.json()).to.eql({ detalle: 'La ejecución es de un ciclo anterior; sus entregas ya no se pueden cambiar.' });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Demanda del ciclo",
       "request": { "method": "GET", "url": "{{baseUrl}}/api/ruteo/demanda/" },
       "event": [
@@ -282,7 +468,7 @@
               "pm.test('200 con la configuración y los días fijados', () => {",
               "  pm.response.to.have.status(200);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita');",
+              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita', 'velocidad_segura_kmh', 'margen_contratiempos_pct');",
               "  pm.expect(datos.dias_habiles).to.eql(15);",
               "});"
             ]
@@ -295,7 +481,7 @@
       "request": {
         "method": "PUT",
         "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
-        "description": "Acepta cualquier combinación de dias_habiles, hora_inicio_visita y hora_fin_visita (HH:MM), con al menos una. Requiere una sesión de especialista TI.",
+        "description": "Acepta cualquier combinación de dias_habiles, hora_inicio_visita y hora_fin_visita (HH:MM), velocidad_segura_kmh y margen_contratiempos_pct, con al menos una. Requiere una sesión de especialista TI.",
         "body": { "mode": "raw", "raw": "{\n  \"hora_inicio_visita\": \"07:30\",\n  \"hora_fin_visita\": \"16:00\"\n}" },
         "url": "{{baseUrl}}/api/ruteo/configuracion/"
       },
@@ -355,6 +541,77 @@
               "pm.test('400 con el mensaje exacto en hora_fin_visita', () => {",
               "  pm.response.to.have.status(400);",
               "  pm.expect(pm.response.json()).to.eql({ hora_fin_visita: ['El fin del horario debe ser posterior al inicio.'] });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cambiar la velocidad segura y el margen (especialista TI)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "description": "Cada viaje dura max(duración de OSRM, distancia / velocidad_segura_kmh) × (1 + margen_contratiempos_pct / 100). Velocidad entera de 10 a 120 km/h y margen entero de 0 a 100 %. Requiere una sesión de especialista TI.",
+        "body": { "mode": "raw", "raw": "{\n  \"velocidad_segura_kmh\": 60,\n  \"margen_contratiempos_pct\": 15\n}" },
+        "url": "{{baseUrl}}/api/ruteo/configuracion/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con la velocidad y el margen fijados y el horario sin cambiar', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const datos = pm.response.json();",
+              "  pm.expect([datos.velocidad_segura_kmh, datos.margen_contratiempos_pct, datos.hora_inicio_visita, datos.hora_fin_visita]).to.eql([60, 15, '07:30', '16:00']);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Velocidad segura fuera de rango (400; especialista TI)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"velocidad_segura_kmh\": 121\n}" },
+        "url": "{{baseUrl}}/api/ruteo/configuracion/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 con el mensaje exacto en velocidad_segura_kmh', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json()).to.eql({ velocidad_segura_kmh: ['La velocidad segura debe ser un entero entre 10 y 120 km/h.'] });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Margen de contratiempos fuera de rango (400; especialista TI)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"margen_contratiempos_pct\": 101\n}" },
+        "url": "{{baseUrl}}/api/ruteo/configuracion/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 con el mensaje exacto en margen_contratiempos_pct', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json()).to.eql({ margen_contratiempos_pct: ['El margen de contratiempos debe ser un entero entre 0 y 100 %.'] });",
               "});"
             ]
           }
@@ -423,7 +680,7 @@
               "pm.test('200 con los cuatro algoritmos ordenados por distancia media y la estadística', () => {",
               "  pm.response.to.have.status(200);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos).to.include.all.keys('hora_inicio_visita', 'hora_fin_visita', 'deposito', 'algoritmos', 'estadistica');",
+              "  pm.expect(datos).to.include.all.keys('hora_inicio_visita', 'hora_fin_visita', 'velocidad_segura_kmh', 'margen_contratiempos_pct', 'deposito', 'algoritmos', 'estadistica');",
               "  datos.algoritmos.forEach(a => a.rutas.forEach(r => pm.expect(r).to.have.property('salida')));",
               "  const medias = datos.algoritmos.map(a => a.distancia_media_km);",
               "  pm.expect(datos.algoritmos.map(a => a.algoritmo).sort()).to.eql(['aco', 'clarke_wright', 'gwo', 'ortools']);",
@@ -528,7 +785,7 @@
               "pm.test('200 con la configuración vigente que apunta a la comparación y semilla 0', () => {",
               "  pm.response.to.have.status(200);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita');",
+              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita', 'velocidad_segura_kmh', 'margen_contratiempos_pct');",
               "  pm.expect(datos.comparacion).to.eql(Number(pm.collectionVariables.get('comparacionId')));",
               "  pm.expect(datos.aco.semilla).to.eql(0);",
               "});"
@@ -553,8 +810,8 @@
               "  pm.response.to.have.status(200);",
               "  const cuerpo = pm.response.json();",
               "  pm.expect(cuerpo).to.have.keys('actualizado', 'aviso', 'antiguedad_s', 'corredores');",
-              "  pm.expect(cuerpo.corredores).to.have.lengthOf(16);",
-              "  pm.expect(cuerpo.corredores[0]).to.have.keys('id', 'descripcion', 'estado_oficial', 'estado_forzado', 'estado_efectivo', 'observaciones', 'consultado_en', 'geometria');",
+              "  pm.expect(cuerpo.corredores).to.have.lengthOf(80);",
+              "  pm.expect(cuerpo.corredores[0]).to.have.keys('id', 'descripcion', 'provincia', 'estado_oficial', 'estado_forzado', 'estado_efectivo', 'observaciones', 'consultado_en', 'geometria');",
               "  pm.collectionVariables.set('corredorId', cuerpo.corredores[0].id);",
               "});"
             ]
@@ -588,6 +845,7 @@
               "  pm.response.to.have.status(200);",
               "  pm.expect(pm.response.json().estado_forzado).to.eql('CERRADA');",
               "  pm.expect(pm.response.json().estado_efectivo).to.eql('CERRADA');",
+              "  pm.expect(pm.response.json().provincia).to.be.a('string').and.not.empty;",
               "});"
             ]
           }

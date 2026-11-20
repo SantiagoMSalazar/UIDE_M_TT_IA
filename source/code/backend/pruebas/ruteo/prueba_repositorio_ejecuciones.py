@@ -8,7 +8,7 @@ from django.db import IntegrityError, connection, transaction
 
 from ruteo.aplicacion.ejecutar_ruteo import flota_disponible
 from ruteo.aplicacion.puertos import (
-    EstadoOficialVia, Ejecucion, Institucion, Parada, RutaProgramada, VehiculoEjecucion, ViaEjecucion,
+    EstadoOficialVia, Ejecucion, Institucion, Parada, Pospuesta, RutaProgramada, VehiculoEjecucion, ViaEjecucion,
 )
 from ruteo.aplicacion.vehiculos import GestionarVehiculos
 from ruteo.dominio.aco import ParametrosAco
@@ -223,12 +223,102 @@ def prueba_una_ejecucion_anterior_al_horario_se_lee_sin_horario_ni_salidas(repos
     assert repositorio.obtener(repositorio.guardar(EJECUCION)).con_horario is True
 
 
+def prueba_guarda_y_lee_la_velocidad_segura_y_el_margen(repositorio) -> None:
+    """La velocidad segura y el margen de contratiempos arman el escenario leído y quedan en sus columnas."""
+    con_velocidad = replace(EJECUCION, escenario=replace(EJECUCION.escenario, velocidad_segura_kmh=45, margen_contratiempos_pct=30))
+
+    identificador = repositorio.guardar(con_velocidad)
+
+    assert repositorio.obtener(identificador) == replace(con_velocidad, id=identificador)
+    assert (columna(identificador, "velocidad_segura_kmh"), columna(identificador, "margen_contratiempos_pct")) == (45, 30)
+
+
+def prueba_una_ejecucion_anterior_a_la_velocidad_segura_se_lee_sin_ella(repositorio) -> None:
+    """Las guardadas con la función del horario se leen con con_velocidad_segura False y los valores por defecto en el escenario; lo demás se conserva."""
+    documento = {
+        "vehiculos": 2, "dias_habiles": 5, "capacidad_camion": 300, "hormigas": 4, "iteraciones": 6, "semilla": 9,
+        "distancia_total_m": 8000.5, "factible": True, "duracion_s": 1.0, "incumplimientos": [],
+        "rutas": [{"numero": 1, "dia": 1, "vehiculo": 1, "distancia_m": 8000.5, "salida_s": 25200, "paradas": [
+            {"amie": "10H2", "fin_servicio_s": 27000, "kits": 120},
+        ]}],
+        "pendientes": [], "version_velocidades": "", "vias": [], "usuario_id": None, "bodega": None, "flota": [],
+        "hora_inicio_visita_s": 28800, "hora_fin_visita_s": 54000,
+    }
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT fn_guardar_ejecucion_ruteo_horario(%s::jsonb)", [json.dumps(documento)])
+        identificador = cursor.fetchone()[0]
+
+    leida = repositorio.obtener(identificador)
+
+    assert (leida.con_velocidad_segura, leida.con_horario) == (False, True)
+    assert leida.escenario == Escenario(2, 5, 300, hora_inicio_visita_s=28800, hora_limite_servicio_s=54000)
+    assert [ruta.salida_s for ruta in leida.rutas] == [25200]
+    assert repositorio.obtener(repositorio.guardar(EJECUCION)).con_velocidad_segura is True
+
+
+@pytest.mark.parametrize("cambios", [
+    {"velocidad_segura_kmh": 9}, {"velocidad_segura_kmh": 121}, {"margen_contratiempos_pct": -1}, {"margen_contratiempos_pct": 101},
+])
+def prueba_el_esquema_rechaza_velocidad_o_margen_fuera_de_rango(repositorio, cambios: dict) -> None:
+    """ejecucion_ruteo solo guarda una velocidad segura entre 10 y 120 km/h y un margen entre 0 y 100 %."""
+    with pytest.raises(IntegrityError), transaction.atomic():
+        repositorio.guardar(replace(EJECUCION, escenario=replace(EJECUCION.escenario, **cambios)))
+
+
 def prueba_el_esquema_rechaza_un_horario_invertido(repositorio) -> None:
     """ejecucion_ruteo solo guarda un inicio del horario anterior a su fin."""
     invertido = replace(EJECUCION.escenario, hora_inicio_visita_s=9 * 3600, hora_limite_servicio_s=9 * 3600)
 
     with pytest.raises(IntegrityError), transaction.atomic():
         repositorio.guardar(replace(EJECUCION, escenario=invertido))
+
+
+def con_pospuestas() -> Ejecucion:
+    """Registra dos corredores, uno cerrado, y devuelve la ejecución con sus vías y las dos escuelas pospuestas por el cerrado (la de AMIE menor primero)."""
+    vias = RepositorioViasPostgres()
+    vias.registrar("id-b", "IBARRA - PIMAMPIRO", ((0.35, -78.12), (0.39, -77.94)), ((5, 6), (6, 5)))
+    vias.registrar("id-a", "COTACACHI - APUELA", ((0.29, -78.26), (0.38, -78.48)), ((1, 2), (2, 1)))
+    vias.guardar_consulta([EstadoOficialVia("id-a", "a", "CERRADA", "")])
+    cerrada = ViaEjecucion("id-a", "COTACACHI - APUELA", "CERRADA")
+    return replace(
+        EJECUCION, vias=(cerrada, ViaEjecucion("id-b", "IBARRA - PIMAMPIRO", None)),
+        pospuestas=(Pospuesta(UNO, 450, (cerrada,)), Pospuesta(DOS, 0, (cerrada,))),
+    )
+
+
+def prueba_guarda_y_lee_las_escuelas_pospuestas_con_sus_kits_y_corredores(repositorio) -> None:
+    """Cada pospuesta se lee igual, con su escuela, sus kits y los corredores cerrados que la aíslan; sin pospuestas se lee vacío."""
+    ejecucion = con_pospuestas()
+
+    identificador = repositorio.guardar(ejecucion)
+
+    assert repositorio.obtener(identificador) == replace(ejecucion, id=identificador)
+    assert repositorio.obtener(repositorio.guardar(EJECUCION)).pospuestas == ()
+
+
+def prueba_una_ejecucion_anterior_a_las_pospuestas_se_lee_sin_ellas(repositorio) -> None:
+    """Las guardadas con la función de la velocidad segura (antes de la 0017 abortaban si había escuelas sin acceso) se leen con pospuestas vacías."""
+    documento = {
+        "vehiculos": 2, "dias_habiles": 5, "capacidad_camion": 300, "hormigas": 4, "iteraciones": 6, "semilla": 9,
+        "distancia_total_m": 0.0, "factible": True, "duracion_s": 1.0, "incumplimientos": [], "rutas": [],
+        "pendientes": [], "version_velocidades": "", "vias": [], "usuario_id": None, "bodega": None, "flota": [],
+        "hora_inicio_visita_s": 28800, "hora_fin_visita_s": 54000, "velocidad_segura_kmh": 60, "margen_contratiempos_pct": 15,
+    }
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT fn_guardar_ejecucion_ruteo_velocidad(%s::jsonb)", [json.dumps(documento)])
+        identificador = cursor.fetchone()[0]
+
+    leida = repositorio.obtener(identificador)
+
+    assert (leida.pospuestas, leida.con_velocidad_segura) == ((), True)
+
+
+def prueba_el_esquema_rechaza_pospuestas_con_kits_negativos(repositorio) -> None:
+    """pospuesta_ejecucion solo guarda kits de 0 o más."""
+    ejecucion = con_pospuestas()
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        repositorio.guardar(replace(ejecucion, pospuestas=(Pospuesta(UNO, -1, ejecucion.vias[:1]),)))
 
 
 def prueba_guarda_el_dueno_mientras_existe(repositorio) -> None:

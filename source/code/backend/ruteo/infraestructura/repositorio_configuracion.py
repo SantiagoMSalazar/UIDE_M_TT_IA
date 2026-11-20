@@ -28,17 +28,18 @@ class RepositorioConfiguracionPostgres(RepositorioConfiguracion):
             yield
 
     def obtener(self) -> Configuracion | None:
-        """Lee la configuración con su horario de visita con fn_obtener_configuracion_ruteo_horario, o None si no hay fila."""
-        filas = self._consultar("SELECT * FROM fn_obtener_configuracion_ruteo_horario()")
+        """Lee la configuración con su horario de visita, velocidad segura y margen con fn_obtener_configuracion_ruteo_velocidad, o None si no hay fila."""
+        filas = self._consultar("SELECT * FROM fn_obtener_configuracion_ruteo_velocidad()")
         if not filas:
             return None
-        dias, *aco, comparacion, inicio, fin = filas[0]
-        return Configuracion(dias, ParametrosAco(*aco), comparacion, inicio, fin)
+        dias, *aco, comparacion, inicio, fin, velocidad, margen = filas[0]
+        return Configuracion(dias, ParametrosAco(*aco), comparacion, inicio, fin, velocidad, margen)
 
     def guardar(self, configuracion: Configuracion) -> None:
-        """Invoca fn_guardar_configuracion_ruteo_horario con los días, los parámetros de ACO, la semilla, la comparación y el horario de visita."""
+        """Invoca fn_guardar_configuracion_ruteo_velocidad con los días, los parámetros de ACO, la semilla, la comparación, el horario de visita, la velocidad segura y el margen."""
         aco = configuracion.aco
-        self._consultar("SELECT fn_guardar_configuracion_ruteo_horario(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", [
+        self._consultar("SELECT fn_guardar_configuracion_ruteo_velocidad(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", [
             configuracion.dias_habiles, aco.hormigas, aco.iteraciones, aco.alfa, aco.beta, aco.rho, aco.p_mejor, aco.semilla,
             configuracion.comparacion, configuracion.hora_inicio_visita_s, configuracion.hora_fin_visita_s,
+            configuracion.velocidad_segura_kmh, configuracion.margen_contratiempos_pct,
         ])

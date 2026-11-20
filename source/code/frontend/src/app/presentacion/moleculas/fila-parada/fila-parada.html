@@ -7,5 +7,29 @@
     @if (parada().kits; as kits) {
       <span class="fila-parada__kits">{{ formatear(kits) }} kits</span>
     }
+    @if (avance(); as avance) {
+      <span class="fila-parada__avance">{{ textoAvance(avance) }}</span>
+    }
+    @if (editable()) {
+      <span class="fila-parada__entrega">
+        <input
+          #entrada
+          class="campo__entrada"
+          type="number"
+          min="0"
+          step="1"
+          name="entregados"
+          aria-label="Kits entregados"
+          placeholder="Kits entregados"
+          [value]="entregados() ?? ''"
+        />
+        <button type="button" class="enlace fila-parada__guardar" (click)="guardar(entrada.value)">Guardar</button>
+      </span>
+      @if (error(); as mensaje) {
+        <span class="campo__error fila-parada__error">{{ mensaje }}</span>
+      }
+    } @else if (entregados() !== null) {
+      <span class="fila-parada__entregados">Entregó {{ formatear(entregados()!) }} kits</span>
+    }
   </span>
 </div>

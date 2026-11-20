@@ -48,6 +48,8 @@ RESUMEN = {
 DETALLE = RESUMEN | {
     "hora_inicio_visita": "07:30",
     "hora_fin_visita": "16:00",
+    "velocidad_segura_kmh": 60,
+    "margen_contratiempos_pct": 15,
     "deposito": {"latitud": 0.36, "longitud": -78.13},
     "algoritmos": [
         {
@@ -193,6 +195,28 @@ def prueba_el_detalle_informa_el_horario_de_la_comparacion() -> None:
     assert (respuesta.data["hora_inicio_visita"], respuesta.data["hora_fin_visita"]) == ("08:00", "15:45")
 
 
+def prueba_el_detalle_informa_la_velocidad_segura_y_el_margen_de_la_comparacion() -> None:
+    """El detalle devuelve la velocidad segura y el margen de contratiempos con que se comparó."""
+    escenario = replace(COMPARACION.escenario, velocidad_segura_kmh=45, margen_contratiempos_pct=30)
+
+    respuesta = llamar(
+        VistaComparacion, "/api/ruteo/comparaciones/1/", caso(replace(COMPARACION, escenario=escenario)), comparacion_id=1,
+    )
+
+    assert (respuesta.data["velocidad_segura_kmh"], respuesta.data["margen_contratiempos_pct"]) == (45, 30)
+
+
+def prueba_una_comparacion_anterior_a_la_velocidad_segura_responde_velocidad_y_margen_null() -> None:
+    """Las guardadas antes de la velocidad segura responden velocidad_segura_kmh y margen_contratiempos_pct null; lo demás no cambia."""
+    anterior = replace(COMPARACION, con_velocidad_segura=False)
+
+    respuesta = llamar(VistaComparacion, "/api/ruteo/comparaciones/1/", caso(anterior), comparacion_id=1)
+
+    datos = dict(respuesta.data)
+    datos.pop("estadistica")
+    assert datos == DETALLE | {"velocidad_segura_kmh": None, "margen_contratiempos_pct": None}
+
+
 def prueba_una_comparacion_anterior_al_horario_responde_horario_y_salidas_null() -> None:
     """Las guardadas antes del horario responden hora_inicio_visita, hora_fin_visita y la salida de cada ruta null; lo demás no cambia."""
     def sin_salidas(r):
@@ -307,6 +331,7 @@ def prueba_publicar_responde_la_configuracion_vigente_con_el_aco_de_la_comparaci
 
     assert (respuesta.status_code, respuesta.data) == (200, {
         "dias_habiles": 20, "aco": ACO, "comparacion": 1, "hora_inicio_visita": "07:30", "hora_fin_visita": "16:00",
+        "velocidad_segura_kmh": 60, "margen_contratiempos_pct": 15,
     })
     assert configuraciones.configuracion == Configuracion(20, COMPARACION.parametros, 1)
     assert llamar(VistaComparacion, "/api/ruteo/comparaciones/1/", consulta, comparacion_id=1).data["publicada"] is True

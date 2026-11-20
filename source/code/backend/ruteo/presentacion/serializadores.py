@@ -8,11 +8,19 @@ from ruteo.aplicacion.puertos import CorredorVial, Ejecucion, EscuelasSinAcceso,
 from ruteo.aplicacion.vias import EstadoVias
 from ruteo.dominio.bodegas import Bodega, Verificacion
 from ruteo.dominio.aco import ParametrosAco
-from ruteo.dominio.configuracion import Configuracion
+from ruteo.dominio.ciclo import KITS_INVALIDOS, ResumenCiclo
+from ruteo.dominio.configuracion import MARGEN_INVALIDO, VELOCIDAD_INVALIDA, Configuracion
+from ruteo.dominio.modelo import Escenario
 
 
 class SerializadorPeticion(serializers.Serializer):
     bodega = serializers.IntegerField(required=False)
+
+
+class SerializadorEntrega(serializers.Serializer):
+    kits = serializers.IntegerField(
+        min_value=0, error_messages=dict.fromkeys(("invalid", "null", "required", "min_value", "max_string_length"), KITS_INVALIDOS),
+    )
 
 
 class SerializadorPunto(serializers.Serializer):
@@ -40,6 +48,8 @@ class SerializadorConfiguracion(serializers.Serializer):
     dias_habiles = serializers.IntegerField(required=False)
     hora_inicio_visita = HoraEstricta(input_formats=["%H:%M"], required=False, error_messages=FORMATO_HORA)
     hora_fin_visita = HoraEstricta(input_formats=["%H:%M"], required=False, error_messages=FORMATO_HORA)
+    velocidad_segura_kmh = serializers.IntegerField(required=False, error_messages=dict.fromkeys(("invalid", "null"), VELOCIDAD_INVALIDA))
+    margen_contratiempos_pct = serializers.IntegerField(required=False, error_messages=dict.fromkeys(("invalid", "null"), MARGEN_INVALIDO))
 
     def validate(self, datos: dict) -> dict:
         """Exige al menos un campo; sin ninguno responde, como antes, el 400 de campo requerido en dias_habiles."""
@@ -70,13 +80,23 @@ def serializar_bodega(bodega: Bodega | None, con_principal: bool = True) -> dict
 
 
 def serializar_configuracion(configuracion: Configuracion) -> dict:
-    """Convierte la configuración vigente en JSON con los días hábiles, los parámetros de ACO con su semilla, la comparación de origen y el horario de visita HH:MM."""
+    """Convierte la configuración vigente en JSON con los días hábiles, los parámetros de ACO con su semilla, la comparación de origen, el horario de visita HH:MM, la velocidad segura y el margen de contratiempos."""
     return {
         "dias_habiles": configuracion.dias_habiles,
         "aco": serializar_aco(configuracion.aco),
         "comparacion": configuracion.comparacion,
         "hora_inicio_visita": hora(configuracion.hora_inicio_visita_s),
         "hora_fin_visita": hora(configuracion.hora_fin_visita_s),
+        "velocidad_segura_kmh": configuracion.velocidad_segura_kmh,
+        "margen_contratiempos_pct": configuracion.margen_contratiempos_pct,
+    }
+
+
+def serializar_velocidad_segura(escenario: Escenario, vigente: bool) -> dict:
+    """Velocidad segura en km/h y margen de contratiempos en % del escenario, o null en ambos si se guardó antes de que existieran."""
+    return {
+        "velocidad_segura_kmh": escenario.velocidad_segura_kmh if vigente else None,
+        "margen_contratiempos_pct": escenario.margen_contratiempos_pct if vigente else None,
     }
 
 
@@ -88,8 +108,8 @@ def serializar_aco(aco: ParametrosAco) -> dict:
     }
 
 
-def serializar_rutas(rutas: Sequence[RutaProgramada]) -> list[dict]:
-    """Convierte las rutas en JSON con número, día, vehículo, kilómetros, carga, salida HH:MM (null en las guardadas antes) y paradas con coordenadas, fin de servicio HH:MM y kits."""
+def serializar_rutas(rutas: Sequence[RutaProgramada], con_entregas: bool = False) -> list[dict]:
+    """Convierte las rutas en JSON con número, día, vehículo, kilómetros, carga, salida HH:MM (null en las guardadas antes) y paradas con coordenadas, fin de servicio HH:MM, kits y, si se pide, los kits entregados (null sin registro)."""
     return [
         {
             "numero": ruta.numero,
@@ -106,6 +126,7 @@ def serializar_rutas(rutas: Sequence[RutaProgramada]) -> list[dict]:
                     "longitud": parada.escuela.ubicacion.longitud,
                     "fin_servicio": hora(parada.fin_servicio_s),
                     "kits": parada.kits,
+                    **({"entregados": parada.entregados} if con_entregas else {}),
                 }
                 for parada in ruta.paradas
             ],
@@ -124,10 +145,11 @@ def serializar_verificacion(verificacion: Verificacion) -> dict:
 
 
 def serializar_corredor(corredor: CorredorVial) -> dict:
-    """Convierte el corredor en JSON con sus estados, la fecha ISO de la consulta y su geometría [[lat, lon], ...]."""
+    """Convierte el corredor en JSON con su provincia, sus estados, la fecha ISO de la consulta y su geometría [[lat, lon], ...]."""
     return {
         "id": corredor.id_ecu911,
         "descripcion": corredor.descripcion,
+        "provincia": corredor.provincia,
         "estado_oficial": corredor.estado_oficial,
         "estado_forzado": corredor.estado_forzado,
         "estado_efectivo": corredor.estado_efectivo,
@@ -156,8 +178,28 @@ def serializar_sin_acceso(error: EscuelasSinAcceso) -> dict:
     }
 
 
+def serializar_ciclo(resumen: ResumenCiclo) -> dict:
+    """Convierte el resumen del ciclo en JSON con su id, número, inicio ISO, los totales de kits y escuelas y el avance de cada escuela por AMIE."""
+    return {
+        "id": resumen.ciclo.id,
+        "numero": resumen.ciclo.numero,
+        "iniciado_en": resumen.ciclo.iniciado_en.isoformat(),
+        "kits_total": resumen.kits_total,
+        "kits_entregados": resumen.kits_entregados,
+        "escuelas_total": len(resumen.escuelas),
+        "escuelas_completas": resumen.escuelas_completas,
+        "escuelas": [
+            {
+                "amie": a.escuela.amie, "nombre": a.escuela.nombre, "demanda": a.escuela.demanda, "entregados": a.entregados,
+                "faltan": a.faltan, "completa": a.completa,
+            }
+            for a in resumen.escuelas
+        ],
+    }
+
+
 def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
-    """Convierte la ejecución en JSON con su id, kilómetros, horas HH:MM, el horario de visita (null en las anteriores), cada ruta con su día, vehículo, carga, salida y kits por parada, los pendientes por AMIE, el estado de vías, la bodega y la flota usados; con flota la capacidad del camión es null."""
+    """Convierte la ejecución en JSON con su id, su ciclo de entregas (null si no tiene), kilómetros, horas HH:MM, el horario de visita, la velocidad segura y el margen (null en las anteriores), cada ruta con su día, vehículo, carga, salida y kits por parada, los pendientes y las pospuestas (con sus kits y corredores cerrados) por AMIE, el estado de vías, la bodega y la flota usados; con flota la capacidad del camión es null."""
     escenario, parametros, horario = ejecucion.escenario, ejecucion.parametros, ejecucion.con_horario
     return {
         "id": ejecucion.id,
@@ -174,11 +216,19 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
             "semilla": parametros.semilla,
             "hora_inicio_visita": hora(escenario.hora_inicio_visita_s) if horario else None,
             "hora_fin_visita": hora(escenario.hora_limite_servicio_s) if horario else None,
+            **serializar_velocidad_segura(escenario, ejecucion.con_velocidad_segura),
         },
-        "rutas": serializar_rutas(ejecucion.rutas),
+        "rutas": serializar_rutas(ejecucion.rutas, con_entregas=True),
         "pendientes": [
             {"amie": p.escuela.amie, "nombre": p.escuela.nombre, "kits_pendientes": p.kits_pendientes}
             for p in sorted(ejecucion.pendientes, key=lambda p: p.escuela.amie)
+        ],
+        "pospuestas": [
+            {
+                "amie": p.escuela.amie, "nombre": p.escuela.nombre, "kits": p.kits,
+                "corredores": [{"id": c.id_ecu911, "descripcion": c.descripcion} for c in p.corredores],
+            }
+            for p in sorted(ejecucion.pospuestas, key=lambda p: p.escuela.amie)
         ],
         "version_velocidades": ejecucion.version_velocidades,
         "vias": [{"id": v.id_ecu911, "descripcion": v.descripcion, "estado": v.estado} for v in ejecucion.vias],
@@ -190,4 +240,5 @@ def serializar_ejecucion(ejecucion: Ejecucion) -> dict:
             }
             for v in ejecucion.flota
         ],
+        "ciclo": ejecucion.ciclo_id,
     }

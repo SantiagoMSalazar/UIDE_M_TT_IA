@@ -2,18 +2,21 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { RepositorioBodegas } from '../../../aplicacion/repositorio-bodegas';
+import { RepositorioCiclo } from '../../../aplicacion/repositorio-ciclo';
 import { RepositorioConfiguracion } from '../../../aplicacion/repositorio-configuracion';
 import { RepositorioEjecuciones } from '../../../aplicacion/repositorio-ejecuciones';
 import { RepositorioVehiculos } from '../../../aplicacion/repositorio-vehiculos';
 import { RepositorioVias } from '../../../aplicacion/repositorio-vias';
 import { ServicioSesion } from '../../../aplicacion/servicio-sesion';
 import { Bodega, MENSAJE_SIN_BODEGA } from '../../../dominio/bodega';
+import { Ciclo, EntregaParada, ErrorCiclo, conEntrega, textoPorPlanificar } from '../../../dominio/ciclo';
 import { MENSAJE_SIN_FLOTA, Vehiculo, disponibles } from '../../../dominio/vehiculo';
 import { EstadoVia, EstadoVias } from '../../../dominio/via';
 import { ErrorRuteo, Ejecucion, GeometriaRuta, SolicitudEjecucion, diasConRutas } from '../../../dominio/ejecucion';
 import { FormularioEjecucion } from '../../organismos/formulario-ejecucion/formulario-ejecucion';
 import { MapaRutas } from '../../organismos/mapa-rutas/mapa-rutas';
 import { MenuUsuario } from '../../organismos/menu-usuario/menu-usuario';
+import { PanelCiclo } from '../../organismos/panel-ciclo/panel-ciclo';
 import { PanelRutas } from '../../organismos/panel-rutas/panel-rutas';
 import { PanelVias } from '../../organismos/panel-vias/panel-vias';
 import { ResumenEjecucion } from '../../organismos/resumen-ejecucion/resumen-ejecucion';
@@ -21,7 +24,9 @@ import { PlantillaMapa } from '../../plantillas/plantilla-mapa/plantilla-mapa';
 
 @Component({
   selector: 'app-pagina-rutas',
-  imports: [PlantillaMapa, MapaRutas, MenuUsuario, FormularioEjecucion, ResumenEjecucion, PanelRutas, PanelVias, RouterLink],
+  imports: [
+    PlantillaMapa, MapaRutas, MenuUsuario, FormularioEjecucion, ResumenEjecucion, PanelRutas, PanelVias, PanelCiclo, RouterLink,
+  ],
   templateUrl: './pagina-rutas.html',
 })
 export class PaginaRutas {
@@ -30,6 +35,7 @@ export class PaginaRutas {
   private readonly repositorioBodegas = inject(RepositorioBodegas);
   private readonly repositorioVehiculos = inject(RepositorioVehiculos);
   private readonly repositorioConfiguracion = inject(RepositorioConfiguracion);
+  private readonly repositorioCiclo = inject(RepositorioCiclo);
   private readonly router = inject(Router);
   private readonly usuario = inject(ServicioSesion).usuario;
   readonly id = input<string>();
@@ -55,18 +61,35 @@ export class PaginaRutas {
   protected readonly seleccionada = signal<number | null>(null);
   protected readonly vias = signal<EstadoVias | null>(null);
   protected readonly errorVias = signal<string | null>(null);
+  protected readonly ciclo = signal<Ciclo | null>(null);
+  protected readonly errorCiclo = signal<string | null>(null);
+  protected readonly errorEntrega = signal<{ numero: number; orden: number; mensaje: string } | null>(null);
+  protected readonly porPlanificar = computed(() => {
+    const ciclo = this.ciclo();
+    return ciclo ? textoPorPlanificar(ciclo) : null;
+  });
+  protected readonly entregasEditables = computed(() => {
+    const ciclo = this.ciclo();
+    return ciclo !== null && this.ejecucion()?.ciclo === ciclo.id;
+  });
+  protected readonly deCicloAnterior = computed(() => {
+    const ciclo = this.ciclo();
+    const ejecucion = this.ejecucion();
+    return ciclo !== null && ejecucion !== null && ejecucion.ciclo !== null && ejecucion.ciclo !== ciclo.id;
+  });
   protected readonly dias = computed(() => diasConRutas(this.ejecucion()?.rutas ?? []));
   protected readonly rutasVisibles = computed(() =>
     (this.ejecucion()?.rutas ?? []).filter((ruta) => this.dia() === null || ruta.dia === this.dia()),
   );
 
-  /** Carga el estado de las vías, las bodegas, la flota y los días hábiles vigentes del proveedor, y abre la ejecución de la URL cada vez que cambia su id. */
+  /** Carga el estado de las vías, las bodegas, la flota, los días hábiles vigentes y el ciclo de entregas del proveedor, y abre la ejecución de la URL cada vez que cambia su id. */
   constructor() {
     this.cargarVias();
     if (this.esProveedor()) {
       this.cargarBodegas();
       this.cargarVehiculos();
       this.cargarDiasHabiles();
+      this.cargarCiclo();
     }
     effect(() => {
       const id = this.id();
@@ -88,6 +111,29 @@ export class PaginaRutas {
         this.calculando.set(false);
         this.error.set(error);
       },
+    });
+  }
+
+  /** Inicia un nuevo ciclo de entregas ya confirmado y muestra su avance. */
+  protected iniciarCiclo(): void {
+    this.errorCiclo.set(null);
+    this.repositorioCiclo.iniciar().subscribe({
+      next: (ciclo) => this.ciclo.set(ciclo),
+      error: (error: ErrorCiclo) => this.errorCiclo.set(error.mensaje),
+    });
+  }
+
+  /** Registra los kits entregados en la parada; al guardarse los muestra en la parada y actualiza el ciclo, y si se rechazan muestra el motivo en esa parada. */
+  protected entregar({ numero, orden, kits }: EntregaParada): void {
+    const ejecucion = this.ejecucion();
+    if (!ejecucion) return;
+    this.errorEntrega.set(null);
+    this.repositorioCiclo.registrarEntrega(ejecucion.id, numero, orden, kits).subscribe({
+      next: ({ entregados, ciclo }) => {
+        this.ciclo.set(ciclo);
+        this.ejecucion.update((actual) => actual && conEntrega(actual, numero, orden, entregados));
+      },
+      error: (error: ErrorCiclo) => this.errorEntrega.set({ numero, orden, mensaje: error.campos?.kits ?? error.mensaje }),
     });
   }
 
@@ -142,6 +188,14 @@ export class PaginaRutas {
     this.repositorioConfiguracion.obtener().subscribe({
       next: (configuracion) => this.diasHabiles.set(configuracion.dias_habiles),
       error: () => this.diasHabiles.set(null),
+    });
+  }
+
+  /** Consulta el ciclo de entregas vigente del proveedor; si falla, no muestra su avance ni deja registrar entregas. */
+  private cargarCiclo(): void {
+    this.repositorioCiclo.obtener().subscribe({
+      next: (ciclo) => this.ciclo.set(ciclo),
+      error: () => this.ciclo.set(null),
     });
   }
 

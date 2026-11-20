@@ -19,8 +19,12 @@
       [bodegas]="bodegas()"
       [vehiculos]="vehiculos()"
       [diasHabiles]="diasHabiles()"
+      [porPlanificar]="porPlanificar()"
       (ejecutar)="ejecutar($event)"
     />
+    @if (ciclo(); as ciclo) {
+      <app-panel-ciclo [ciclo]="ciclo" [error]="errorCiclo()" (iniciar)="iniciarCiclo()" />
+    }
   } @else {
     <p class="aviso-rol">Solo el proveedor ejecuta rutas. Como especialista TI puedes revisar las ejecuciones guardadas.</p>
   }
@@ -60,8 +64,13 @@
       [dia]="dia()"
       [seleccionada]="seleccionada()"
       [flota]="ejecucion.flota"
+      [ciclo]="ciclo()"
+      [editable]="entregasEditables()"
+      [cicloAnterior]="deCicloAnterior()"
+      [errorEntrega]="errorEntrega()"
       (elegirDia)="elegirDia($event)"
       (elegirRuta)="elegirRuta($event)"
+      (entregar)="entregar($event)"
     />
   }
 </app-plantilla-mapa>

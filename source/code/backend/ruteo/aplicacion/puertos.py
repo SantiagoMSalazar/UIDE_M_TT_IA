@@ -7,11 +7,12 @@ from datetime import datetime
 
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.bodegas import Bodega
+from ruteo.dominio.ciclo import Ciclo
 from ruteo.dominio.configuracion import Configuracion
 from ruteo.dominio.entregas import Pendiente
 from ruteo.dominio.modelo import Escenario, Escuela, Instancia, Punto, Ruta
 from ruteo.dominio.vehiculos import Vehiculo
-from ruteo.dominio.vias import Fila, Par, estado_efectivo
+from ruteo.dominio.vias import PROVINCIA_IMBABURA, Fila, Par, estado_efectivo
 
 Coordenadas = tuple[tuple[float, float], ...]
 
@@ -30,6 +31,7 @@ class Parada:
     escuela: Escuela
     fin_servicio_s: int
     kits: int | None = None
+    entregados: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +71,7 @@ class Comparacion:
     id: int | None = None
     creada: datetime | None = None
     con_horario: bool = True
+    con_velocidad_segura: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +102,13 @@ class ViaEjecucion:
 
 
 @dataclass(frozen=True, slots=True)
+class Pospuesta:
+    escuela: Escuela
+    kits: int
+    corredores: tuple[ViaEjecucion, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Ejecucion:
     escenario: Escenario
     parametros: ParametrosAco
@@ -116,6 +126,9 @@ class Ejecucion:
     con_capacidad: bool = True
     flota: tuple[VehiculoEjecucion, ...] = ()
     con_horario: bool = True
+    con_velocidad_segura: bool = True
+    pospuestas: tuple[Pospuesta, ...] = ()
+    ciclo_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +148,7 @@ class CorredorVial:
     observaciones: str | None
     consultado_en: datetime | None
     geometria: Coordenadas
+    provincia: str = PROVINCIA_IMBABURA
 
     @property
     def estado_efectivo(self) -> str | None:
@@ -221,9 +235,9 @@ class RepositorioVias(ABC):
     @abstractmethod
     def registrar(
         self, id_ecu911: str, descripcion: str, geometria: Coordenadas, pares: Sequence[Par],
-        nodos: Sequence[tuple[int, Punto]] = (), poblados: Sequence[Punto] = (),
+        nodos: Sequence[tuple[int, Punto]] = (), poblados: Sequence[Punto] = (), provincia: str = PROVINCIA_IMBABURA,
     ) -> None:
-        """Guarda o actualiza el corredor con su geometría, reemplaza sus pares y pueblos de paso y guarda la coordenada de cada nodo."""
+        """Guarda o actualiza el corredor con su geometría y su provincia, reemplaza sus pares y pueblos de paso y guarda la coordenada de cada nodo."""
 
     @abstractmethod
     def guardar_consulta(self, estados: Sequence[EstadoOficialVia]) -> None:
@@ -260,6 +274,24 @@ class RepositorioEjecuciones(ABC):
     @abstractmethod
     def obtener(self, identificador: int) -> Ejecucion | None:
         """Devuelve la ejecución con ese id o None si no existe."""
+
+
+class RepositorioCiclos(ABC):
+    @abstractmethod
+    def vigente(self, usuario_id: int) -> Ciclo:
+        """Devuelve el último ciclo de entregas del usuario; si no tiene ninguno, crea el primero."""
+
+    @abstractmethod
+    def iniciar(self, usuario_id: int) -> Ciclo:
+        """Crea y devuelve el ciclo siguiente del usuario; los anteriores y sus entregas se conservan."""
+
+    @abstractmethod
+    def entregadas(self, ciclo_id: int) -> dict[str, int]:
+        """Suma por AMIE los kits registrados en las paradas de las ejecuciones del ciclo; solo las escuelas con algún registro."""
+
+    @abstractmethod
+    def registrar(self, ejecucion_id: int, numero: int, orden: int, kits: int) -> None:
+        """Fija los kits entregados en la parada de ese orden de la ruta de la ejecución, reemplazando el registro anterior."""
 
 
 class RepositorioComparaciones(ABC):

@@ -20,7 +20,7 @@ class RepositorioComparacionesPostgres(RepositorioComparaciones):
         self._alias = alias
 
     def guardar(self, comparacion: Comparacion) -> int:
-        """Invoca fn_guardar_comparacion_algoritmos_horario con el escenario y su horario de visita, el depósito, ACO y cada corrida con sus rutas y salidas en JSON y devuelve su id."""
+        """Invoca fn_guardar_comparacion_algoritmos_velocidad con el escenario, su horario de visita, su velocidad segura y su margen, el depósito, ACO y cada corrida con sus rutas y salidas en JSON y devuelve su id."""
         escenario, aco, deposito = comparacion.escenario, comparacion.parametros, comparacion.deposito
         documento = {
             "instituciones": comparacion.instituciones,
@@ -29,6 +29,8 @@ class RepositorioComparacionesPostgres(RepositorioComparaciones):
             "dias_habiles": escenario.dias_habiles,
             "hora_inicio_visita_s": escenario.hora_inicio_visita_s,
             "hora_fin_visita_s": escenario.hora_limite_servicio_s,
+            "velocidad_segura_kmh": escenario.velocidad_segura_kmh,
+            "margen_contratiempos_pct": escenario.margen_contratiempos_pct,
             "deposito_latitud": deposito.latitud,
             "deposito_longitud": deposito.longitud,
             "hormigas": aco.hormigas, "iteraciones": aco.iteraciones, "alfa": aco.alfa, "beta": aco.beta, "rho": aco.rho,
@@ -52,7 +54,7 @@ class RepositorioComparacionesPostgres(RepositorioComparaciones):
             ],
         }
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_guardar_comparacion_algoritmos_horario(%s::jsonb)", [json.dumps(documento)])
+            cursor.execute("SELECT fn_guardar_comparacion_algoritmos_velocidad(%s::jsonb)", [json.dumps(documento)])
             return cursor.fetchone()[0]
 
     def listar(self) -> tuple[ResumenComparacion, ...]:
@@ -68,9 +70,9 @@ class RepositorioComparacionesPostgres(RepositorioComparaciones):
         )
 
     def obtener(self, identificador: int) -> Comparacion | None:
-        """Lee con fn_obtener_comparacion_algoritmos_horario la comparación con su horario, sus corridas por algoritmo y semilla y sus rutas guardadas con su salida (sin horario ni salidas en las anteriores), o None si no existe."""
+        """Lee con fn_obtener_comparacion_algoritmos_velocidad la comparación con su horario, velocidad segura y margen, sus corridas por algoritmo y semilla y sus rutas guardadas con su salida (sin horario, velocidad ni salidas en las anteriores), o None si no existe."""
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_obtener_comparacion_algoritmos_horario(%s)", [identificador])
+            cursor.execute("SELECT fn_obtener_comparacion_algoritmos_velocidad(%s)", [identificador])
             fila = cursor.fetchone()[0]
         if fila is None:
             return None
@@ -93,10 +95,12 @@ class RepositorioComparacionesPostgres(RepositorioComparaciones):
             ))
         con_horario = d["hora_inicio_visita_s"] is not None
         horario = {"hora_inicio_visita_s": d["hora_inicio_visita_s"], "hora_limite_servicio_s": d["hora_fin_visita_s"]} if con_horario else {}
+        con_velocidad = d["velocidad_segura_kmh"] is not None
+        velocidad = {campo: d[campo] for campo in ("velocidad_segura_kmh", "margen_contratiempos_pct")} if con_velocidad else {}
         return Comparacion(
             corridas["clarke_wright"][0], tuple(corridas["aco"]), tuple(corridas["gwo"]), corridas["ortools"][0],
-            Escenario(d["vehiculos"], d["dias_habiles"], d["capacidad_camion"], **horario),
+            Escenario(d["vehiculos"], d["dias_habiles"], d["capacidad_camion"], **horario, **velocidad),
             Punto(d["deposito_latitud"], d["deposito_longitud"]), d["instituciones"],
             ParametrosAco(d["hormigas"], d["iteraciones"], d["alfa"], d["beta"], d["rho"], d["p_mejor"]),
-            d["id"], datetime.fromisoformat(d["creada_en"]), con_horario,
+            d["id"], datetime.fromisoformat(d["creada_en"]), con_horario, con_velocidad,
         )

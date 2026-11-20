@@ -23,11 +23,49 @@
         <span class="campo__error">{{ error }}</span>
       }
     </label>
+    <label class="campo" [class.invalido]="errores().velocidad_segura_kmh">
+      <span class="campo__etiqueta">Velocidad segura (km/h)</span>
+      <input
+        #velocidad
+        class="campo__entrada"
+        type="number"
+        name="velocidad_segura_kmh"
+        min="10"
+        max="120"
+        [value]="configuracion().velocidad_segura_kmh"
+      />
+      @if (errores().velocidad_segura_kmh; as error) {
+        <span class="campo__error">{{ error }}</span>
+      }
+    </label>
+    <label class="campo" [class.invalido]="errores().margen_contratiempos_pct">
+      <span class="campo__etiqueta">Margen para contratiempos (%)</span>
+      <input
+        #margen
+        class="campo__entrada"
+        type="number"
+        name="margen_contratiempos_pct"
+        min="0"
+        max="100"
+        [value]="configuracion().margen_contratiempos_pct"
+      />
+      @if (errores().margen_contratiempos_pct; as error) {
+        <span class="campo__error">{{ error }}</span>
+      }
+    </label>
     <button
       type="button"
       class="boton-contorno"
       [disabled]="guardando()"
-      (click)="guardar.emit({ dias_habiles: +dias.value, hora_inicio_visita: inicio.value, hora_fin_visita: fin.value })"
+      (click)="
+        guardar.emit({
+          dias_habiles: +dias.value,
+          hora_inicio_visita: inicio.value,
+          hora_fin_visita: fin.value,
+          velocidad_segura_kmh: numeroOVacio(velocidad.value),
+          margen_contratiempos_pct: numeroOVacio(margen.value),
+        })
+      "
     >
       Guardar
     </button>

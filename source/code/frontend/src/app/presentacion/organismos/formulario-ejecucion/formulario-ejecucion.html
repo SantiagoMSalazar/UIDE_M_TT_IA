@@ -23,6 +23,9 @@
   @if (ciclo(); as ciclo) {
     <p class="formulario-ejecucion__ciclo">{{ ciclo }}</p>
   }
+  @if (porPlanificar(); as texto) {
+    <p class="formulario-ejecucion__por-planificar">{{ texto }}</p>
+  }
   <button type="submit" class="boton-relleno boton-ejecutar" [disabled]="calculando()">
     {{ calculando() ? 'Calculando… (unos 30 s)' : 'Ejecutar' }}
   </button>

@@ -17,7 +17,10 @@ FUERA_DE_RANGO = {"dias_habiles": ["Los días hábiles deben estar entre 1 y 60.
 ACO_POR_DEFECTO = {"hormigas": 20, "iteraciones": 150, "alfa": 1.0, "beta": 4.0, "rho": 0.05, "p_mejor": 0.05, "semilla": 0}
 POR_DEFECTO = {
     "dias_habiles": 15, "aco": ACO_POR_DEFECTO, "comparacion": None, "hora_inicio_visita": "07:30", "hora_fin_visita": "16:00",
+    "velocidad_segura_kmh": 60, "margen_contratiempos_pct": 15,
 }
+VELOCIDAD_INVALIDA = {"velocidad_segura_kmh": ["La velocidad segura debe ser un entero entre 10 y 120 km/h."]}
+MARGEN_INVALIDO = {"margen_contratiempos_pct": ["El margen de contratiempos debe ser un entero entre 0 y 100 %."]}
 FORMATO = ["Usa el formato HH:MM."]
 HORARIO_INVERTIDO = {"hora_fin_visita": ["El fin del horario debe ser posterior al inicio."]}
 
@@ -44,7 +47,7 @@ def prueba_sin_sesion_responde_401(metodo: str) -> None:
 
 @pytest.mark.parametrize("perfil", [Perfil.PROVEEDOR, Perfil.ESPECIALISTA_TI])
 def prueba_ambos_perfiles_consultan_la_vigente_por_defecto(perfil: Perfil) -> None:
-    """Sin configuración guardada, GET responde 200 con 15 días, los ParametrosAco con semilla 0, comparación null y el horario 07:30–16:00."""
+    """Sin configuración guardada, GET responde 200 con 15 días, los ParametrosAco con semilla 0, comparación null, el horario 07:30–16:00, 60 km/h y 15 %."""
     respuesta = llamar("get", RepositorioConfiguracionMemoria(), perfil=perfil)
 
     assert (respuesta.status_code, respuesta.data) == (200, POR_DEFECTO)
@@ -53,7 +56,7 @@ def prueba_ambos_perfiles_consultan_la_vigente_por_defecto(perfil: Perfil) -> No
 def prueba_get_responde_la_configuracion_publicada() -> None:
     """GET informa los días, los seis parámetros de ACO con la semilla y la comparación de origen guardados."""
     aco = ParametrosAco(hormigas=30, iteraciones=250, alfa=1.5, beta=3.0, rho=0.1, p_mejor=0.2)
-    repositorio = RepositorioConfiguracionMemoria(Configuracion(20, aco, 7, 8 * 3600 + 5 * 60, 15 * 3600))
+    repositorio = RepositorioConfiguracionMemoria(Configuracion(20, aco, 7, 8 * 3600 + 5 * 60, 15 * 3600, 50, 25))
 
     respuesta = llamar("get", repositorio, perfil=Perfil.PROVEEDOR)
 
@@ -63,6 +66,8 @@ def prueba_get_responde_la_configuracion_publicada() -> None:
         "comparacion": 7,
         "hora_inicio_visita": "08:05",
         "hora_fin_visita": "15:00",
+        "velocidad_segura_kmh": 50,
+        "margen_contratiempos_pct": 25,
     })
 
 
@@ -122,7 +127,7 @@ def prueba_dias_faltantes_o_no_enteros_responden_400_en_el_campo(cuerpo: dict) -
 
 
 def prueba_sin_ningun_campo_responde_el_400_de_campo_requerido_en_dias_habiles() -> None:
-    """Un cuerpo sin dias_habiles, hora_inicio_visita ni hora_fin_visita responde como antes: campo requerido en dias_habiles."""
+    """Un cuerpo sin ninguno de los campos editables responde como antes: campo requerido en dias_habiles."""
     respuesta = llamar("put", RepositorioConfiguracionMemoria(), {})
 
     assert (respuesta.status_code, respuesta.data) == (400, {"dias_habiles": ["Este campo es requerido."]})
@@ -180,6 +185,58 @@ def prueba_un_inicio_igual_o_posterior_al_fin_responde_400_en_hora_fin_visita_si
     respuesta = llamar("put", repositorio, cuerpo)
 
     assert (respuesta.status_code, respuesta.data) == (400, HORARIO_INVERTIDO)
+    assert repositorio.configuracion == Configuracion(20)
+
+
+@pytest.mark.parametrize("cuerpo", [
+    {"velocidad_segura_kmh": 10},
+    {"velocidad_segura_kmh": 120},
+    {"margen_contratiempos_pct": 0},
+    {"margen_contratiempos_pct": 100},
+    {"velocidad_segura_kmh": 45, "margen_contratiempos_pct": 20},
+    {"dias_habiles": 20, "hora_inicio_visita": "06:45", "hora_fin_visita": "17:00", "velocidad_segura_kmh": 50, "margen_contratiempos_pct": 5},
+])
+def prueba_el_especialista_cambia_la_velocidad_segura_y_el_margen_con_cualquier_combinacion(cuerpo: dict) -> None:
+    """PUT con la velocidad, el margen o ambos, solos o junto a los días y el horario, responde 200 con la vigente combinada y GET la devuelve igual."""
+    repositorio = RepositorioConfiguracionMemoria()
+
+    respuesta = llamar("put", repositorio, cuerpo)
+
+    assert (respuesta.status_code, respuesta.data) == (200, POR_DEFECTO | cuerpo)
+    assert llamar("get", repositorio, perfil=Perfil.PROVEEDOR).data == respuesta.data
+
+
+@pytest.mark.parametrize(("cuerpo", "esperado"), [
+    ({"velocidad_segura_kmh": 9}, VELOCIDAD_INVALIDA),
+    ({"velocidad_segura_kmh": 121}, VELOCIDAD_INVALIDA),
+    ({"velocidad_segura_kmh": "rápido"}, VELOCIDAD_INVALIDA),
+    ({"velocidad_segura_kmh": 60.5}, VELOCIDAD_INVALIDA),
+    ({"velocidad_segura_kmh": None}, VELOCIDAD_INVALIDA),
+    ({"margen_contratiempos_pct": -1}, MARGEN_INVALIDO),
+    ({"margen_contratiempos_pct": 101}, MARGEN_INVALIDO),
+    ({"margen_contratiempos_pct": "mucho"}, MARGEN_INVALIDO),
+    ({"margen_contratiempos_pct": 15.5}, MARGEN_INVALIDO),
+    ({"margen_contratiempos_pct": None}, MARGEN_INVALIDO),
+    ({"dias_habiles": 30, "velocidad_segura_kmh": 200}, VELOCIDAD_INVALIDA),
+    ({"velocidad_segura_kmh": "x", "margen_contratiempos_pct": "y"}, VELOCIDAD_INVALIDA | MARGEN_INVALIDO),
+])
+def prueba_velocidad_o_margen_invalidos_responden_400_en_su_campo_sin_cambiar_nada(cuerpo: dict, esperado: dict) -> None:
+    """Una velocidad que no es un entero de 10 a 120 o un margen que no es un entero de 0 a 100 responden 400 con el mensaje exacto en su campo y la vigente no cambia."""
+    repositorio = RepositorioConfiguracionMemoria(Configuracion(20))
+
+    respuesta = llamar("put", repositorio, cuerpo)
+
+    assert (respuesta.status_code, respuesta.data) == (400, esperado)
+    assert repositorio.configuracion == Configuracion(20)
+
+
+def prueba_el_proveedor_recibe_403_al_cambiar_la_velocidad_segura() -> None:
+    """Solo el especialista TI cambia la velocidad y el margen: el proveedor recibe 403 y la vigente no cambia."""
+    repositorio = RepositorioConfiguracionMemoria(Configuracion(20))
+
+    respuesta = llamar("put", repositorio, {"velocidad_segura_kmh": 50, "margen_contratiempos_pct": 5}, perfil=Perfil.PROVEEDOR)
+
+    assert (respuesta.status_code, respuesta.data) == (403, SIN_ACCESO)
     assert repositorio.configuracion == Configuracion(20)
 
 

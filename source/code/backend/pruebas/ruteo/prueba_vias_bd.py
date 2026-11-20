@@ -46,6 +46,14 @@ def prueba_registrar_es_idempotente_y_reemplaza_los_pares(repositorio) -> None:
     assert repositorio.poblados() == ()
 
 
+def prueba_registrar_guarda_la_provincia_o_imbabura_por_defecto(repositorio) -> None:
+    """Sin provincia el corredor queda en IMBABURA; con provincia la guarda y registrar de nuevo la actualiza."""
+    repositorio.registrar("id-b", "TULCAN - JULIO ANDRADE", ((0.8, -77.7),), ((7, 8),), provincia="PICHINCHA")
+    repositorio.registrar("id-b", "TULCAN - JULIO ANDRADE", ((0.8, -77.7),), ((7, 8),), provincia="CARCHI")
+
+    assert [(c.id_ecu911, c.provincia) for c in repositorio.listar()] == [("id-a", "IMBABURA"), ("id-b", "CARCHI")]
+
+
 def prueba_registrar_guarda_nodos_y_pueblos_y_los_reemplaza(repositorio) -> None:
     """Guarda la coordenada de cada nodo (compartida entre corredores) y los pueblos del corredor; registrar de nuevo los reemplaza."""
     nodos = ((1, Punto(0.29, -78.26)), (2, Punto(0.3, -78.27)))
@@ -81,7 +89,7 @@ def prueba_comando_traza_el_catalogo_de_forma_idempotente(repositorio, tmp_path,
     """El comando lee el catálogo, traza con OSRM simulado y repetirlo deja los mismos pares."""
     catalogo = tmp_path / "corredores.json"
     catalogo.write_text(json.dumps({"corredores": [{
-        "id": "id-b", "descripcion": "COTACACHI - APUELA",
+        "id": "id-b", "descripcion": "COTACACHI - APUELA", "provincia": "SUCUMBIOS",
         "lugares": [
             {"nombre": "Cotacachi", "canton": "COTACACHI", "parroquia": "SAGRARIO", "poblado": True},
             {"nombre": "Apuela", "latitud": 0.3865, "longitud": -78.4874, "manual": True, "poblado": False},
@@ -103,3 +111,4 @@ def prueba_comando_traza_el_catalogo_de_forma_idempotente(repositorio, tmp_path,
     ]
     assert [t[3] for t in repositorio.tramos() if t[0] == "id-b"][:3:2] == [Punto(0.29, -78.26), Punto(0.35, -78.4)]
     assert [(round(p.latitud, 6), p.longitud) for i, p in repositorio.poblados() if i == "id-b"] == [(0.3, -78.26)]
+    assert [(c.id_ecu911, c.provincia) for c in repositorio.listar()] == [("id-a", "IMBABURA"), ("id-b", "SUCUMBIOS")]

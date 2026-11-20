@@ -1,4 +1,6 @@
 """Pruebas de los endpoints /api/ruteo/vias/ y /api/ruteo/vias/<id>/forzado/."""
+from dataclasses import replace
+
 from django.urls import resolve
 from rest_framework.test import APIRequestFactory
 
@@ -42,17 +44,31 @@ def prueba_get_vias_responde_200_con_cada_corredor() -> None:
         "antiguedad_s": 0,
         "corredores": [
             {
-                "id": A, "descripcion": "corredor id-a", "estado_oficial": "CERRADA", "estado_forzado": None,
+                "id": A, "descripcion": "corredor id-a", "provincia": "IMBABURA", "estado_oficial": "CERRADA", "estado_forzado": None,
                 "estado_efectivo": "CERRADA", "observaciones": "DERRUMBE", "consultado_en": "2026-11-17T12:00:00+00:00",
                 "geometria": [[0.1, -78.1], [0.2, -78.2]],
             },
             {
-                "id": B, "descripcion": "corredor id-b", "estado_oficial": None, "estado_forzado": None,
+                "id": B, "descripcion": "corredor id-b", "provincia": "IMBABURA", "estado_oficial": None, "estado_forzado": None,
                 "estado_efectivo": None, "observaciones": None, "consultado_en": None,
                 "geometria": [[0.1, -78.1], [0.2, -78.2]],
             },
         ],
     }
+
+
+def prueba_get_vias_y_el_forzado_devuelven_la_provincia_de_cada_corredor() -> None:
+    """Cada corredor sale con su provincia, también el que devuelven el forzado y su retiro."""
+    repositorio = RepositorioViasMemoria()
+    repositorio.corredores[B] = replace(repositorio.corredores[B], provincia="CARCHI")
+
+    respuesta = listar_vias(repositorio, FuenteFija(ESTADOS))
+    forzada = forzado("put", B, repositorio, {"estado": "CERRADA"})
+    quitada = forzado("delete", B, repositorio)
+
+    assert [(c["id"], c["provincia"]) for c in respuesta.data["corredores"]] == [(A, "IMBABURA"), (B, "CARCHI")]
+    assert (forzada.status_code, forzada.data["provincia"], forzada.data["estado_efectivo"]) == (200, "CARCHI", "CERRADA")
+    assert (quitada.status_code, quitada.data["provincia"], quitada.data["estado_forzado"]) == (200, "CARCHI", None)
 
 
 def prueba_get_vias_informa_el_respaldo_si_el_ecu911_falla() -> None:

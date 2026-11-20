@@ -97,16 +97,16 @@ class ReferenciaUnaRuta(ReferenciaFija):
 
 
 def prueba_cada_corrida_lleva_su_ventana_y_sus_rutas_programadas_con_fin_de_servicio_y_kits() -> None:
-    """Con 10 min por tramo y 20 de servicio desde las 7:30 la ruta sale a las 7:20 y termina a las 7:50, 8:20 y 8:50; con límite 8:20 quedan 2 de 3."""
+    """Con 11 min 30 s por tramo (10 de OSRM + 15 %) y 20 de servicio desde las 7:30 la ruta sale a las 7:18:30 y termina a las 7:50, 8:21:30 y 8:53; con límite 8:21:30 quedan 2 de 3."""
     escuelas = tuple(replace(e, demanda=10) for e in ESCUELAS)
     caso = CompararAlgoritmos(RepositorioFijo(escuelas), FuenteFija(), ReferenciaUnaRuta(), DEPOSITO, velocidades())
 
-    comparacion = caso.ejecutar((0,), Escenario(hora_limite_servicio_s=8 * 3600 + 20 * 60), ParametrosAco(hormigas=2, iteraciones=2))
+    comparacion = caso.ejecutar((0,), Escenario(hora_limite_servicio_s=30090), ParametrosAco(hormigas=2, iteraciones=2))
 
     ortools = comparacion.ortools
     assert ortools.ventana_pct == pytest.approx(200 / 3)
     assert ortools.rutas_programadas == (
-        RutaProgramada(1, 1, 1, 20000.0, tuple(Parada(e, fin, 10) for e, fin in zip(escuelas, (28200, 30000, 31800))), 30, 26400),
+        RutaProgramada(1, 1, 1, 20000.0, tuple(Parada(e, fin, 10) for e, fin in zip(escuelas, (28200, 30090, 31980))), 30, 26310),
     )
     assert all(r.rutas_programadas for r in (comparacion.clarke_wright, *comparacion.aco, *comparacion.gwo))
 

@@ -1,8 +1,8 @@
 # Esquema de la base de datos
 
-Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py`, `0010_vehiculos.py`, `0011_flota_ejecucion.py`, `0012_configuracion.py`, `0013_comparaciones.py` y `0014_horario_visita.py` con `python manage.py migrate`.
+Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py`, `0010_vehiculos.py`, `0011_flota_ejecucion.py`, `0012_configuracion.py`, `0013_comparaciones.py`, `0014_horario_visita.py`, `0015_velocidad_segura.py`, `0016_provincia_corredor.py`, `0017_pospuestas.py` y `0018_ciclo_entregas.py` con `python manage.py migrate`.
 
-Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega`, `vehiculo` y `ejecucion_ruteo` la referencian.
+Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega`, `vehiculo`, `ciclo_entrega` y `ejecucion_ruteo` la referencian.
 
 ```mermaid
 erDiagram
@@ -25,9 +25,16 @@ erDiagram
     auth_user ||--o{ bodega : "tiene"
     auth_user ||--o{ vehiculo : "tiene"
     auth_user |o--o{ ejecucion_ruteo : "ejecutó"
+    auth_user ||--o{ ciclo_entrega : "entrega en"
+    ciclo_entrega |o--o{ ejecucion_ruteo : "planificada en"
+    parada_ruta ||--o| entrega_parada : "entregó"
     ejecucion_ruteo ||--o| bodega_ejecucion : "salió de"
     ejecucion_ruteo ||--o{ pendiente_ejecucion : "deja pendiente"
     institucion ||--o{ pendiente_ejecucion : "pendiente en"
+    ejecucion_ruteo ||--o{ pospuesta_ejecucion : "pospone"
+    institucion ||--o{ pospuesta_ejecucion : "pospuesta en"
+    pospuesta_ejecucion ||--|{ corredor_pospuesta : "aislada por"
+    via_ejecucion ||--o{ corredor_pospuesta : "cerrada en"
     ejecucion_ruteo ||--o{ vehiculo_ejecucion : "usó la flota"
     comparacion_algoritmos ||--|{ corrida_comparacion : "corre"
     corrida_comparacion ||--o{ ruta_corrida : "programa"
@@ -56,6 +63,17 @@ erDiagram
         text conductor "NOT NULL, 1 a 80 caracteres"
         integer capacidad_kits "NOT NULL, CHECK 500 a 50000"
         boolean disponible "NOT NULL, DEFAULT true"
+    }
+    ciclo_entrega {
+        integer id PK
+        integer usuario_id FK "NOT NULL, borra en cascada"
+        integer numero "NOT NULL, CHECK >= 1, UNIQUE con usuario_id; el vigente es el mayor"
+        timestamptz iniciado_en "NOT NULL, DEFAULT now()"
+    }
+    entrega_parada {
+        integer parada_id PK, FK "borra en cascada"
+        integer kits "NOT NULL, CHECK >= 0"
+        timestamptz registrada_en "NOT NULL, DEFAULT now(); se renueva al corregir"
     }
     bodega_ejecucion {
         integer ejecucion_id PK, FK
@@ -115,6 +133,9 @@ erDiagram
         integer usuario_id FK "NULL en las anteriores a las bodegas o si se borra el usuario"
         integer hora_inicio_visita_s "CHECK 0 a 86399 y < hora_fin_visita_s; NULL en las anteriores a la 0014"
         integer hora_fin_visita_s "CHECK 0 a 86399; NULL junto con el inicio"
+        integer velocidad_segura_kmh "CHECK 10 a 120; NULL en las anteriores a la 0015"
+        integer margen_contratiempos_pct "CHECK 0 a 100; NULL junto con la velocidad"
+        integer ciclo_id FK "NULL sin dueño o si se borra el usuario; índice"
     }
     ruta_ejecucion {
         integer id PK
@@ -138,6 +159,16 @@ erDiagram
         integer institucion_id PK, FK
         integer kits_pendientes "NOT NULL, CHECK > 0"
     }
+    pospuesta_ejecucion {
+        integer ejecucion_id PK, FK "borra en cascada"
+        integer institucion_id PK, FK
+        integer kits "NOT NULL, CHECK >= 0"
+    }
+    corredor_pospuesta {
+        integer ejecucion_id PK, FK "a pospuesta_ejecucion y a via_ejecucion, borra en cascada"
+        integer institucion_id PK, FK "a pospuesta_ejecucion"
+        integer corredor_id PK, FK "a via_ejecucion"
+    }
     vehiculo_ejecucion {
         integer ejecucion_id PK, FK "borra en cascada"
         integer numero PK "CHECK >= 1; 1..K por id del vehículo"
@@ -160,6 +191,8 @@ erDiagram
         integer comparacion_id FK "NULL si no se publicó ninguna"
         integer hora_inicio_visita_s "NOT NULL, DEFAULT 27000 (07:30), CHECK 0 a 86399 y < hora_fin_visita_s"
         integer hora_fin_visita_s "NOT NULL, DEFAULT 57600 (16:00), CHECK 0 a 86399"
+        integer velocidad_segura_kmh "NOT NULL, DEFAULT 60, CHECK 10 a 120"
+        integer margen_contratiempos_pct "NOT NULL, DEFAULT 15, CHECK 0 a 100"
     }
     comparacion_algoritmos {
         integer id PK
@@ -178,6 +211,8 @@ erDiagram
         double p_mejor "NOT NULL, CHECK > 0 y < 1"
         integer hora_inicio_visita_s "CHECK 0 a 86399 y < hora_fin_visita_s; NULL en las anteriores a la 0014"
         integer hora_fin_visita_s "CHECK 0 a 86399; NULL junto con el inicio"
+        integer velocidad_segura_kmh "CHECK 10 a 120; NULL en las anteriores a la 0015"
+        integer margen_contratiempos_pct "CHECK 0 a 100; NULL junto con la velocidad"
     }
     corrida_comparacion {
         integer id PK
@@ -224,6 +259,7 @@ erDiagram
         text descripcion "NOT NULL"
         jsonb geometria "NOT NULL, [[latitud, longitud], ...]"
         integer estado_forzado_id FK "NULL si no está forzado"
+        text provincia "NOT NULL, IMBABURA por defecto"
     }
     tramo_corredor {
         integer corredor_id PK, FK
@@ -279,6 +315,14 @@ Desde la migración `0013`, `manage.py comparar_algoritmos --guardar` guarda en 
 
 Desde la migración `0014`, `configuracion_ruteo` guarda también el horario de visita a las escuelas que fija el especialista TI (`hora_inicio_visita_s` y `hora_fin_visita_s`, en segundos desde las 00:00); la fila que ya existía toma 07:30 y 16:00, los mismos valores por defecto del dominio. Cada ejecución y cada comparación guardan el horario con que se calcularon en sus propias columnas, y cada ruta (`ruta_ejecucion.salida_s` y `ruta_corrida.salida_s`) la hora a la que sale de la bodega, que puede ser posterior a la de la bodega para llegar a la primera escuela a la hora de inicio o después (`source/docs/decisiones.md`, D4). Las filas guardadas antes quedan en NULL y la API las devuelve `null`; el esquema exige que el inicio y el fin sean ambos NULL o ambos no nulos, con el inicio antes del fin. La salida depende de la ruta y el horario de la ejecución o comparación, lo que mantiene la tercera forma normal.
 
+Desde la migración `0015`, `configuracion_ruteo` guarda también la velocidad segura (`velocidad_segura_kmh`, de 10 a 120) y el margen para contratiempos (`margen_contratiempos_pct`, de 0 a 100) que fija el especialista TI; la fila que ya existía toma 60 km/h y 15 %, los mismos valores por defecto del dominio. Al armar la instancia, cada viaje entre dos puntos dura `max(duración de OSRM, distancia / velocidad segura) × (1 + margen / 100)`: se aplica una sola vez a la matriz de tiempos, común a todos los motores, y las distancias no cambian (`source/docs/decisiones.md`, D5). Cada ejecución y cada comparación guardan los dos valores con que se calcularon en sus propias columnas; las filas guardadas antes quedan en NULL y la API las devuelve `null`. El esquema exige que ambos sean NULL o ambos no nulos. Los dos dependen solo de la configuración, la ejecución o la comparación, lo que mantiene la tercera forma normal.
+
+Desde la migración `0016`, `corredor_vial.provincia` guarda la provincia del ECU 911 de cada corredor (IMBABURA, CARCHI, ESMERALDAS, PICHINCHA o SUCUMBIOS). `trazar_corredores` la toma del campo `provincia` de cada corredor del catálogo (`../BD/datos/corredores_vecinas.json`); `corredores_imbabura.json` no lo trae y sus corredores quedan en IMBABURA, el valor por defecto que también toman los corredores que ya existían al migrar. Los de las provincias vecinas reciben la suya al volver a trazarlos. La API de vías devuelve la provincia en cada corredor y el panel de vías agrupa por ella. La provincia depende solo del corredor, lo que mantiene la tercera forma normal.
+
+Desde la migración `0017`, una ejecución cuyas vías cerradas dejan escuelas sin ninguna ruta con la bodega ya no se aborta: planifica las alcanzables y guarda en `pospuesta_ejecucion`, por escuela, los kits que no se entregaron (su demanda), y en `corredor_pospuesta` los corredores cerrados que la aíslan (hoy, todos los cerrados de la ejecución, los mismos que listaba el 409 anterior). Cada corredor de `corredor_pospuesta` es clave foránea a `via_ejecucion` de la misma ejecución, así que su descripción y su estado no se repiten. Las pospuestas no son pendientes (`pendiente_ejecucion` sigue siendo lo que no cupo en la flota) ni incumplimientos. Las ejecuciones anteriores no tienen filas y la API devuelve `pospuestas: []`: antes de la `0017` una escuela sin acceso abortaba la ejecución con 409, así que ninguna guardada pudo tener pospuestas. Si ninguna escuela tiene ruta (o la bodega queda aislada) se sigue respondiendo 409 sin guardar nada. Los kits dependen de la ejecución y la escuela, y la relación con los corredores va en su propia tabla, lo que mantiene la tercera forma normal.
+
+Desde la migración `0018`, cada proveedor tiene sus ciclos de entregas en `ciclo_entrega`, numerados desde 1; el vigente es el de mayor número y se crea el 1 la primera vez que se pide. Cada ejecución guarda en `ejecucion_ruteo.ciclo_id` el ciclo vigente de su dueño al ejecutarse; al migrar, las ejecuciones que ya tenían dueño quedan en un ciclo 1 por proveedor que empieza con la primera de ellas, y las que no tienen dueño quedan sin ciclo. `entrega_parada` guarda, por parada, los kits que el proveedor registró como entregados; volver a registrar la misma parada reemplaza el valor (no suma), así se corrige un error. Lo entregado a una escuela en un ciclo es la suma de sus paradas en las ejecuciones de ese ciclo, y la siguiente ejecución del proveedor planifica por escuela lo que falta (demanda − entregado) y omite las que tienen registro y no les falta nada; las pospuestas guardan también lo que falta. "Iniciar nuevo ciclo" agrega otra fila con el número siguiente: la demanda vuelve a ser completa y las entregas de los ciclos anteriores se conservan como historial, sin poder cambiarse. Las reglas (los kits, de 0 hasta lo que le falta a la escuela en el ciclo sin contar lo que ya tenía la parada, y quién registra) viven en `ruteo/dominio/ciclo.py` y `ruteo/aplicacion/ciclo.py`; el esquema solo exige kits de 0 o más. El usuario del ciclo no se repite en la entrega ni el ciclo en la parada: se llega a ellos por la ruta y la ejecución, lo que mantiene la tercera forma normal.
+
 Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ejecucion` una copia de la bodega de salida (id, nombre, coordenadas y hora) tal como era al ejecutar. Es una copia y no una clave foránea a `bodega` porque la bodega se puede mover, renombrar o borrar después, y la ejecución debe seguir mostrando y trazando sus rutas desde donde realmente salió; por eso `bodega_id` no referencia `bodega` y los demás campos dependen de la ejecución, no de `bodega_id` (la misma bodega puede aparecer con datos distintos en dos ejecuciones), lo que mantiene la tercera forma normal. La relación es 1 a 0..1 en tabla aparte para no dejar en `ejecucion_ruteo` cinco columnas nulas a la vez: las ejecuciones anteriores a las bodegas no tienen fila ni dueño y se trazan desde `RUTEO_DEPOSITO_*`.
 
 ## Funciones de acceso a datos
@@ -332,3 +376,20 @@ Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ej
 | `fn_obtener_ejecucion_ruteo_horario(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_flota` con `hora_inicio_visita_s`, `hora_fin_visita_s` y la `salida_s` de cada ruta (NULL en las anteriores), o NULL si no existe |
 | `fn_guardar_comparacion_algoritmos_horario(comparacion jsonb)` | Guarda la comparación con `fn_guardar_comparacion_algoritmos`, su horario de visita y la `salida_s` de cada ruta; devuelve su id |
 | `fn_obtener_comparacion_algoritmos_horario(id)` | La comparación de `fn_obtener_comparacion_algoritmos` con `hora_inicio_visita_s`, `hora_fin_visita_s` y la `salida_s` de cada ruta (NULL en las anteriores), o NULL si no existe |
+| `fn_obtener_configuracion_ruteo_velocidad()` | La configuración vigente de `fn_obtener_configuracion_ruteo_horario` con `velocidad_segura_kmh` y `margen_contratiempos_pct`, o ninguna fila si nunca se guardó |
+| `fn_guardar_configuracion_ruteo_velocidad(dias_habiles, hormigas, iteraciones, alfa, beta, rho, p_mejor, semilla, comparacion_id, hora_inicio_visita_s, hora_fin_visita_s, velocidad_segura_kmh, margen_contratiempos_pct)` | Guarda con `fn_guardar_configuracion_ruteo_horario` y le fija la velocidad segura y el margen |
+| `fn_guardar_ejecucion_ruteo_velocidad(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_horario`, su velocidad segura y su margen; devuelve su id |
+| `fn_obtener_ejecucion_ruteo_velocidad(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_horario` con `velocidad_segura_kmh` y `margen_contratiempos_pct` (NULL en las anteriores), o NULL si no existe |
+| `fn_guardar_comparacion_algoritmos_velocidad(comparacion jsonb)` | Guarda la comparación con `fn_guardar_comparacion_algoritmos_horario`, su velocidad segura y su margen; devuelve su id |
+| `fn_obtener_comparacion_algoritmos_velocidad(id)` | La comparación de `fn_obtener_comparacion_algoritmos_horario` con `velocidad_segura_kmh` y `margen_contratiempos_pct` (NULL en las anteriores), o NULL si no existe |
+| `fn_registrar_corredor_vial_provincia(id_ecu911, descripcion, geometria, pares, nodos, poblados, provincia)` | Registra con `fn_registrar_corredor_vial_nodos` y le fija la provincia al corredor; devuelve su id |
+| `fn_listar_corredores_viales_provincia()` | Los corredores de `fn_listar_corredores_viales` con la provincia de cada uno, ordenados por id del ECU 911 |
+| `fn_guardar_ejecucion_ruteo_pospuestas(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_velocidad` y las `pospuestas` (AMIE, kits e ids de los corredores cerrados que la aíslan); devuelve su id |
+| `fn_obtener_ejecucion_ruteo_pospuestas(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_velocidad` con las `pospuestas` por AMIE, cada una con sus kits y sus corredores (id, descripción y estado en la ejecución); `[]` en las anteriores, o NULL si no existe |
+| `fn_bloquear_ciclo_usuario(usuario_id)` | Toma hasta el fin de la transacción el cerrojo del ciclo de entregas del usuario |
+| `fn_obtener_ciclo_vigente(usuario_id)` | El ciclo vigente del usuario (id, número e inicio); si no tiene ninguno, crea el 1 |
+| `fn_iniciar_ciclo_entrega(usuario_id)` | Crea y devuelve el ciclo siguiente del usuario |
+| `fn_listar_entregas_ciclo(ciclo_id)` | Kits entregados por AMIE en las paradas de las ejecuciones del ciclo, solo las escuelas con algún registro |
+| `fn_registrar_entrega_parada(ejecucion_id, numero, orden, kits)` | Fija los kits entregados en la parada de ese orden de esa ruta, reemplazando el registro anterior |
+| `fn_guardar_ejecucion_ruteo_ciclo(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_pospuestas` y su `ciclo_id`; devuelve su id |
+| `fn_obtener_ejecucion_ruteo_ciclo(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_pospuestas` con su `ciclo_id` y las `entregas` registradas (número de ruta, orden y kits); `[]` sin registros, o NULL si no existe |

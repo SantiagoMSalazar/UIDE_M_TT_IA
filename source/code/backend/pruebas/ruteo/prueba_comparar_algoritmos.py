@@ -14,7 +14,7 @@ from ruteo.aplicacion.comparar_algoritmos import (
 )
 from ruteo.aplicacion.configuracion import GestionarConfiguracion
 from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas
-from ruteo.aplicacion.puertos import ErrorResolvedorReferencia, ResolvedorReferencia
+from ruteo.aplicacion.puertos import ErrorResolvedorReferencia, EscuelasSinAcceso, ResolvedorReferencia
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.configuracion import Configuracion
 from ruteo.dominio.modelo import Escenario, Instancia, Ruta
@@ -101,12 +101,36 @@ def prueba_con_flota_mixta_divide_por_el_camion_mas_grande_y_cuenta_los_dias_por
     assert (comparacion.ortools.rutas, comparacion.ortools.dias) == (5, 3)
 
 
+def prueba_los_cuatro_motores_comparan_con_los_tiempos_a_velocidad_segura_del_escenario() -> None:
+    """Con 20 km/h y 10 % los 5 km de cada viaje duran 15 min + 10 % en la instancia común; las distancias no cambian y la comparación guarda el escenario."""
+    referencia = ReferenciaFija()
+    escenario = Escenario(velocidad_segura_kmh=20, margen_contratiempos_pct=10)
+
+    comparacion = _caso(ESCUELAS, referencia).ejecutar((0,), escenario)
+
+    instancia = referencia.instancias[0]
+    assert [list(fila) for fila in instancia.tiempos_s] == [[0.0 if i == j else 990.0 for j in range(4)] for i in range(4)]
+    assert [list(fila) for fila in instancia.distancias_m] == [[0.0 if i == j else 5000.0 for j in range(4)] for i in range(4)]
+    assert comparacion.escenario == escenario
+
+
 def prueba_falla_si_no_hay_escuelas_registradas() -> None:
     """Sin escuelas no hay instancia que comparar ni se llama a OR-Tools."""
     referencia = ReferenciaFija()
 
     with pytest.raises(SinEscuelasRegistradas):
         _caso((), referencia).ejecutar((0,))
+    assert referencia.instancias == []
+
+
+def prueba_sigue_fallando_si_las_vias_dejan_escuelas_sin_acceso() -> None:
+    """La comparación no pospone escuelas: con una sola aislada falla con ella, sin llamar a OR-Tools, para comparar siempre la instancia completa."""
+    referencia = ReferenciaFija()
+    caso = CompararAlgoritmos(RepositorioFijo(ESCUELAS), FuenteFija(inaccesibles=(2,)), referencia, DEPOSITO, velocidades())
+
+    with pytest.raises(EscuelasSinAcceso) as error:
+        caso.ejecutar((0,))
+    assert error.value.escuelas == (ESCUELAS[1],)
     assert referencia.instancias == []
 
 
@@ -383,6 +407,15 @@ def prueba_comando_usa_el_horario_de_visita_vigente(monkeypatch, configuracion_v
     caso, _ = _llamar(monkeypatch, _comparacion(100.0, (100.0,)))
 
     assert caso.escenario == Escenario(dias_habiles=12, hora_inicio_visita_s=8 * 3600, hora_limite_servicio_s=15 * 3600)
+
+
+def prueba_comando_usa_la_velocidad_segura_y_el_margen_vigentes(monkeypatch, configuracion_vigente) -> None:
+    """El escenario de la comparación lleva la velocidad segura y el margen de contratiempos vigentes."""
+    configuracion_vigente.configuracion = Configuracion(12, velocidad_segura_kmh=40, margen_contratiempos_pct=25)
+
+    caso, _ = _llamar(monkeypatch, _comparacion(100.0, (100.0,)))
+
+    assert caso.escenario == Escenario(dias_habiles=12, velocidad_segura_kmh=40, margen_contratiempos_pct=25)
 
 
 def prueba_comando_pasa_las_opciones_de_aco_y_con_guardar_informa_el_id(monkeypatch) -> None:

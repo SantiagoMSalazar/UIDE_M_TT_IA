@@ -11,6 +11,8 @@ const configuracion: Configuracion = {
   dias_habiles: 15,
   hora_inicio_visita: '07:30',
   hora_fin_visita: '16:00',
+  velocidad_segura_kmh: 60,
+  margen_contratiempos_pct: 15,
   aco: { hormigas: 20, iteraciones: 150, alfa: 1, beta: 4, rho: 0.05, p_mejor: 0.05, semilla: 0 },
   comparacion: null,
 };
@@ -78,6 +80,30 @@ describe('RepositorioConfiguracionHttp', () => {
     expect(orden).toEqual({
       mensaje: 'Revisa los campos marcados.',
       campos: { hora_fin_visita: 'El fin del horario debe ser posterior al inicio.' },
+    });
+  });
+
+  it('fija la velocidad segura y el margen con PUT', async () => {
+    const datos = { velocidad_segura_kmh: 45, margen_contratiempos_pct: 20 };
+    const respuesta = firstValueFrom(repositorio.actualizar(datos));
+    const peticion = http.expectOne(URL);
+    expect(peticion.request.method).toBe('PUT');
+    expect(peticion.request.body).toEqual(datos);
+    peticion.flush({ ...configuracion, ...datos });
+    expect(await respuesta).toEqual({ ...configuracion, ...datos });
+  });
+
+  it('traduce los 400 de la velocidad segura y el margen en el error de cada campo, tal como llegan', async () => {
+    const velocidad = 'La velocidad segura debe ser un entero entre 10 y 120 km/h.';
+    const margen = 'El margen de contratiempos debe ser un entero entre 0 y 100 %.';
+    const error = await errorDe(
+      repositorio.actualizar({ velocidad_segura_kmh: 121, margen_contratiempos_pct: 101 }),
+      { velocidad_segura_kmh: [velocidad], margen_contratiempos_pct: [margen] },
+      400,
+    );
+    expect(error).toEqual({
+      mensaje: 'Revisa los campos marcados.',
+      campos: { velocidad_segura_kmh: velocidad, margen_contratiempos_pct: margen },
     });
   });
 
