@@ -12,11 +12,13 @@ export interface DatosConfiguracion {
   dias_habiles: number;
   hora_inicio_visita: string;
   hora_fin_visita: string;
-  velocidad_segura_kmh: number;
-  margen_contratiempos_pct: number;
+  velocidad_segura_kmh: number | null;
+  margen_contratiempos_pct: number | null;
 }
 
 export interface Configuracion extends DatosConfiguracion {
+  velocidad_segura_kmh: number;
+  margen_contratiempos_pct: number;
   aco: ParametrosAco;
   comparacion: number | null;
 }

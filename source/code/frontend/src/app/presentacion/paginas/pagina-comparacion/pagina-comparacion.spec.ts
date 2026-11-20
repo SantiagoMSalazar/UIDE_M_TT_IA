@@ -66,7 +66,7 @@ async function renderizar(repositorios: Partial<Repositorios> = {}) {
     publicar: vi.fn(() => of(publicada)),
     urlCsv: vi.fn((id: number) => `/api/ruteo/comparaciones/${id}/csv/`),
     obtenerConfiguracion: vi.fn(() => of(configuracion)),
-    actualizarConfiguracion: vi.fn((datos: Partial<DatosConfiguracion>) => of({ ...configuracion, ...datos })),
+    actualizarConfiguracion: vi.fn((datos: Partial<DatosConfiguracion>) => of({ ...configuracion, ...datos } as Configuracion)),
     ...repositorios,
   };
   TestBed.configureTestingModule({
@@ -349,6 +349,20 @@ describe('PaginaComparacion', () => {
     expect(pagina.querySelector<HTMLInputElement>('input[name="velocidad_segura_kmh"]')!.value).toBe('45');
     expect(pagina.querySelector<HTMLInputElement>('input[name="margen_contratiempos_pct"]')!.value).toBe('20');
     expect(pagina.querySelector('.configuracion-vigente .campo__error')).toBeNull();
+  });
+
+  it('con la velocidad o el margen vacíos manda null para que el backend los rechace, sin guardar 0', async () => {
+    const margen = 'El margen de contratiempos debe ser un entero entre 0 y 100 %.';
+    const fijar = vi.fn().mockReturnValue(throwError(() => ({ mensaje: 'Revisa los campos marcados.', campos: { margen_contratiempos_pct: margen } })));
+    const { fixture, pagina } = await renderizar({ actualizarConfiguracion: fijar });
+    escribir(pagina, 'margen_contratiempos_pct', '');
+    await (boton(pagina, 'Guardar').click(), fixture.whenStable());
+    expect(fijar).toHaveBeenCalledWith({ ...vigentes, margen_contratiempos_pct: null });
+    expect(errorDeCampo(pagina, 'margen_contratiempos_pct')).toBe(margen);
+    escribir(pagina, 'margen_contratiempos_pct', '15');
+    escribir(pagina, 'velocidad_segura_kmh', '');
+    await (boton(pagina, 'Guardar').click(), fixture.whenStable());
+    expect(fijar).toHaveBeenLastCalledWith({ ...vigentes, velocidad_segura_kmh: null });
   });
 
   it('muestra cada error 400 de la velocidad segura y el margen junto a su campo, tal como lo devuelve el backend', async () => {

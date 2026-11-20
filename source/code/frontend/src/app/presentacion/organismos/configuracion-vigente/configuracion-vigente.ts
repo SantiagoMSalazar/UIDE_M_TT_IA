@@ -17,4 +17,9 @@ export class ConfiguracionVigente {
       ([etiqueta, valor]) => ({ etiqueta, valor: valor.toLocaleString('es-EC', { maximumFractionDigits: 4 }) }),
     );
   });
+
+  /** Convierte el valor del campo en número, o en null si está vacío para que el backend lo rechace en vez de guardar 0. */
+  protected numeroOVacio(valor: string): number | null {
+    return valor.trim() === "" ? null : +valor;
+  }
 }
