@@ -20,13 +20,15 @@ class RepositorioComparacionesPostgres(RepositorioComparaciones):
         self._alias = alias
 
     def guardar(self, comparacion: Comparacion) -> int:
-        """Invoca fn_guardar_comparacion_algoritmos con el escenario, el depósito, ACO y cada corrida con sus rutas en JSON y devuelve su id."""
+        """Invoca fn_guardar_comparacion_algoritmos_horario con el escenario y su horario de visita, el depósito, ACO y cada corrida con sus rutas y salidas en JSON y devuelve su id."""
         escenario, aco, deposito = comparacion.escenario, comparacion.parametros, comparacion.deposito
         documento = {
             "instituciones": comparacion.instituciones,
             "vehiculos": escenario.vehiculos,
             "capacidad_camion": escenario.capacidad_camion,
             "dias_habiles": escenario.dias_habiles,
+            "hora_inicio_visita_s": escenario.hora_inicio_visita_s,
+            "hora_fin_visita_s": escenario.hora_limite_servicio_s,
             "deposito_latitud": deposito.latitud,
             "deposito_longitud": deposito.longitud,
             "hormigas": aco.hormigas, "iteraciones": aco.iteraciones, "alfa": aco.alfa, "beta": aco.beta, "rho": aco.rho,
@@ -38,6 +40,7 @@ class RepositorioComparacionesPostgres(RepositorioComparaciones):
                     "programadas": [
                         {
                             "numero": ruta.numero, "dia": ruta.dia, "vehiculo": ruta.vehiculo, "distancia_m": ruta.distancia_m,
+                            "salida_s": ruta.salida_s,
                             "paradas": [
                                 {"amie": p.escuela.amie, "fin_servicio_s": p.fin_servicio_s, "kits": p.kits} for p in ruta.paradas
                             ],
@@ -49,7 +52,7 @@ class RepositorioComparacionesPostgres(RepositorioComparaciones):
             ],
         }
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_guardar_comparacion_algoritmos(%s::jsonb)", [json.dumps(documento)])
+            cursor.execute("SELECT fn_guardar_comparacion_algoritmos_horario(%s::jsonb)", [json.dumps(documento)])
             return cursor.fetchone()[0]
 
     def listar(self) -> tuple[ResumenComparacion, ...]:
@@ -65,9 +68,9 @@ class RepositorioComparacionesPostgres(RepositorioComparaciones):
         )
 
     def obtener(self, identificador: int) -> Comparacion | None:
-        """Lee con fn_obtener_comparacion_algoritmos la comparación con sus corridas por algoritmo y semilla y sus rutas guardadas, o None si no existe."""
+        """Lee con fn_obtener_comparacion_algoritmos_horario la comparación con su horario, sus corridas por algoritmo y semilla y sus rutas guardadas con su salida (sin horario ni salidas en las anteriores), o None si no existe."""
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_obtener_comparacion_algoritmos(%s)", [identificador])
+            cursor.execute("SELECT fn_obtener_comparacion_algoritmos_horario(%s)", [identificador])
             fila = cursor.fetchone()[0]
         if fila is None:
             return None
@@ -83,14 +86,17 @@ class RepositorioComparacionesPostgres(RepositorioComparaciones):
                             Parada(Escuela(p["amie"], p["nombre"], Punto(p["latitud"], p["longitud"])), p["fin_servicio_s"], p["kits"])
                             for p in r["paradas"]
                         ),
-                        r["carga"],
+                        r["carga"], r["salida_s"],
                     )
                     for r in c["programadas"]
                 ),
             ))
+        con_horario = d["hora_inicio_visita_s"] is not None
+        horario = {"hora_inicio_visita_s": d["hora_inicio_visita_s"], "hora_limite_servicio_s": d["hora_fin_visita_s"]} if con_horario else {}
         return Comparacion(
             corridas["clarke_wright"][0], tuple(corridas["aco"]), tuple(corridas["gwo"]), corridas["ortools"][0],
-            Escenario(d["vehiculos"], d["dias_habiles"], d["capacidad_camion"]), Punto(d["deposito_latitud"], d["deposito_longitud"]),
-            d["instituciones"], ParametrosAco(d["hormigas"], d["iteraciones"], d["alfa"], d["beta"], d["rho"], d["p_mejor"]),
-            d["id"], datetime.fromisoformat(d["creada_en"]),
+            Escenario(d["vehiculos"], d["dias_habiles"], d["capacidad_camion"], **horario),
+            Punto(d["deposito_latitud"], d["deposito_longitud"]), d["instituciones"],
+            ParametrosAco(d["hormigas"], d["iteraciones"], d["alfa"], d["beta"], d["rho"], d["p_mejor"]),
+            d["id"], datetime.fromisoformat(d["creada_en"]), con_horario,
         )

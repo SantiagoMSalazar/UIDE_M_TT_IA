@@ -36,13 +36,18 @@ def parada(indice: int, fin: str, kits: int) -> dict:
     }
 
 
-RUTA_1 = {"numero": 1, "dia": 1, "vehiculo": 1, "distancia_km": 60.0, "carga": 100, "paradas": [parada(1, "07:30", 40), parada(0, "08:00", 60)]}
-RUTA_2 = {"numero": 2, "dia": 1, "vehiculo": 2, "distancia_km": 40.0, "carga": 30, "paradas": [parada(2, "07:30", 30)]}
+RUTA_1 = {
+    "numero": 1, "dia": 1, "vehiculo": 1, "distancia_km": 60.0, "carga": 100, "salida": "07:00",
+    "paradas": [parada(1, "07:30", 40), parada(0, "08:00", 60)],
+}
+RUTA_2 = {"numero": 2, "dia": 1, "vehiculo": 2, "distancia_km": 40.0, "carga": 30, "salida": "07:10", "paradas": [parada(2, "07:30", 30)]}
 RESUMEN = {
     "id": 1, "creada": "2026-05-08T15:00:00+00:00", "corridas": 2, "instituciones": 3, "vehiculos": 3,
     "capacidad_camion": 15000, "dias_habiles": 15, "aco": ACO, "publicada": True,
 }
 DETALLE = RESUMEN | {
+    "hora_inicio_visita": "07:30",
+    "hora_fin_visita": "16:00",
     "deposito": {"latitud": 0.36, "longitud": -78.13},
     "algoritmos": [
         {
@@ -58,7 +63,10 @@ DETALLE = RESUMEN | {
             "algoritmo": "ortools", "nombre": "OR-Tools", "distancia_media_km": 105.0, "desviacion_km": None, "mejor_km": 105.0,
             "peor_km": 105.0, "ventana_pct": 100.0, "computo_s": 60.0, "brecha_pct": 3.96, "mejor": False,
             "corridas": [{"semilla": None, "distancia_km": 105.0, "ventana_pct": 100.0, "segundos": 60.0, "factible": True}],
-            "rutas": [{"numero": 1, "dia": 1, "vehiculo": 1, "distancia_km": 105.0, "carga": 60, "paradas": [parada(0, "07:30", 60)]}],
+            "rutas": [{
+                "numero": 1, "dia": 1, "vehiculo": 1, "distancia_km": 105.0, "carga": 60, "salida": "07:00",
+                "paradas": [parada(0, "07:30", 60)],
+            }],
         },
         {
             "algoritmo": "clarke_wright", "nombre": "Clarke-Wright", "distancia_media_km": 110.0, "desviacion_km": None,
@@ -174,6 +182,38 @@ def prueba_el_detalle_trae_deposito_algoritmos_ordenados_por_distancia_media_y_e
     }
 
 
+def prueba_el_detalle_informa_el_horario_de_la_comparacion() -> None:
+    """El detalle devuelve el inicio y el fin del horario con que se comparó, en HH:MM."""
+    escenario = replace(COMPARACION.escenario, hora_inicio_visita_s=8 * 3600, hora_limite_servicio_s=15 * 3600 + 45 * 60)
+
+    respuesta = llamar(
+        VistaComparacion, "/api/ruteo/comparaciones/1/", caso(replace(COMPARACION, escenario=escenario)), comparacion_id=1,
+    )
+
+    assert (respuesta.data["hora_inicio_visita"], respuesta.data["hora_fin_visita"]) == ("08:00", "15:45")
+
+
+def prueba_una_comparacion_anterior_al_horario_responde_horario_y_salidas_null() -> None:
+    """Las guardadas antes del horario responden hora_inicio_visita, hora_fin_visita y la salida de cada ruta null; lo demás no cambia."""
+    def sin_salidas(r):
+        """La corrida con sus rutas sin salida."""
+        return replace(r, rutas_programadas=tuple(replace(ruta, salida_s=None) for ruta in r.rutas_programadas))
+
+    anterior = replace(
+        COMPARACION, con_horario=False, clarke_wright=sin_salidas(COMPARACION.clarke_wright),
+        aco=tuple(map(sin_salidas, COMPARACION.aco)), gwo=tuple(map(sin_salidas, COMPARACION.gwo)), ortools=sin_salidas(COMPARACION.ortools),
+    )
+
+    respuesta = llamar(VistaComparacion, "/api/ruteo/comparaciones/1/", caso(anterior), comparacion_id=1)
+
+    datos = dict(respuesta.data)
+    datos.pop("estadistica")
+    assert datos == DETALLE | {
+        "hora_inicio_visita": None, "hora_fin_visita": None,
+        "algoritmos": [{**a, "rutas": [{**r, "salida": None} for r in a["rutas"]]} for a in DETALLE["algoritmos"]],
+    }
+
+
 def prueba_el_detalle_sin_semillas_suficientes_responde_friedman_y_mann_whitney_null() -> None:
     """Con una semilla e iguales distancias Friedman y Mann-Whitney son null y Wilcoxon da p null."""
     iguales = replace(
@@ -265,6 +305,8 @@ def prueba_publicar_responde_la_configuracion_vigente_con_el_aco_de_la_comparaci
 
     respuesta = llamar(VistaPublicarComparacion, "/api/ruteo/comparaciones/1/publicar/", consulta, "post", comparacion_id=1)
 
-    assert (respuesta.status_code, respuesta.data) == (200, {"dias_habiles": 20, "aco": ACO, "comparacion": 1})
+    assert (respuesta.status_code, respuesta.data) == (200, {
+        "dias_habiles": 20, "aco": ACO, "comparacion": 1, "hora_inicio_visita": "07:30", "hora_fin_visita": "16:00",
+    })
     assert configuraciones.configuracion == Configuracion(20, COMPARACION.parametros, 1)
     assert llamar(VistaComparacion, "/api/ruteo/comparaciones/1/", consulta, comparacion_id=1).data["publicada"] is True

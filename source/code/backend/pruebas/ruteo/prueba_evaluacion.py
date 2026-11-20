@@ -106,8 +106,8 @@ def prueba_reporta_rutas_cuya_carga_supera_la_capacidad() -> None:
 
 def prueba_servicio_justo_en_el_limite_es_factible_y_despues_no() -> None:
     """Terminar exactamente a la hora límite cumple; después no. El regreso al depósito no cuenta."""
-    en_limite = Escenario(hora_salida_s=7 * 3600, hora_limite_servicio_s=8 * 3600)
-    antes = Escenario(hora_salida_s=7 * 3600, hora_limite_servicio_s=7 * 3600 + 59 * 60)
+    en_limite = Escenario(hora_salida_s=7 * 3600, hora_inicio_visita_s=0, hora_limite_servicio_s=8 * 3600)
+    antes = Escenario(hora_salida_s=7 * 3600, hora_inicio_visita_s=0, hora_limite_servicio_s=7 * 3600 + 59 * 60)
 
     assert evaluar(crear_instancia(en_limite), ((1, 2), (3,))).factible is True
     assert evaluar(crear_instancia(antes), ((1, 2), (3,))).incumplimientos == (

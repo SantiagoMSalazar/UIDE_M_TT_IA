@@ -40,6 +40,7 @@ class RutaProgramada:
     distancia_m: float
     paradas: tuple[Parada, ...]
     carga: int | None = None
+    salida_s: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +68,7 @@ class Comparacion:
     parametros: ParametrosAco = ParametrosAco()
     id: int | None = None
     creada: datetime | None = None
+    con_horario: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,6 +115,7 @@ class Ejecucion:
     pendientes: tuple[Pendiente, ...] = ()
     con_capacidad: bool = True
     flota: tuple[VehiculoEjecucion, ...] = ()
+    con_horario: bool = True
 
 
 @dataclass(frozen=True, slots=True)

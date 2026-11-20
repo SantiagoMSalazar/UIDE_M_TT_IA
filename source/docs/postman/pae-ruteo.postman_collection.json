@@ -38,10 +38,12 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('200 con los días hábiles, los parámetros de ACO y la comparación de origen', () => {",
+              "pm.test('200 con los días hábiles, los parámetros de ACO, la comparación de origen y el horario de visita', () => {",
               "  pm.response.to.have.status(200);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion');",
+              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita');",
+              "  pm.expect(datos.hora_inicio_visita).to.match(/^\\d{2}:\\d{2}$/);",
+              "  pm.expect(datos.hora_fin_visita > datos.hora_inicio_visita).to.be.true;",
               "  pm.expect(datos.aco).to.have.all.keys('hormigas', 'iteraciones', 'alfa', 'beta', 'rho', 'p_mejor', 'semilla');",
               "  pm.expect(datos.dias_habiles).to.be.within(1, 60);",
               "  pm.collectionVariables.set('configuracion', JSON.stringify(datos));",
@@ -80,6 +82,7 @@
               "    pm.expect(v.numero).to.eql(i + 1);",
               "  });",
               "  datos.rutas.forEach(r => {",
+              "    pm.expect(r.salida).to.match(/^\\d{2}:\\d{2}$/);",
               "    pm.expect(r.carga).to.eql(r.paradas.reduce((suma, p) => suma + p.kits, 0));",
               "    pm.expect(r.carga).to.be.at.most(datos.flota[r.vehiculo - 1].capacidad_kits);",
               "  });",
@@ -108,11 +111,11 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('201 con los días y el ACO de la configuración vigente y la flota en lugar de los del cuerpo', () => {",
+              "pm.test('201 con los días, el horario y el ACO de la configuración vigente y la flota en lugar de los del cuerpo', () => {",
               "  pm.response.to.have.status(201);",
               "  const datos = pm.response.json();",
               "  const vigente = JSON.parse(pm.collectionVariables.get('configuracion'));",
-              "  pm.expect(datos.parametros).to.eql({ vehiculos: datos.flota.length, dias_habiles: vigente.dias_habiles, capacidad_camion: null, hormigas: vigente.aco.hormigas, iteraciones: vigente.aco.iteraciones, semilla: vigente.aco.semilla });",
+              "  pm.expect(datos.parametros).to.eql({ vehiculos: datos.flota.length, dias_habiles: vigente.dias_habiles, capacidad_camion: null, hormigas: vigente.aco.hormigas, iteraciones: vigente.aco.iteraciones, semilla: vigente.aco.semilla, hora_inicio_visita: vigente.hora_inicio_visita, hora_fin_visita: vigente.hora_fin_visita });",
               "  datos.rutas.forEach(r => pm.expect(r.carga).to.be.at.most(datos.flota[r.vehiculo - 1].capacidad_kits));",
               "  datos.pendientes.forEach(p => pm.expect(p.kits_pendientes).to.be.above(0));",
               "});"
@@ -140,10 +143,11 @@
               "  pm.expect(datos.vias).to.be.an('array');",
               "  datos.vias.forEach((via) => pm.expect(via).to.have.all.keys('id', 'descripcion', 'estado'));",
               "});",
-              "pm.test('incluye la carga de cada ruta, los kits de cada parada y los pendientes por AMIE', () => {",
+              "pm.test('incluye la carga y la salida de cada ruta, los kits de cada parada y los pendientes por AMIE', () => {",
               "  const datos = pm.response.json();",
               "  datos.rutas.forEach((ruta) => {",
               "    pm.expect(ruta).to.have.property('carga');",
+              "    pm.expect(ruta).to.have.property('salida');",
               "    ruta.paradas.forEach((parada) => pm.expect(parada).to.have.property('kits'));",
               "  });",
               "  datos.pendientes.forEach((p) => pm.expect(p).to.have.all.keys('amie', 'nombre', 'kits_pendientes'));",
@@ -278,8 +282,79 @@
               "pm.test('200 con la configuración y los días fijados', () => {",
               "  pm.response.to.have.status(200);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion');",
+              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita');",
               "  pm.expect(datos.dias_habiles).to.eql(15);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cambiar el horario de visita (especialista TI)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "description": "Acepta cualquier combinación de dias_habiles, hora_inicio_visita y hora_fin_visita (HH:MM), con al menos una. Requiere una sesión de especialista TI.",
+        "body": { "mode": "raw", "raw": "{\n  \"hora_inicio_visita\": \"07:30\",\n  \"hora_fin_visita\": \"16:00\"\n}" },
+        "url": "{{baseUrl}}/api/ruteo/configuracion/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con el horario fijado y los días sin cambiar', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const datos = pm.response.json();",
+              "  pm.expect([datos.hora_inicio_visita, datos.hora_fin_visita, datos.dias_habiles]).to.eql(['07:30', '16:00', 15]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Hora con formato inválido (400; especialista TI)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"hora_inicio_visita\": \"7:30\"\n}" },
+        "url": "{{baseUrl}}/api/ruteo/configuracion/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 con el mensaje exacto en hora_inicio_visita', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json()).to.eql({ hora_inicio_visita: ['Usa el formato HH:MM.'] });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Horario con el inicio después del fin (400; especialista TI)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"hora_inicio_visita\": \"16:00\",\n  \"hora_fin_visita\": \"07:30\"\n}" },
+        "url": "{{baseUrl}}/api/ruteo/configuracion/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 con el mensaje exacto en hora_fin_visita', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json()).to.eql({ hora_fin_visita: ['El fin del horario debe ser posterior al inicio.'] });",
               "});"
             ]
           }
@@ -348,7 +423,8 @@
               "pm.test('200 con los cuatro algoritmos ordenados por distancia media y la estadística', () => {",
               "  pm.response.to.have.status(200);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos).to.include.all.keys('deposito', 'algoritmos', 'estadistica');",
+              "  pm.expect(datos).to.include.all.keys('hora_inicio_visita', 'hora_fin_visita', 'deposito', 'algoritmos', 'estadistica');",
+              "  datos.algoritmos.forEach(a => a.rutas.forEach(r => pm.expect(r).to.have.property('salida')));",
               "  const medias = datos.algoritmos.map(a => a.distancia_media_km);",
               "  pm.expect(datos.algoritmos.map(a => a.algoritmo).sort()).to.eql(['aco', 'clarke_wright', 'gwo', 'ortools']);",
               "  pm.expect(medias).to.eql([...medias].sort((a, b) => a - b));",
@@ -452,7 +528,7 @@
               "pm.test('200 con la configuración vigente que apunta a la comparación y semilla 0', () => {",
               "  pm.response.to.have.status(200);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion');",
+              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita');",
               "  pm.expect(datos.comparacion).to.eql(Number(pm.collectionVariables.get('comparacionId')));",
               "  pm.expect(datos.aco.semilla).to.eql(0);",
               "});"

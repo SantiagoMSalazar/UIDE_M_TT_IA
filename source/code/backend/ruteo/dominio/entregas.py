@@ -1,7 +1,7 @@
 """Entregas por capacidad de la flota: divide las escuelas que no caben y programa las rutas por vehículo y día con sus pendientes."""
 from dataclasses import dataclass
 
-from ruteo.dominio.evaluacion import distancia_ruta_m, fines_de_servicio_s, planificar_cronograma
+from ruteo.dominio.evaluacion import distancia_ruta_m, fines_de_servicio_s, planificar_cronograma, salida_ruta_s
 from ruteo.dominio.modelo import Escuela, Instancia, Ruta
 
 
@@ -20,6 +20,7 @@ class RutaPlanificada:
     distancia_m: float
     carga: int
     entregas: tuple[Entrega, ...]
+    salida_s: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +61,7 @@ def en_ventana_pct(programacion: Programacion, hora_limite_s: int) -> float:
 
 
 def programar(instancia: Instancia, rutas: tuple[Ruta, ...]) -> Programacion:
-    """Da a cada ruta un vehículo y un día con `planificar_cronograma` y las numera por día y vehículo; lo que no entra queda pendiente por escuela si le faltan kits."""
+    """Da a cada ruta un vehículo y un día con `planificar_cronograma`, su hora de salida y las numera por día y vehículo; lo que no entra queda pendiente por escuela si le faltan kits."""
     cargas = [sum(instancia.kits[nodo - 1] for nodo in ruta) for ruta in rutas]
     cronograma = planificar_cronograma(len(rutas), instancia.escenario, cargas)
     programadas = tuple(
@@ -70,6 +71,7 @@ def programar(instancia: Instancia, rutas: tuple[Ruta, ...]) -> Programacion:
                 Entrega(instancia.escuelas[nodo - 1], instancia.kits[nodo - 1], fin)
                 for nodo, fin in zip(ruta, fines_de_servicio_s(instancia, ruta))
             ),
+            salida_ruta_s(instancia, ruta),
         )
         for numero, asignacion in enumerate(cronograma, start=1)
         for ruta in (rutas[asignacion.ruta - 1],)

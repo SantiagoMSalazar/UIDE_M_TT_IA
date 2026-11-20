@@ -318,6 +318,7 @@ body {
   margin-top: 16px;
 }
 
+.panel-rutas__salida,
 .panel-rutas__carga {
   margin: 0 0 8px;
   font-size: 13px;
@@ -1717,17 +1718,18 @@ app-pagina-comparacion .panel-flotante {
   color: var(--gm-ink-2);
 }
 
-.configuracion-vigente__dias {
+.configuracion-vigente__campos {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: start;
 }
 
-.configuracion-vigente__dias .campo {
+.configuracion-vigente__campos .campo {
   width: 160px;
 }
 
-.configuracion-vigente__dias .boton-contorno {
+.configuracion-vigente__campos .boton-contorno {
   height: 40px;
   margin-top: 18px;
 }

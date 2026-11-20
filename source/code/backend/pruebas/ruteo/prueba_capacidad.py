@@ -94,8 +94,8 @@ def prueba_programa_una_ruta_por_vehiculo_y_dia_y_deja_pendiente_lo_que_no_cabe(
 
     assert programacion == Programacion(
         (
-            RutaPlanificada(1, 1, 1, 10000.0, 12, (Entrega(a, 12, 27000.0),)),
-            RutaPlanificada(2, 2, 1, 15000.0, 9, (Entrega(b, 2, 27000.0), Entrega(c, 7, 28800.0))),
+            RutaPlanificada(1, 1, 1, 10000.0, 12, (Entrega(a, 12, 28200.0),), 26400.0),
+            RutaPlanificada(2, 2, 1, 15000.0, 9, (Entrega(b, 2, 28200.0), Entrega(c, 7, 30000.0)), 26400.0),
         ),
         (Pendiente(a, 8),),
     )
@@ -110,7 +110,7 @@ def prueba_suma_los_pendientes_por_escuela_ordenados_por_amie_y_queda_vacio_si_t
     escasa = programar(instancia, ((4,), (3,), (1,), (2,)))
     holgada = programar(replace(instancia, escenario=Escenario(vehiculos=2, dias_habiles=2, capacidad_camion=12)), ((4,), (3,), (1,), (2,)))
 
-    assert [ruta.entregas for ruta in escasa.rutas] == [(Entrega(c, 12, 27000.0),)]
+    assert [ruta.entregas for ruta in escasa.rutas] == [(Entrega(c, 12, 28200.0),)]
     assert escasa.pendientes == (Pendiente(a, 24), Pendiente(b, 2))
     assert [(ruta.numero, ruta.dia, ruta.vehiculo) for ruta in holgada.rutas] == [(1, 1, 1), (2, 1, 2), (3, 2, 1), (4, 2, 2)]
     assert holgada.pendientes == ()
@@ -123,5 +123,5 @@ def prueba_una_escuela_sin_kits_en_una_ruta_que_no_cabe_no_queda_pendiente() -> 
 
     programacion = programar(dividir_entregas(original), ((3,), (1, 2)))
 
-    assert [ruta.entregas for ruta in programacion.rutas] == [(Entrega(c, 7, 27000.0),)]
+    assert [ruta.entregas for ruta in programacion.rutas] == [(Entrega(c, 7, 28200.0),)]
     assert programacion.pendientes == (Pendiente(b, 2),)

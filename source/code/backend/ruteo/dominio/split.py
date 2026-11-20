@@ -29,16 +29,20 @@ def _partir(
     permutaciones: np.ndarray, distancias: np.ndarray, tiempos: np.ndarray, cargas: np.ndarray, escenario: Escenario,
     patron: tuple[int, ...],
 ) -> list[tuple[tuple[Ruta, ...], tuple[int, ...], float]]:
-    """Camino mínimo por permutación con un estado por turno del ciclo `patron`; con más de un turno, cada turno usado cuesta más que cualquier distancia."""
+    """Camino mínimo por permutación con un estado por turno del ciclo `patron`; con más de un turno, cada turno usado cuesta más que cualquier distancia.
+
+    Cada tramo sale más tarde si llegaría a su primera escuela antes del inicio de las visitas; las demás se acumulan sin esperas.
+    """
     lobos, m = permutaciones.shape
     p, castigo = len(patron), 2 * (m + 1) * float(np.max(distancias, initial=0.0)) + 1
     por_ruta = castigo if p > 1 else 0.0
     extendidas = np.hstack([permutaciones, np.zeros((lobos, m), dtype=int)])
     previo, hora, recorrido = np.zeros_like(permutaciones), np.full((lobos, m), float(escenario.hora_salida_s)), np.zeros((lobos, m))
     carga, tramos = np.zeros((lobos, m)), []
+    primer_fin = escenario.hora_inicio_visita_s + escenario.tiempo_servicio_s
     for largo in range(m):
         nodo = extendidas[:, largo : largo + m]
-        hora = hora + (tiempos[previo, nodo] + escenario.tiempo_servicio_s)
+        hora = np.maximum(hora + (tiempos[previo, nodo] + escenario.tiempo_servicio_s), primer_fin)
         recorrido = recorrido + distancias[previo, nodo]
         carga = carga + cargas[nodo]
         a_tiempo = (np.arange(m) + largo < m) & (hora <= escenario.hora_limite_servicio_s)

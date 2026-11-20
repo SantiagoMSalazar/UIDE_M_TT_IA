@@ -9,7 +9,7 @@ import { RepositorioConfiguracion } from '../../../aplicacion/repositorio-config
 import { RepositorioSesion } from '../../../aplicacion/repositorio-sesion';
 import { ServicioSesion } from '../../../aplicacion/servicio-sesion';
 import { CapaMapa, ClaveAlgoritmo, Comparacion, ResumenComparacion } from '../../../dominio/comparacion';
-import { Configuracion } from '../../../dominio/configuracion';
+import { Configuracion, DatosConfiguracion } from '../../../dominio/configuracion';
 import { GeometriaRuta } from '../../../dominio/ejecucion';
 import { Usuario } from '../../../dominio/sesion';
 import { MapaComparacion } from '../../organismos/mapa-comparacion/mapa-comparacion';
@@ -25,11 +25,13 @@ const especialista: Usuario = { identificador: 'ti@educacion.gob.ec', nombre: 'A
 
 const configuracion: Configuracion = {
   dias_habiles: 15,
+  hora_inicio_visita: '07:30',
+  hora_fin_visita: '16:00',
   aco: { hormigas: 20, iteraciones: 150, alfa: 1, beta: 4, rho: 0.05, p_mejor: 0.05, semilla: 0 },
   comparacion: null,
 };
 
-const publicada: Configuracion = { dias_habiles: 15, aco: comparacionEjemplo.aco, comparacion: 3 };
+const publicada: Configuracion = { ...configuracion, aco: comparacionEjemplo.aco, comparacion: 3 };
 
 const vieja: ResumenComparacion = { ...resumenComparacion, id: 1, creada: '2026-11-01T15:30:00+00:00', corridas: 30 };
 
@@ -40,7 +42,7 @@ interface Repositorios {
   publicar: (id: number) => Observable<Configuracion>;
   urlCsv: (id: number) => string;
   obtenerConfiguracion: () => Observable<Configuracion>;
-  fijarDiasHabiles: (dias: number) => Observable<Configuracion>;
+  actualizarConfiguracion: (datos: Partial<DatosConfiguracion>) => Observable<Configuracion>;
 }
 
 /** Renderiza la página del especialista con los repositorios indicados. */
@@ -54,7 +56,7 @@ async function renderizar(repositorios: Partial<Repositorios> = {}) {
     publicar: vi.fn(() => of(publicada)),
     urlCsv: vi.fn((id: number) => `/api/ruteo/comparaciones/${id}/csv/`),
     obtenerConfiguracion: vi.fn(() => of(configuracion)),
-    fijarDiasHabiles: vi.fn((dias: number) => of({ ...configuracion, dias_habiles: dias })),
+    actualizarConfiguracion: vi.fn((datos: Partial<DatosConfiguracion>) => of({ ...configuracion, ...datos })),
     ...repositorios,
   };
   TestBed.configureTestingModule({
@@ -64,7 +66,7 @@ async function renderizar(repositorios: Partial<Repositorios> = {}) {
       { provide: RepositorioComparaciones, useValue: completo },
       {
         provide: RepositorioConfiguracion,
-        useValue: { obtener: completo.obtenerConfiguracion, fijarDiasHabiles: completo.fijarDiasHabiles },
+        useValue: { obtener: completo.obtenerConfiguracion, actualizar: completo.actualizarConfiguracion },
       },
       { provide: RepositorioSesion, useValue: { consultar: () => of(especialista), salir: () => of(undefined) } },
     ],
@@ -89,6 +91,19 @@ function textos(pagina: HTMLElement, selector: string): string[] {
 /** Botón de la página cuyo texto es el indicado. */
 function boton(pagina: HTMLElement, texto: string): HTMLButtonElement {
   return [...pagina.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.trim() === texto)!;
+}
+
+/** Escribe el valor en el campo de nombre indicado, como lo haría el usuario. */
+function escribir(pagina: HTMLElement, nombre: string, valor: string): HTMLInputElement {
+  const campo = pagina.querySelector<HTMLInputElement>(`input[name="${nombre}"]`)!;
+  campo.value = valor;
+  campo.dispatchEvent(new Event('input'));
+  return campo;
+}
+
+/** Error que se muestra junto al campo de nombre indicado, o null si no tiene. */
+function errorDeCampo(pagina: HTMLElement, nombre: string): string | null {
+  return pagina.querySelector(`input[name="${nombre}"]`)!.closest('.campo')!.querySelector('.campo__error')?.textContent?.trim() ?? null;
 }
 
 /** Elige una opción de un selector y espera a que la vista se actualice. */
@@ -240,6 +255,13 @@ describe('PaginaComparacion', () => {
     const { pagina } = await renderizar();
     expect(textos(pagina, '.configuracion-vigente h2')).toEqual(['Configuración vigente']);
     expect(pagina.querySelector<HTMLInputElement>('input[name="dias_habiles"]')!.value).toBe('15');
+    expect(pagina.querySelector<HTMLInputElement>('input[name="hora_inicio_visita"]')!.value).toBe('07:30');
+    expect(pagina.querySelector<HTMLInputElement>('input[name="hora_fin_visita"]')!.value).toBe('16:00');
+    expect(textos(pagina, '.configuracion-vigente .campo__etiqueta')).toEqual([
+      'Días hábiles del ciclo',
+      'Inicio del horario de visita',
+      'Fin del horario de visita',
+    ]);
     expect(textos(pagina, '.configuracion-vigente__aco')).toEqual(['Hormigas 20 Iteraciones 150 α 1 β 4 ρ 0,05 p_mejor 0,05']);
     expect(pagina.querySelectorAll('.configuracion-vigente__aco input').length).toBe(0);
   });
@@ -250,18 +272,68 @@ describe('PaginaComparacion', () => {
       .fn()
       .mockReturnValueOnce(throwError(() => ({ mensaje: 'Revisa los campos marcados.', campos: { dias_habiles: mensaje } })))
       .mockReturnValueOnce(of({ ...configuracion, dias_habiles: 20 }));
-    const { fixture, pagina } = await renderizar({ fijarDiasHabiles: fijar });
-    const campo = pagina.querySelector<HTMLInputElement>('input[name="dias_habiles"]')!;
-    campo.value = '61';
-    campo.dispatchEvent(new Event('input'));
+    const { fixture, pagina } = await renderizar({ actualizarConfiguracion: fijar });
+    const campo = escribir(pagina, 'dias_habiles', '61');
     await (boton(pagina, 'Guardar').click(), fixture.whenStable());
-    expect(fijar).toHaveBeenCalledWith(61);
+    expect(fijar).toHaveBeenCalledWith({ dias_habiles: 61, hora_inicio_visita: '07:30', hora_fin_visita: '16:00' });
     expect(textos(pagina, '.configuracion-vigente .campo__error')).toEqual([mensaje]);
-    campo.value = '20';
-    campo.dispatchEvent(new Event('input'));
+    expect(errorDeCampo(pagina, 'dias_habiles')).toBe(mensaje);
+    escribir(pagina, 'dias_habiles', '20');
     await (boton(pagina, 'Guardar').click(), fixture.whenStable());
-    expect(fijar).toHaveBeenLastCalledWith(20);
+    expect(fijar).toHaveBeenLastCalledWith({ dias_habiles: 20, hora_inicio_visita: '07:30', hora_fin_visita: '16:00' });
     expect(pagina.querySelector('.configuracion-vigente .campo__error')).toBeNull();
     expect(campo.value).toBe('20');
+  });
+
+  it('fija el horario de visita junto a los días hábiles y muestra la configuración que queda', async () => {
+    const { fixture, pagina, repositorio } = await renderizar();
+    escribir(pagina, 'hora_inicio_visita', '08:00');
+    escribir(pagina, 'hora_fin_visita', '15:30');
+    await (boton(pagina, 'Guardar').click(), fixture.whenStable());
+    expect(repositorio.actualizarConfiguracion).toHaveBeenCalledWith({
+      dias_habiles: 15,
+      hora_inicio_visita: '08:00',
+      hora_fin_visita: '15:30',
+    });
+    expect(pagina.querySelector<HTMLInputElement>('input[name="hora_inicio_visita"]')!.value).toBe('08:00');
+    expect(pagina.querySelector<HTMLInputElement>('input[name="hora_fin_visita"]')!.value).toBe('15:30');
+    expect(pagina.querySelector('.configuracion-vigente .campo__error')).toBeNull();
+  });
+
+  it('muestra cada error 400 del horario junto a su campo, tal como lo devuelve el backend', async () => {
+    const fijar = vi
+      .fn()
+      .mockReturnValueOnce(
+        throwError(() => ({
+          mensaje: 'Revisa los campos marcados.',
+          campos: { hora_fin_visita: 'El fin del horario debe ser posterior al inicio.' },
+        })),
+      )
+      .mockReturnValueOnce(
+        throwError(() => ({ mensaje: 'Revisa los campos marcados.', campos: { hora_inicio_visita: 'Usa el formato HH:MM.' } })),
+      );
+    const { fixture, pagina } = await renderizar({ actualizarConfiguracion: fijar });
+    escribir(pagina, 'hora_inicio_visita', '16:00');
+    escribir(pagina, 'hora_fin_visita', '07:30');
+    await (boton(pagina, 'Guardar').click(), fixture.whenStable());
+    expect(fijar).toHaveBeenCalledWith({ dias_habiles: 15, hora_inicio_visita: '16:00', hora_fin_visita: '07:30' });
+    expect(errorDeCampo(pagina, 'hora_fin_visita')).toBe('El fin del horario debe ser posterior al inicio.');
+    expect(errorDeCampo(pagina, 'hora_inicio_visita')).toBeNull();
+    expect(errorDeCampo(pagina, 'dias_habiles')).toBeNull();
+    await (boton(pagina, 'Guardar').click(), fixture.whenStable());
+    expect(errorDeCampo(pagina, 'hora_inicio_visita')).toBe('Usa el formato HH:MM.');
+    expect(errorDeCampo(pagina, 'hora_fin_visita')).toBeNull();
+    expect(textos(pagina, '.configuracion-vigente .campo__error')).toEqual(['Usa el formato HH:MM.']);
+  });
+
+  it('muestra bajo los días hábiles el motivo de un rechazo sin campos', async () => {
+    const { fixture, pagina } = await renderizar({
+      actualizarConfiguracion: vi.fn(() =>
+        throwError(() => ({ mensaje: 'Tu perfil no tiene acceso a esta sección.', campos: {} })),
+      ),
+    });
+    await (boton(pagina, 'Guardar').click(), fixture.whenStable());
+    expect(errorDeCampo(pagina, 'dias_habiles')).toBe('Tu perfil no tiene acceso a esta sección.');
+    expect(textos(pagina, '.configuracion-vigente .campo__error')).toEqual(['Tu perfil no tiene acceso a esta sección.']);
   });
 });

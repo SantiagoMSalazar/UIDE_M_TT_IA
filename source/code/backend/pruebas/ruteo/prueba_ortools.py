@@ -46,7 +46,7 @@ def prueba_la_dimension_de_carga_cuenta_kits_y_no_escuelas() -> None:
 
 def prueba_hora_limite_corta_las_rutas_aunque_la_capacidad_lo_permita() -> None:
     """Si el tiempo solo alcanza para dos escuelas, ninguna ruta tiene más aunque quepan más kits."""
-    escenario = Escenario(tiempo_servicio_s=3600, hora_limite_servicio_s=7 * 3600 + 2 * 3600 + 1800)
+    escenario = Escenario(tiempo_servicio_s=3600, hora_inicio_visita_s=0, hora_limite_servicio_s=7 * 3600 + 2 * 3600 + 1800)
     instancia = crear_instancia(10, escenario)
 
     rutas = resolvedor.resolver(instancia)

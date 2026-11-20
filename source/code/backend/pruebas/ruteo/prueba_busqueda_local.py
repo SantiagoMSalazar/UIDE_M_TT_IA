@@ -47,8 +47,8 @@ def prueba_relocate_que_excede_la_capacidad_se_rechaza_y_en_el_borde_se_acepta()
 
 def prueba_hora_limite_se_respeta_sin_contar_el_regreso() -> None:
     """Unir 1 y 2 termina el servicio a salida + 4400 s: se acepta en el límite y se rechaza un segundo antes."""
-    en_limite = Escenario(hora_limite_servicio_s=SALIDA + 4400, tiempo_servicio_s=1200)
-    antes = Escenario(hora_limite_servicio_s=SALIDA + 4399, tiempo_servicio_s=1200)
+    en_limite = Escenario(hora_inicio_visita_s=0, hora_limite_servicio_s=SALIDA + 4400, tiempo_servicio_s=1200)
+    antes = Escenario(hora_inicio_visita_s=0, hora_limite_servicio_s=SALIDA + 4399, tiempo_servicio_s=1200)
 
     assert mejorar_en_linea([10, 20], ((1,), (2,)), en_limite) == ((1, 2),)
     assert mejorar_en_linea([10, 20], ((1,), (2,)), antes) == ((1,), (2,))

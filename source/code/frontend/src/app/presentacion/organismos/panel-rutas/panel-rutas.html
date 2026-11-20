@@ -14,6 +14,9 @@
     @if (vehiculo(); as vehiculo) {
       <p class="panel-rutas__vehiculo">{{ vehiculo }}</p>
     }
+    @if (ruta.salida; as salida) {
+      <p class="panel-rutas__salida">Sale {{ salida }}</p>
+    }
     @if (ruta.carga !== null) {
       <p class="panel-rutas__carga">Carga: {{ formatear(ruta.carga) }} kits</p>
     }

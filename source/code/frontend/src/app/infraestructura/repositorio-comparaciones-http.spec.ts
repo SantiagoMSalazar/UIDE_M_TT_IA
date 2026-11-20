@@ -11,6 +11,8 @@ const URL = '/api/ruteo/comparaciones/';
 
 const configuracion: Configuracion = {
   dias_habiles: 10,
+  hora_inicio_visita: '07:30',
+  hora_fin_visita: '16:00',
   aco: { hormigas: 30, iteraciones: 200, alfa: 1, beta: 3, rho: 0.1, p_mejor: 0.05, semilla: 0 },
   comparacion: 3,
 };

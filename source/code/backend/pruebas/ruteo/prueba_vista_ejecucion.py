@@ -113,15 +113,18 @@ def prueba_responde_201_con_id_rutas_cronograma_y_paradas() -> None:
         "hormigas": 2,
         "iteraciones": 3,
         "semilla": 0,
+        "hora_inicio_visita": "07:30",
+        "hora_fin_visita": "16:00",
     }
     assert len(datos["rutas"]) == 1
     ruta = datos["rutas"][0]
     assert (ruta["numero"], ruta["dia"], ruta["vehiculo"], ruta["distancia_km"], ruta["carga"]) == (1, 1, 1, 20.0, 600)
-    assert [parada["fin_servicio"] for parada in ruta["paradas"]] == ["07:30", "08:00", "08:30"]
+    assert ruta["salida"] == "07:20"
+    assert [parada["fin_servicio"] for parada in ruta["paradas"]] == ["07:50", "08:20", "08:50"]
     assert sorted((parada["amie"], parada["kits"]) for parada in ruta["paradas"]) == [
         ("10H00001", 100), ("10H00002", 200), ("10H00003", 300),
     ]
-    assert set(ruta) == {"numero", "dia", "vehiculo", "distancia_km", "carga", "paradas"}
+    assert set(ruta) == {"numero", "dia", "vehiculo", "distancia_km", "carga", "salida", "paradas"}
     assert set(ruta["paradas"][0]) == {"amie", "nombre", "latitud", "longitud", "fin_servicio", "kits"}
     assert datos["pendientes"] == []
     assert datos["flota"] == json_flota((1, 1, 600), (2, 2, 600), (3, 3, 600))
@@ -149,7 +152,9 @@ def prueba_ignora_vehiculos_capacidad_y_maximo_de_escuelas_del_cuerpo_aunque_sea
     respuesta = ejecutar(cuerpo, ejecuciones=ejecuciones, vehiculos=flota((1, 700, True)))
 
     assert respuesta.status_code == 201
-    assert set(respuesta.data["parametros"]) == {"vehiculos", "dias_habiles", "capacidad_camion", "hormigas", "iteraciones", "semilla"}
+    assert set(respuesta.data["parametros"]) == {
+        "vehiculos", "dias_habiles", "capacidad_camion", "hormigas", "iteraciones", "semilla", "hora_inicio_visita", "hora_fin_visita",
+    }
     assert (respuesta.data["parametros"]["vehiculos"], respuesta.data["parametros"]["capacidad_camion"]) == (1, None)
     assert ejecuciones.obtener(1).escenario == Escenario(1, 10, capacidades=(700,))
 
@@ -249,6 +254,36 @@ def prueba_una_ejecucion_anterior_a_la_flota_responde_flota_vacia_y_conserva_sus
     assert datos["parametros"] == {**creada["parametros"], "vehiculos": 2, "capacidad_camion": 300}
 
 
+def prueba_una_ejecucion_anterior_al_horario_responde_horario_y_salidas_null() -> None:
+    """Las ejecuciones guardadas antes del horario de visita responden hora_inicio_visita, hora_fin_visita y la salida de cada ruta null; lo demás no cambia."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+    creada = ejecutar({}, ejecuciones=ejecuciones).data
+    guardada = ejecuciones.obtener(1)
+    ejecuciones.ejecuciones[1] = replace(
+        guardada, con_horario=False, rutas=tuple(replace(ruta, salida_s=None) for ruta in guardada.rutas),
+    )
+
+    datos = consultar(1, ejecuciones).data
+
+    assert datos["parametros"] == {**creada["parametros"], "hora_inicio_visita": None, "hora_fin_visita": None}
+    assert datos["rutas"] == [{**ruta, "salida": None} for ruta in creada["rutas"]]
+
+
+def prueba_usa_el_horario_vigente_y_lo_informa_en_parametros_y_en_la_salida_de_cada_ruta() -> None:
+    """Con el horario vigente 08:00–15:00 y la bodega a las 07:00, la ruta sale a las 07:50, visita desde las 08:00 y la ejecución lo guarda."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+    configuracion = Configuracion(10, ParametrosAco(hormigas=2, iteraciones=3), None, 8 * 3600, 15 * 3600)
+
+    datos = ejecutar({}, ejecuciones=ejecuciones, configuracion=configuracion).data
+
+    assert (datos["parametros"]["hora_inicio_visita"], datos["parametros"]["hora_fin_visita"]) == ("08:00", "15:00")
+    assert [ruta["salida"] for ruta in datos["rutas"]] == ["07:50"]
+    assert [p["fin_servicio"] for p in datos["rutas"][0]["paradas"]] == ["08:20", "08:50", "09:20"]
+    escenario = ejecuciones.obtener(1).escenario
+    assert (escenario.hora_inicio_visita_s, escenario.hora_limite_servicio_s) == (8 * 3600, 15 * 3600)
+    assert consultar(1, ejecuciones).data == datos
+
+
 def prueba_toma_dias_y_aco_de_la_configuracion_vigente_e_ignora_los_del_cuerpo_aunque_sean_invalidos() -> None:
     """dias_habiles, hormigas, iteraciones y semilla del cuerpo no se validan ni se usan: manda la configuración vigente, que la respuesta informa."""
     ejecuciones = RepositorioEjecucionesMemoria()
@@ -260,6 +295,7 @@ def prueba_toma_dias_y_aco_de_la_configuracion_vigente_e_ignora_los_del_cuerpo_a
     assert respuesta.status_code == 201
     assert respuesta.data["parametros"] == {
         "vehiculos": 3, "dias_habiles": 2, "capacidad_camion": None, "hormigas": 3, "iteraciones": 4, "semilla": 0,
+        "hora_inicio_visita": "07:30", "hora_fin_visita": "16:00",
     }
     guardada = ejecuciones.obtener(1)
     assert (guardada.escenario.dias_habiles, guardada.parametros) == (2, aco)
@@ -274,6 +310,7 @@ def prueba_sin_configuracion_guardada_ejecuta_con_15_dias_y_los_parametros_aco_p
     assert respuesta.status_code == 201
     assert respuesta.data["parametros"] == {
         "vehiculos": 3, "dias_habiles": 15, "capacidad_camion": None, "hormigas": 20, "iteraciones": 150, "semilla": 0,
+        "hora_inicio_visita": "07:30", "hora_fin_visita": "16:00",
     }
     assert ejecuciones.obtener(1).parametros == ParametrosAco()
 
@@ -404,7 +441,7 @@ def prueba_post_sale_de_la_principal_o_de_la_bodega_indicada_a_su_hora() -> None
         "id": 2, "nombre": "Bodega Otavalo", "latitud": OTAVALO.latitud, "longitud": OTAVALO.longitud, "hora_salida": "06:00",
     }
     assert fuente.puntos[0] == OTAVALO
-    assert [p["fin_servicio"] for p in indicada.data["rutas"][0]["paradas"]] == ["06:30", "07:00", "07:30"]
+    assert [p["fin_servicio"] for p in indicada.data["rutas"][0]["paradas"]] == ["07:50", "08:20", "08:50"]
     assert ejecuciones.obtener(2).usuario_id == 1
 
 

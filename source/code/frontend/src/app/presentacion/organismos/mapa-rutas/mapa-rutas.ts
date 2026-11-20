@@ -1,6 +1,6 @@
 import { Component, DestroyRef, ElementRef, afterRenderEffect, inject, input, viewChild } from '@angular/core';
 import * as L from 'leaflet';
-import { GeometriaRuta, Parada, Ruta, colorVehiculo, puntoBodega } from '../../../dominio/ejecucion';
+import { GeometriaRuta, Parada, Ruta, colorVehiculo, puntoBodega, textoRuta } from '../../../dominio/ejecucion';
 import { BodegaEjecucion } from '../../../dominio/bodega';
 import { Corredor, claseEstadoVia } from '../../../dominio/via';
 
@@ -105,7 +105,9 @@ export class MapaRutas {
         color,
         weight: elegida ? 7 : 4,
         opacity: atenuada ? 0.25 : 0.9,
-      }).addTo(this.capas);
+      })
+        .bindTooltip(texto(textoRuta(ruta)), { sticky: true })
+        .addTo(this.capas);
       ruta.paradas.forEach((parada, indice) => marcadorParada(parada, indice + 1, color, atenuada).addTo(this.capas));
       if (elegida) linea.bringToFront();
       if (!atenuada) encuadre.extend(linea.getBounds());

@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from ruteo.aplicacion.comparar_algoritmos import NOMBRES, contrastes_aco, friedman, mann_whitney, resumir_algoritmos
 from ruteo.aplicacion.puertos import Comparacion, ResumenComparacion
-from ruteo.presentacion.serializadores import serializar_aco, serializar_rutas
+from ruteo.presentacion.serializadores import hora, serializar_aco, serializar_rutas
 
 COLUMNAS_CSV = ("algoritmo", "semilla", "distancia_km", "rutas", "dias", "factible", "segundos", "ventana_pct")
 ALGORITMO_INVALIDO = "Elige aco, gwo, clarke_wright u ortools."
@@ -49,13 +49,16 @@ def serializar_resumen(resumen: ResumenComparacion, publicada: int | None) -> di
 
 
 def serializar_comparacion(comparacion: Comparacion, publicada: int | None) -> dict:
-    """Convierte la comparación en JSON: su resumen, el depósito, cada algoritmo por distancia media con corridas y rutas de su mejor corrida, y Friedman, Wilcoxon y Mann-Whitney."""
+    """Convierte la comparación en JSON: su resumen, el horario de visita HH:MM (null en las guardadas antes), el depósito, cada algoritmo por distancia media con corridas y rutas de su mejor corrida, y Friedman, Wilcoxon y Mann-Whitney."""
     resumen = ResumenComparacion(
         comparacion.id, comparacion.creada, len(comparacion.aco), comparacion.instituciones, comparacion.escenario,
         comparacion.parametros,
     )
     prueba_friedman, prueba_mann_whitney = friedman(comparacion), mann_whitney(comparacion.aco, comparacion.gwo)
+    escenario, horario = comparacion.escenario, comparacion.con_horario
     return serializar_resumen(resumen, publicada) | {
+        "hora_inicio_visita": hora(escenario.hora_inicio_visita_s) if horario else None,
+        "hora_fin_visita": hora(escenario.hora_limite_servicio_s) if horario else None,
         "deposito": {"latitud": comparacion.deposito.latitud, "longitud": comparacion.deposito.longitud},
         "algoritmos": [
             {

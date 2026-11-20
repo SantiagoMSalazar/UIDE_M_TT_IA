@@ -55,9 +55,9 @@
   @if (configuracion(); as configuracion) {
     <app-configuracion-vigente
       [configuracion]="configuracion"
-      [error]="errorDias()"
-      [guardando]="guardandoDias()"
-      (guardar)="fijarDias($event)"
+      [errores]="erroresConfiguracion()"
+      [guardando]="guardandoConfiguracion()"
+      (guardar)="fijarConfiguracion($event)"
     />
   }
 </app-plantilla-mapa>
