@@ -20,10 +20,21 @@
     @if (ruta.carga !== null) {
       <p class="panel-rutas__carga">Carga: {{ formatear(ruta.carga) }} kits</p>
     }
+    @if (cicloAnterior()) {
+      <p class="panel-rutas__ciclo-anterior">Ejecución de un ciclo anterior: sus entregas quedan como historial.</p>
+    }
     <ol class="panel-rutas__paradas">
       @for (parada of ruta.paradas; track parada.amie; let orden = $index) {
         <li>
-          <app-fila-parada [parada]="parada" [orden]="orden + 1" [color]="colorVehiculo(ruta.vehiculo)" />
+          <app-fila-parada
+            [parada]="parada"
+            [orden]="orden + 1"
+            [color]="colorVehiculo(ruta.vehiculo)"
+            [avance]="avanceDe(parada.amie)"
+            [editable]="editable()"
+            [error]="errorDe(ruta.numero, orden + 1)"
+            (entregar)="entregar.emit({ numero: ruta.numero, orden: orden + 1, kits: $event })"
+          />
         </li>
       }
     </ol>

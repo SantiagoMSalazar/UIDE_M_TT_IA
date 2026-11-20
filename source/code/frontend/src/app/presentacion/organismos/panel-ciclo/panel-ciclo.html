@@ -1,0 +1,15 @@
+<section class="panel-ciclo">
+  <p class="panel-ciclo__avance">{{ avance() }}</p>
+  @if (confirmando()) {
+    <div class="panel-ciclo__confirmacion" role="alert">
+      <span>¿Iniciar un nuevo ciclo? La demanda vuelve a ser completa y las entregas registradas quedan como historial.</span>
+      <button type="button" class="enlace" (click)="pedirConfirmacion(false)">Cancelar</button>
+      <button type="button" class="enlace enlace--peligro" (click)="confirmar()">Sí, iniciar</button>
+    </div>
+  } @else {
+    <button type="button" class="enlace" (click)="pedirConfirmacion(true)">Iniciar nuevo ciclo</button>
+  }
+  @if (error(); as mensaje) {
+    <span class="campo__error">{{ mensaje }}</span>
+  }
+</section>

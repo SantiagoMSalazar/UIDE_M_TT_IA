@@ -1769,3 +1769,46 @@ app-pagina-comparacion .panel-flotante {
   font-size: 14px;
   font-weight: 600;
 }
+
+.formulario-ejecucion__por-planificar,
+.panel-ciclo__avance,
+.panel-rutas__ciclo-anterior {
+  margin: 0;
+  font-size: 13px;
+  color: var(--gm-ink-2);
+}
+
+.panel-ciclo {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  margin-bottom: 16px;
+}
+
+.panel-ciclo__confirmacion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--gm-red);
+  background: var(--gm-red-soft);
+}
+
+.panel-rutas__ciclo-anterior {
+  margin-bottom: 8px;
+}
+
+.fila-parada__entrega {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.fila-parada__entrega .campo__entrada {
+  width: 120px;
+  height: 32px;
+}

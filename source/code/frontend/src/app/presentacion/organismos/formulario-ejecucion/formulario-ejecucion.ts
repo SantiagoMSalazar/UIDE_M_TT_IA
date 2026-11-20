@@ -16,6 +16,7 @@ export class FormularioEjecucion {
   readonly bodegas = input<Bodega[]>([]);
   readonly vehiculos = input<Vehiculo[] | null>(null);
   readonly diasHabiles = input<number | null>(null);
+  readonly porPlanificar = input<string | null>(null);
   readonly ejecutar = output<SolicitudEjecucion>();
   protected readonly sinFlota = MENSAJE_SIN_FLOTA;
   protected readonly hayFlota = computed(() => disponibles(this.vehiculos() ?? []).length > 0);
