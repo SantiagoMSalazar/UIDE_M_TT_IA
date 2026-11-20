@@ -8,6 +8,7 @@ import httpx
 from django.conf import settings
 
 from ruteo.aplicacion.bodegas import GestionarBodegas
+from ruteo.aplicacion.ciclo import GestionarCiclo
 from ruteo.aplicacion.comparaciones import ConsultarComparaciones
 from ruteo.aplicacion.comparar_algoritmos import CompararAlgoritmos
 from ruteo.aplicacion.configuracion import GestionarConfiguracion
@@ -27,6 +28,7 @@ from ruteo.infraestructura.fuente_geometria_osrm import FuenteGeometriaOsrm
 from ruteo.infraestructura.fuente_matriz_osrm import FuenteMatrizOsrm
 from ruteo.infraestructura.red_vial_osrm import RedVialOsrm
 from ruteo.infraestructura.repositorio_bodegas import RepositorioBodegasPostgres
+from ruteo.infraestructura.repositorio_ciclos import RepositorioCiclosPostgres
 from ruteo.infraestructura.repositorio_comparaciones import RepositorioComparacionesPostgres
 from ruteo.infraestructura.repositorio_configuracion import RepositorioConfiguracionPostgres
 from ruteo.infraestructura.repositorio_ejecuciones import RepositorioEjecucionesPostgres
@@ -89,11 +91,17 @@ def deposito() -> Punto:
 
 
 def construir_ejecutar_ruteo() -> EjecutarRuteo:
-    """Arma el caso de uso de ruteo con PostgreSQL, OSRM, el guardado de ejecuciones y el depósito configurado."""
+    """Arma el caso de uso de ruteo con PostgreSQL, OSRM, el guardado de ejecuciones, el depósito configurado, los ciclos de entregas y la consulta al ECU 911 antes de cada ejecución."""
     return EjecutarRuteo(
         construir_repositorio_escuelas(), construir_fuente_matriz(), construir_repositorio_ejecuciones(), deposito(),
-        construir_aplicar_velocidades(),
+        construir_aplicar_velocidades(), RepositorioCiclosPostgres(), construir_consultar_vias(),
     )
+
+
+def construir_gestionar_ciclo() -> GestionarCiclo:
+    """Arma el ciclo de entregas sobre PostgreSQL, con cada cambio en una transacción exclusiva por proveedor."""
+    repositorio = RepositorioCiclosPostgres()
+    return GestionarCiclo(repositorio, construir_repositorio_ejecuciones(), construir_repositorio_escuelas(), repositorio.en_exclusiva)
 
 
 def construir_consultar_demanda() -> ConsultarDemanda:

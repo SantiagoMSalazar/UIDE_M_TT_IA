@@ -19,7 +19,7 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
         self._alias = alias
 
     def guardar(self, ejecucion: Ejecucion) -> int:
-        """Invoca fn_guardar_ejecucion_ruteo_pospuestas con la ejecución, la capacidad, los kits, los pendientes, las pospuestas con sus corredores, el estado de vías, el dueño, la bodega, la flota, el horario de visita, la velocidad segura con su margen y la salida de cada ruta en JSON y devuelve su id."""
+        """Invoca fn_guardar_ejecucion_ruteo_ciclo con la ejecución, su ciclo de entregas, la capacidad, los kits, los pendientes, las pospuestas con sus corredores, el estado de vías, el dueño, la bodega, la flota, el horario de visita, la velocidad segura con su margen y la salida de cada ruta en JSON y devuelve su id."""
         escenario, parametros, bodega = ejecucion.escenario, ejecucion.parametros, ejecucion.bodega
         documento = {
             "vehiculos": escenario.vehiculos,
@@ -54,6 +54,7 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
                 {"amie": p.escuela.amie, "kits": p.kits, "corredores": [c.id_ecu911 for c in p.corredores]}
                 for p in ejecucion.pospuestas
             ],
+            "ciclo_id": ejecucion.ciclo_id,
             "version_velocidades": ejecucion.version_velocidades,
             "vias": [{"id": via.id_ecu911, "estado": via.estado} for via in ejecucion.vias],
             "usuario_id": ejecucion.usuario_id,
@@ -70,23 +71,27 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
             ],
         }
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_guardar_ejecucion_ruteo_pospuestas(%s::jsonb)", [json.dumps(documento)])
+            cursor.execute("SELECT fn_guardar_ejecucion_ruteo_ciclo(%s::jsonb)", [json.dumps(documento)])
             return cursor.fetchone()[0]
 
     def obtener(self, identificador: int) -> Ejecucion | None:
-        """Lee la ejecución con su capacidad, carga, kits, pendientes, pospuestas, estado de vías, dueño, bodega, flota, horario, salidas, velocidad segura y margen con fn_obtener_ejecucion_ruteo_pospuestas (sin capacidad, flota, horario, salidas, velocidad ni pospuestas en las anteriores) o devuelve None si no existe; con flota, el escenario lleva su capacidad por vehículo, con horario, su inicio y su fin, y con velocidad, la velocidad segura y el margen."""
+        """Lee la ejecución con su ciclo de entregas, los kits entregados de cada parada (None sin registro), su capacidad, carga, kits, pendientes, pospuestas, estado de vías, dueño, bodega, flota, horario, salidas, velocidad segura y margen con fn_obtener_ejecucion_ruteo_ciclo (sin capacidad, flota, horario, salidas, velocidad ni pospuestas en las anteriores) o devuelve None si no existe; con flota, el escenario lleva su capacidad por vehículo, con horario, su inicio y su fin, y con velocidad, la velocidad segura y el margen."""
         with connections[self._alias].cursor() as cursor:
-            cursor.execute("SELECT fn_obtener_ejecucion_ruteo_pospuestas(%s)", [identificador])
+            cursor.execute("SELECT fn_obtener_ejecucion_ruteo_ciclo(%s)", [identificador])
             fila = cursor.fetchone()[0]
         if fila is None:
             return None
         d = json.loads(fila)
+        entregas = {(e["numero"], e["orden"]): e["kits"] for e in d["entregas"]}
         rutas = tuple(
             RutaProgramada(
                 r["numero"], r["dia"], r["vehiculo"], r["distancia_m"],
                 tuple(
-                    Parada(Escuela(p["amie"], p["nombre"], Punto(p["latitud"], p["longitud"])), p["fin_servicio_s"], p["kits"])
-                    for p in r["paradas"]
+                    Parada(
+                        Escuela(p["amie"], p["nombre"], Punto(p["latitud"], p["longitud"])), p["fin_servicio_s"], p["kits"],
+                        entregas.get((r["numero"], orden)),
+                    )
+                    for orden, p in enumerate(r["paradas"], start=1)
                 ),
                 r["carga"], r["salida_s"],
             )
@@ -122,5 +127,5 @@ class RepositorioEjecucionesPostgres(RepositorioEjecuciones):
             ParametrosAco(hormigas=d["hormigas"], iteraciones=d["iteraciones"], semilla=d["semilla"]),
             d["factible"], d["distancia_total_m"], d["duracion_s"], tuple(d["incumplimientos"]), rutas, d["id"],
             tuple(ViaEjecucion(v["id"], v["descripcion"], v["estado"]) for v in d["vias"]), d["version_velocidades"],
-            d["usuario_id"], bodega, pendientes, capacidad is not None, flota, con_horario, con_velocidad, pospuestas,
+            d["usuario_id"], bodega, pendientes, capacidad is not None, flota, con_horario, con_velocidad, pospuestas, d["ciclo_id"],
         )
