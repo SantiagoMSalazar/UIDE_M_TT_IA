@@ -130,3 +130,78 @@ Todos los motores usan la misma regla de factibilidad: ACO (construcción, búsq
 ### Consecuencias
 
 Cada ruta tiene menos horas útiles: con la bodega abierta a las 07:00 y una primera escuela a 10 minutos, la jornada efectiva pasa de 07:10–16:00 a 07:30–16:00. Puede haber más rutas para la misma demanda y, con una flota escasa, más kits pendientes. Las ejecuciones y comparaciones guardadas antes de este cambio no se recalculan: conservan los horarios con los que se calcularon.
+
+## D5. Cómo decide el ruteo cuando una vía está cerrada o parcialmente habilitada
+
+- **Fecha:** 2026-11-20
+- **Estado:** adoptada (rama `feat/vias-vecinas`: `EjecutarRuteo` y `armar_instancia` en `source/code/backend/ruteo/aplicacion/ejecutar_ruteo.py`, `filas_velocidades` en `dominio/vias.py`, `tiempos_seguros` en `dominio/tiempos.py` y `escuelas_por_entregar` en `dominio/ciclo.py`)
+- **Decidió:** el equipo del proyecto (G7), a pedido del usuario
+
+### Contexto
+
+Hasta ahora el estado de las vías del ECU 911 solo cubría Imbabura, aunque una ruta puede pasar por una vía de una provincia vecina. Además, las duraciones de OSRM se usaban tal cual (sin tope de velocidad ni margen), una escuela sin acceso por una vía cerrada abortaba toda la ejecución con `409` y nada registraba lo que el proveedor ya había entregado.
+
+El usuario pidió:
+
+- el estado de las vías de las provincias vecinas;
+- que una vía parcial alargue los tiempos;
+- que los viajes vayan a una velocidad segura y con margen para contratiempos;
+- que, con una vía cerrada, se busque otra ruta, y si no hay ninguna, la escuela quede para otro día;
+- que la replanificación del día siguiente no repita lo ya entregado.
+
+### Decisión
+
+Cada `POST /api/ruteo/ejecuciones/` sigue estos pasos:
+
+1. **Refresca el estado de las vías.** Consulta el ECU 911 (espera hasta `ECU911_TIEMPO_ESPERA_SEGUNDOS`, 10 s por defecto) y guarda el estado de los corredores del catálogo. Si el servicio falla, sigue con el último estado guardado. Un estado forzado por el especialista manda sobre el oficial.
+2. **Cobertura.** Se leen las vías de las provincias de `RUTEO_PROVINCIAS_VIAS`: Imbabura, Carchi, Esmeraldas, Pichincha y Sucumbíos. Al 2026-11-20, de las 76 vías de las provincias vecinas se trazaron 64 (`source/BD/datos/corredores_vecinas.json`); las 12 que no se pudieron ubicar quedan en `sin_ubicar`, con su motivo, y no cuentan. Imbabura aporta sus 16 corredores (`corredores_imbabura.json`).
+3. **Demanda del ciclo.** Con el ciclo vigente del proveedor, cada escuela entra con lo que le falta (demanda − kits entregados en sus ejecuciones del ciclo). Las escuelas completas no entran. Si no queda ninguna, la ejecución responde `409` sin calcular.
+4. **Velocidad por estado.** Un corredor `CERRADA` va a 0 km/h. `PARCIALMENTE HABILITADA` y `HABILITADA CON RESTRICCIÓN VEHICULAR` van a `RUTEO_VELOCIDAD_PARCIAL_KMH` (10 km/h por defecto). `HABILITADA` no cambia nada. Si dos corredores comparten un tramo, vale la velocidad menor. Los tramos con sus dos nodos a `RUTEO_RADIO_POBLADO_KM` (1,5 km) o menos de un pueblo del corredor no se tocan: el estado solo afecta la carretera entre pueblos. OSRM recibe esas velocidades con `osrm-customize` y la ejecución espera a que las aplique.
+5. **Matriz de OSRM.** OSRM calcula la ruta más rápida entre la bodega y cada escuela con las velocidades aplicadas, así que rodea las vías cerradas y evita las parciales si hay un camino más rápido.
+6. **Escuelas sin ruta posible.** Si una escuela no tiene ruta de ida o de vuelta con la bodega, se pospone. Va en `pospuestas` con lo que le falta y la lista de corredores cerrados, y la matriz se pide otra vez sin ella. No entra en la planificación, ni como pendiente ni como incumplimiento. Si quedan aisladas todas las escuelas (también cuando la aislada es la bodega), responde `409` con `escuelas_sin_acceso` y `corredores_cerrados` y no guarda nada.
+7. **Tiempo de viaje seguro.** Cada viaje entre dos puntos dura `max(duración OSRM, distancia / velocidad_segura) × (1 + margen / 100)`. Por defecto la velocidad segura es 60 km/h y el margen es 15 %; el especialista TI los cambia en la configuración vigente. Se aplica una sola vez a la matriz, así que lo usan todos los motores. La duración de OSRM ya incluye la lentitud de los tramos parciales, y el tope solo la alarga más si el viaje completo iría más rápido que la velocidad segura.
+8. **Horario de visita (D4).** Cada visita empieza a las 07:30 o después y termina a las 16:00 o antes, con 20 minutos de servicio por escuela. Si hace falta, la ruta sale más tarde de la bodega. Los tiempos más largos del paso 7 pueden dejar fuera de horario escuelas que antes cabían.
+9. **Rutas y cronograma.** Las escuelas que no caben en el vehículo más grande se dividen. ACO arma las rutas y el cronograma programa primero las de mayor carga (D1). Lo que no cabe en los días hábiles queda como pendiente.
+10. **Registro y día siguiente.** El proveedor registra en cada parada los kits que entregó. La próxima ejecución vuelve al paso 1: consulta otra vez las vías, recalcula lo que falta y vuelve a incluir a las pospuestas y a las escuelas con entregas parciales. Con todas las escuelas completas, la ejecución responde `409` hasta que el proveedor pulsa **Iniciar nuevo ciclo**.
+
+```mermaid
+flowchart TD
+    A[POST ejecución] --> B{¿ECU 911 responde en 10 s?}
+    B -- sí --> C[Guarda el estado nuevo]
+    B -- no --> D[Usa el último estado guardado]
+    C --> H{¿Le falta algo a alguna escuela en el ciclo?}
+    D --> H
+    H -- no --> X1[409: inicia un nuevo ciclo]
+    H -- sí --> E[Estado efectivo: forzado o, si no hay, el oficial]
+    E --> F["CERRADA: 0 km/h<br/>PARCIAL o RESTRICCIÓN: RUTEO_VELOCIDAD_PARCIAL_KMH<br/>sin tocar los tramos a 1,5 km de un pueblo"]
+    F --> G[osrm-customize aplica las velocidades]
+    G --> I[Matriz OSRM bodega + escuelas con lo que falta]
+    I --> J{¿Hay escuelas sin ruta con la bodega?}
+    J -- no --> L
+    J -- "todas, o la bodega aislada" --> X2[409 escuelas_sin_acceso, no guarda]
+    J -- algunas --> K[Las pospone y pide la matriz sin ellas]
+    K --> L["Tiempo = max(OSRM, distancia / velocidad segura) × (1 + margen)"]
+    L --> M["Horario 07:30–16:00, 20 min de servicio (D4)"]
+    M --> N["ACO + cronograma por mayor carga (D1)"]
+    N --> O[201: rutas, pendientes y pospuestas]
+    O --> P[El proveedor registra los kits por parada]
+    P --> A
+```
+
+### Alternativas
+
+| Punto | Elegida | Descartada | Por qué |
+|---|---|---|---|
+| Tope de velocidad | Por par de la matriz: `max(duración, distancia / velocidad)` | Por tramo, en el perfil de OSRM | Por par no hay que volver a preparar OSRM (L6). Es una aproximación sobre el viaje completo: un viaje con autopista rápida y caminos lentos puede promediar menos que el tope y no se recorta, aunque algún tramo vaya más rápido |
+| Escuela sin ruta | Posponerla y planificar las demás | `409` que aborta toda la ejecución (antes) | Una vía cerrada no debe dejar sin entrega a las escuelas alcanzables; el usuario eligió dejar las aisladas para otro día |
+| Alcance del ciclo | Por proveedor, con "Iniciar nuevo ciclo" | Ciclo global o por fecha | Cada proveedor descuenta solo lo que entregó él; el usuario lo eligió (L9) |
+
+### Consecuencias y limitaciones conocidas
+
+- Cada pospuesta lista todos los corredores cerrados en ese momento, no solo los que la aíslan, igual que el antiguo `409`.
+- La ejecución lee las entregas del ciclo sin el cerrojo del proveedor. Si se registra una entrega mientras corre, esa ejecución planifica con lo que faltaba antes del registro.
+- 12 de las 76 vías de las provincias vecinas no se pudieron ubicar (`sin_ubicar`), así que su estado no afecta el ruteo.
+- Los extremos marcados "LIMITE" (límite provincial) se cortan en el último poblado: el estado no se aplica entre ese poblado y el límite.
+- OSRM rutea sobre OpenStreetMap, y ahí puede faltar alguna vía. Por ejemplo, las escuelas de Manduriacos y Golondrinas (García Moreno) se alcanzan pasando por Pichincha, con unos 258 km y 4 h 19 min (`odd/tasks/ventana-horaria.md`, L15).
+- `comparar_algoritmos` no consulta el ECU 911: usa el último estado guardado. Tampoco pospone escuelas ni descuenta entregas (sin cambios en esta feature).
+- Las ejecuciones y comparaciones guardadas antes no se recalculan: su velocidad segura y su margen se devuelven `null`, y `pospuestas` se devuelve `[]`.
