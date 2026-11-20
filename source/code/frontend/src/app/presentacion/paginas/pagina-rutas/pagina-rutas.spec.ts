@@ -90,11 +90,17 @@ const flotaEjecucion: VehiculoEjecucion[] = [
   { numero: 2, nombre: 'Furgón', tipo: 'Furgón', placa: 'IBA-5521', conductor: 'María Cuasquer', capacidad_kits: 9000 },
 ];
 
-/** Crea un corredor de prueba con su estado oficial y, si se da, el forzado. */
-function corredor(id: string, descripcion: string, forzado: Corredor['estado_forzado'] = null): Corredor {
+/** Crea un corredor de prueba con su estado oficial, si se da el forzado, y su provincia (Imbabura si no se da). */
+function corredor(
+  id: string,
+  descripcion: string,
+  forzado: Corredor['estado_forzado'] = null,
+  provincia = 'IMBABURA',
+): Corredor {
   return {
     id,
     descripcion,
+    provincia,
     estado_oficial: 'HABILITADA',
     estado_forzado: forzado,
     estado_efectivo: forzado ?? 'HABILITADA',
@@ -552,6 +558,35 @@ describe('PaginaRutas', () => {
     expect(pagina.querySelector('.panel-vias')?.textContent).toContain('se aplica en la próxima ejecución');
     expect(pagina.querySelector('.panel-vias__aviso')).toBeNull();
     expect(mapa(fixture).corredores()).toEqual(vias.corredores);
+  });
+
+  it('agrupa los corredores por provincia con cuántos están habilitados, parciales y cerrados, y sigue forzando', async () => {
+    const porProvincia: EstadoVias = {
+      ...vias,
+      corredores: [
+        corredor('c1', 'TULCAN - JULIO ANDRADE', 'CERRADA', 'CARCHI'),
+        corredor('a', 'IBARRA - IMBAYA - URCUQUI'),
+        corredor('c2', 'TULCAN - MALDONADO', 'PARCIALMENTE HABILITADA', 'CARCHI'),
+        corredor('c3', 'SAN GABRIEL - EL ANGEL', null, 'CARCHI'),
+      ],
+    };
+    const { fixture, pagina, repositorio } = await renderizar({ consultar: vi.fn(() => of(porProvincia)) });
+    expect(textos(pagina, '.panel-vias__provincia')).toEqual([
+      'IMBABURA · habilitadas 1 · parciales 0 · cerradas 0',
+      'CARCHI · habilitadas 1 · parciales 1 · cerradas 1',
+    ]);
+    const listas = pagina.querySelectorAll('.panel-vias__lista');
+    expect(listas).toHaveLength(2);
+    expect(textos(listas[1] as HTMLElement, '.fila-via strong')).toEqual([
+      'TULCAN - JULIO ANDRADE',
+      'TULCAN - MALDONADO',
+      'SAN GABRIEL - EL ANGEL',
+    ]);
+    const selector = listas[1].querySelector<HTMLSelectElement>('.fila-via select')!;
+    selector.value = 'HABILITADA';
+    selector.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(repositorio.forzar).toHaveBeenCalledWith('c1', 'HABILITADA');
   });
 
   it('avisa cuando el ECU 911 no respondió y se usa la última consulta guardada', async () => {

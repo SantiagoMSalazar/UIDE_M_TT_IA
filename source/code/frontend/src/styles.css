@@ -346,6 +346,12 @@ body {
   border-radius: 10px;
 }
 
+.panel-vias__provincia {
+  margin: 12px 0 4px;
+  font: 700 12px var(--gm-font-body);
+  color: var(--gm-ink-2);
+}
+
 .panel-vias__lista,
 .resumen-ejecucion__vias {
   display: grid;

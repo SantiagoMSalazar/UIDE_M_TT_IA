@@ -8,6 +8,7 @@ import { RepositorioViasHttp } from './repositorio-vias-http';
 const corredor: Corredor = {
   id: 'abc',
   descripcion: 'QUIROGA -OTAVALO',
+  provincia: 'IMBABURA',
   estado_oficial: 'HABILITADA',
   estado_forzado: 'CERRADA',
   estado_efectivo: 'CERRADA',

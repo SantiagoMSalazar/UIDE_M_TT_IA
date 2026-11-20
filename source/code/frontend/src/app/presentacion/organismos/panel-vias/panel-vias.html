@@ -15,27 +15,33 @@
   @if (error(); as error) {
     <p class="mensaje-error">{{ error }}</p>
   }
-  <ul class="panel-vias__lista">
-    @for (corredor of estado()?.corredores ?? []; track corredor.id) {
-      <li class="fila-via">
-        <strong>{{ corredor.descripcion }}</strong>
-        <span class="fila-via__estado">
-          <app-estado-via [estado]="corredor.estado_efectivo" />
-          @if (corredor.estado_forzado) {
-            <span class="fila-via__forzado">Forzado</span>
-          }
-          <select
-            class="fila-via__control"
-            aria-label="Forzar estado"
-            (change)="cambiar(corredor.id, $any($event.target).value)"
-          >
-            <option value="" [selected]="!corredor.estado_forzado">Oficial ({{ corredor.estado_oficial }})</option>
-            @for (opcion of estados; track opcion) {
-              <option [value]="opcion" [selected]="corredor.estado_forzado === opcion">Forzar {{ opcion }}</option>
+  @for (grupo of provincias(); track grupo.provincia) {
+    <h3 class="panel-vias__provincia">
+      {{ grupo.provincia }} · habilitadas {{ grupo.conteo.habilitada }} · parciales {{ grupo.conteo.parcial }} ·
+      cerradas {{ grupo.conteo.cerrada }}
+    </h3>
+    <ul class="panel-vias__lista">
+      @for (corredor of grupo.corredores; track corredor.id) {
+        <li class="fila-via">
+          <strong>{{ corredor.descripcion }}</strong>
+          <span class="fila-via__estado">
+            <app-estado-via [estado]="corredor.estado_efectivo" />
+            @if (corredor.estado_forzado) {
+              <span class="fila-via__forzado">Forzado</span>
             }
-          </select>
-        </span>
-      </li>
-    }
-  </ul>
+            <select
+              class="fila-via__control"
+              aria-label="Forzar estado"
+              (change)="cambiar(corredor.id, $any($event.target).value)"
+            >
+              <option value="" [selected]="!corredor.estado_forzado">Oficial ({{ corredor.estado_oficial }})</option>
+              @for (opcion of estados; track opcion) {
+                <option [value]="opcion" [selected]="corredor.estado_forzado === opcion">Forzar {{ opcion }}</option>
+              }
+            </select>
+          </span>
+        </li>
+      }
+    </ul>
+  }
 </details>
