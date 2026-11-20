@@ -101,3 +101,32 @@ OR-Tools se sigue corriendo una vez por comparación. Correrlo en cada semilla a
 ### Consecuencias
 
 En B1, OR-Tools aparece sin σ y como "determinista". En el documento de titulación debe aclararse que su valor corresponde a una única búsqueda con límite de tiempo y que puede variar levemente entre comparaciones. Si se necesitara medir esa variación, la opción es correrlo en cada semilla, con una semilla de búsqueda distinta en cada una.
+
+## D4. Horario de visita a las escuelas: la ruta sale más tarde de la bodega
+
+- **Fecha:** 2026-11-19
+- **Estado:** adoptada (rama `feat/ventana-horaria`, `salida_ruta_s` y `fines_de_servicio_s` en `source/code/backend/ruteo/dominio/evaluacion.py`)
+- **Decidió:** el equipo del proyecto (G7), a pedido del usuario
+
+### Contexto
+
+Hasta ahora una ruta salía de la bodega a su hora de apertura (`hora_salida_s`, 07:00 por defecto) y la única restricción de horario era que el servicio de cada escuela terminara a las 16:00 o antes. Si la bodega abría a las 04:00, el vehículo llegaba a las escuelas de madrugada, cuando nadie puede recibir los kits.
+
+El usuario pidió que cada visita a una escuela empiece a las 07:30 o después y termine a las 16:00 o antes. La bodega puede abrir antes: si abre a las 04:00, el vehículo puede salir a tiempo para llegar a las 07:30, pero no puede llegar antes.
+
+### Alternativas
+
+| Alternativa | A favor | En contra |
+|---|---|---|
+| A. Esperar en la escuela hasta las 07:30 | Es la ventana de tiempo clásica del VRPTW | El vehículo y el conductor quedan parados frente a la escuela; ninguna escuela gana nada con esa espera |
+| **B. Salir más tarde de la bodega** | El vehículo llega justo al inicio y no espera en la calle; es la opción que eligió el usuario | Cada ruta tiene su propia hora de salida, que hay que calcular e informar |
+
+### Decisión
+
+Se adopta **B**. Cada ruta sale a `max(hora_salida, hora_inicio_visita − viaje de la bodega a su primera escuela)`: nunca antes de la apertura de la bodega y, si así llegara antes del inicio, justo a tiempo para llegar a las 07:30. Entre escuelas no hay esperas: los horarios se acumulan como antes (viaje + 20 minutos de servicio). Si la bodega abre tarde y el vehículo llega después del inicio, no pasa nada, porque la regla solo impone un mínimo. Una ruta es factible si el servicio de cada escuela termina a la hora de fin del horario (`hora_limite_servicio_s`, 16:00) o antes; el regreso a la bodega no cuenta.
+
+Todos los motores usan la misma regla de factibilidad: ACO (construcción, búsqueda local, 2-opt y Split), Clarke-Wright, GWO, OR-Tools (salida libre desde la hora de la bodega, mínimo de llegada en cada escuela y sin holgura entre nodos), `evaluar` y `programar`. Con un inicio igual o anterior a la llegada de cada ruta a su primera escuela, los resultados son idénticos a los de antes.
+
+### Consecuencias
+
+Cada ruta tiene menos horas útiles: con la bodega abierta a las 07:00 y una primera escuela a 10 minutos, la jornada efectiva pasa de 07:10–16:00 a 07:30–16:00. Puede haber más rutas para la misma demanda y, con una flota escasa, más kits pendientes. Las ejecuciones y comparaciones guardadas antes de este cambio no se recalculan: conservan los horarios con los que se calcularon.
