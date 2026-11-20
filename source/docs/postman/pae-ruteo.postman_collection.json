@@ -41,7 +41,7 @@
               "pm.test('200 con los días hábiles, los parámetros de ACO, la comparación de origen y el horario de visita', () => {",
               "  pm.response.to.have.status(200);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita');",
+              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita', 'velocidad_segura_kmh', 'margen_contratiempos_pct');",
               "  pm.expect(datos.hora_inicio_visita).to.match(/^\\d{2}:\\d{2}$/);",
               "  pm.expect(datos.hora_fin_visita > datos.hora_inicio_visita).to.be.true;",
               "  pm.expect(datos.aco).to.have.all.keys('hormigas', 'iteraciones', 'alfa', 'beta', 'rho', 'p_mejor', 'semilla');",
@@ -115,7 +115,7 @@
               "  pm.response.to.have.status(201);",
               "  const datos = pm.response.json();",
               "  const vigente = JSON.parse(pm.collectionVariables.get('configuracion'));",
-              "  pm.expect(datos.parametros).to.eql({ vehiculos: datos.flota.length, dias_habiles: vigente.dias_habiles, capacidad_camion: null, hormigas: vigente.aco.hormigas, iteraciones: vigente.aco.iteraciones, semilla: vigente.aco.semilla, hora_inicio_visita: vigente.hora_inicio_visita, hora_fin_visita: vigente.hora_fin_visita });",
+              "  pm.expect(datos.parametros).to.eql({ vehiculos: datos.flota.length, dias_habiles: vigente.dias_habiles, capacidad_camion: null, hormigas: vigente.aco.hormigas, iteraciones: vigente.aco.iteraciones, semilla: vigente.aco.semilla, hora_inicio_visita: vigente.hora_inicio_visita, hora_fin_visita: vigente.hora_fin_visita, velocidad_segura_kmh: vigente.velocidad_segura_kmh, margen_contratiempos_pct: vigente.margen_contratiempos_pct });",
               "  datos.rutas.forEach(r => pm.expect(r.carga).to.be.at.most(datos.flota[r.vehiculo - 1].capacidad_kits));",
               "  datos.pendientes.forEach(p => pm.expect(p.kits_pendientes).to.be.above(0));",
               "});"
@@ -282,7 +282,7 @@
               "pm.test('200 con la configuración y los días fijados', () => {",
               "  pm.response.to.have.status(200);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita');",
+              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita', 'velocidad_segura_kmh', 'margen_contratiempos_pct');",
               "  pm.expect(datos.dias_habiles).to.eql(15);",
               "});"
             ]
@@ -295,7 +295,7 @@
       "request": {
         "method": "PUT",
         "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
-        "description": "Acepta cualquier combinación de dias_habiles, hora_inicio_visita y hora_fin_visita (HH:MM), con al menos una. Requiere una sesión de especialista TI.",
+        "description": "Acepta cualquier combinación de dias_habiles, hora_inicio_visita y hora_fin_visita (HH:MM), velocidad_segura_kmh y margen_contratiempos_pct, con al menos una. Requiere una sesión de especialista TI.",
         "body": { "mode": "raw", "raw": "{\n  \"hora_inicio_visita\": \"07:30\",\n  \"hora_fin_visita\": \"16:00\"\n}" },
         "url": "{{baseUrl}}/api/ruteo/configuracion/"
       },
@@ -355,6 +355,77 @@
               "pm.test('400 con el mensaje exacto en hora_fin_visita', () => {",
               "  pm.response.to.have.status(400);",
               "  pm.expect(pm.response.json()).to.eql({ hora_fin_visita: ['El fin del horario debe ser posterior al inicio.'] });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cambiar la velocidad segura y el margen (especialista TI)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "description": "Cada viaje dura max(duración de OSRM, distancia / velocidad_segura_kmh) × (1 + margen_contratiempos_pct / 100). Velocidad entera de 10 a 120 km/h y margen entero de 0 a 100 %. Requiere una sesión de especialista TI.",
+        "body": { "mode": "raw", "raw": "{\n  \"velocidad_segura_kmh\": 60,\n  \"margen_contratiempos_pct\": 15\n}" },
+        "url": "{{baseUrl}}/api/ruteo/configuracion/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 con la velocidad y el margen fijados y el horario sin cambiar', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const datos = pm.response.json();",
+              "  pm.expect([datos.velocidad_segura_kmh, datos.margen_contratiempos_pct, datos.hora_inicio_visita, datos.hora_fin_visita]).to.eql([60, 15, '07:30', '16:00']);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Velocidad segura fuera de rango (400; especialista TI)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"velocidad_segura_kmh\": 121\n}" },
+        "url": "{{baseUrl}}/api/ruteo/configuracion/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 con el mensaje exacto en velocidad_segura_kmh', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json()).to.eql({ velocidad_segura_kmh: ['La velocidad segura debe ser un entero entre 10 y 120 km/h.'] });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Margen de contratiempos fuera de rango (400; especialista TI)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+        "body": { "mode": "raw", "raw": "{\n  \"margen_contratiempos_pct\": 101\n}" },
+        "url": "{{baseUrl}}/api/ruteo/configuracion/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 con el mensaje exacto en margen_contratiempos_pct', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json()).to.eql({ margen_contratiempos_pct: ['El margen de contratiempos debe ser un entero entre 0 y 100 %.'] });",
               "});"
             ]
           }
@@ -423,7 +494,7 @@
               "pm.test('200 con los cuatro algoritmos ordenados por distancia media y la estadística', () => {",
               "  pm.response.to.have.status(200);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos).to.include.all.keys('hora_inicio_visita', 'hora_fin_visita', 'deposito', 'algoritmos', 'estadistica');",
+              "  pm.expect(datos).to.include.all.keys('hora_inicio_visita', 'hora_fin_visita', 'velocidad_segura_kmh', 'margen_contratiempos_pct', 'deposito', 'algoritmos', 'estadistica');",
               "  datos.algoritmos.forEach(a => a.rutas.forEach(r => pm.expect(r).to.have.property('salida')));",
               "  const medias = datos.algoritmos.map(a => a.distancia_media_km);",
               "  pm.expect(datos.algoritmos.map(a => a.algoritmo).sort()).to.eql(['aco', 'clarke_wright', 'gwo', 'ortools']);",
@@ -528,7 +599,7 @@
               "pm.test('200 con la configuración vigente que apunta a la comparación y semilla 0', () => {",
               "  pm.response.to.have.status(200);",
               "  const datos = pm.response.json();",
-              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita');",
+              "  pm.expect(datos).to.have.all.keys('dias_habiles', 'aco', 'comparacion', 'hora_inicio_visita', 'hora_fin_visita', 'velocidad_segura_kmh', 'margen_contratiempos_pct');",
               "  pm.expect(datos.comparacion).to.eql(Number(pm.collectionVariables.get('comparacionId')));",
               "  pm.expect(datos.aco.semilla).to.eql(0);",
               "});"
