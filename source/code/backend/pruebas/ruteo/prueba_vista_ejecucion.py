@@ -127,7 +127,8 @@ def prueba_responde_201_con_id_rutas_cronograma_y_paradas() -> None:
         ("10H00001", 100), ("10H00002", 200), ("10H00003", 300),
     ]
     assert set(ruta) == {"numero", "dia", "vehiculo", "distancia_km", "carga", "salida", "paradas"}
-    assert set(ruta["paradas"][0]) == {"amie", "nombre", "latitud", "longitud", "fin_servicio", "kits"}
+    assert set(ruta["paradas"][0]) == {"amie", "nombre", "latitud", "longitud", "fin_servicio", "kits", "entregados"}
+    assert {parada["entregados"] for parada in ruta["paradas"]} == {None}
     assert (datos["pendientes"], datos["pospuestas"]) == ([], [])
     assert datos["flota"] == json_flota((1, 1, 600), (2, 2, 600), (3, 3, 600))
     assert datos["duracion_s"] >= 0
@@ -437,8 +438,9 @@ def prueba_get_incluye_la_version_de_velocidades_y_el_estado_de_cada_corredor() 
 
     assert set(datos) == {
         "id", "factible", "incumplimientos", "distancia_total_km", "duracion_s", "parametros", "rutas",
-        "version_velocidades", "vias", "bodega", "pendientes", "pospuestas", "flota",
+        "version_velocidades", "vias", "bodega", "pendientes", "pospuestas", "flota", "ciclo",
     }
+    assert datos["ciclo"] is None
     assert datos["version_velocidades"] == ejecuciones.obtener(1).version_velocidades != ""
     assert datos["vias"] == [
         {"id": "id-a", "descripcion": "corredor id-a", "estado": "CERRADA"},

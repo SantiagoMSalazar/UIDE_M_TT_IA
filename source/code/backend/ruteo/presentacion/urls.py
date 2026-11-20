@@ -5,6 +5,7 @@ from ruteo.presentacion.vistas import (
     VistaDemanda, VistaEjecucion, VistaEjecuciones, VistaForzadoVia, VistaGeometrias, VistaVias,
 )
 from ruteo.presentacion.vistas_bodegas import VistaBodega, VistaBodegaPrincipal, VistaBodegas, VistaVerificacionBodega
+from ruteo.presentacion.vistas_ciclo import VistaCiclo, VistaEntregaParada
 from ruteo.presentacion.vistas_comparaciones import (
     VistaComparacion, VistaComparaciones, VistaCsvComparacion, VistaGeometriasComparacion, VistaPublicarComparacion,
 )
@@ -15,6 +16,11 @@ urlpatterns = [
     path("ejecuciones/", VistaEjecuciones.as_view(), name="ejecuciones"),
     path("ejecuciones/<int:ejecucion_id>/", VistaEjecucion.as_view(), name="ejecucion"),
     path("ejecuciones/<int:ejecucion_id>/geometrias/", VistaGeometrias.as_view(), name="geometrias"),
+    path(
+        "ejecuciones/<int:ejecucion_id>/rutas/<int:numero>/paradas/<int:orden>/entrega/", VistaEntregaParada.as_view(),
+        name="entrega_parada",
+    ),
+    path("ciclo/", VistaCiclo.as_view(), name="ciclo"),
     path("demanda/", VistaDemanda.as_view(), name="demanda"),
     path("vias/", VistaVias.as_view(), name="vias"),
     path("vias/<str:id_ecu911>/forzado/", VistaForzadoVia.as_view(), name="forzado_via"),
