@@ -1,0 +1,31 @@
+<table class="tabla-comparacion">
+  <thead>
+    <tr>
+      <th>Algoritmo</th>
+      <th>Distancia</th>
+      <th>σ</th>
+      <th>Ventana</th>
+      <th>Cómputo</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (algoritmo of algoritmos(); track algoritmo.algoritmo) {
+      <tr>
+        <td class="tabla-comparacion__algoritmo">
+          <span class="punto-algoritmo" [style.background]="color(algoritmo.algoritmo)"></span>
+          <strong>{{ algoritmo.nombre }}</strong>
+          @if (algoritmo.mejor) {
+            <span class="etiqueta etiqueta--mejor">Mejor</span>
+          }
+          @if (publicada() && algoritmo.algoritmo === 'aco') {
+            <span class="etiqueta etiqueta--publicado">Publicado</span>
+          }
+        </td>
+        <td>{{ km(algoritmo.distancia_media_km) }}</td>
+        <td>{{ desviacion(algoritmo.desviacion_km) }}</td>
+        <td>{{ porcentaje(algoritmo.ventana_pct) }}</td>
+        <td>{{ computo(algoritmo.computo_s) }}</td>
+      </tr>
+    }
+  </tbody>
+</table>

@@ -4,6 +4,8 @@ import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { RepositorioBodegas } from '../../../aplicacion/repositorio-bodegas';
+import { RepositorioConfiguracion } from '../../../aplicacion/repositorio-configuracion';
+import { Configuracion } from '../../../dominio/configuracion';
 import { RepositorioEjecuciones } from '../../../aplicacion/repositorio-ejecuciones';
 import { Bodega, BodegaEjecucion } from '../../../dominio/bodega';
 import { RepositorioSesion } from '../../../aplicacion/repositorio-sesion';
@@ -67,7 +69,11 @@ const ejecucion: Ejecucion = {
   flota: [],
 };
 
-const SOLICITUD = { dias_habiles: 10, hormigas: 20, iteraciones: 150, semilla: 0 };
+const configuracion: Configuracion = {
+  dias_habiles: 15,
+  aco: { hormigas: 20, iteraciones: 150, alfa: 1, beta: 4, rho: 0.05, p_mejor: 0.05, semilla: 0 },
+  comparacion: null,
+};
 
 /** Vehículo de prueba con la capacidad y la disponibilidad indicadas. */
 function vehiculo(id: number, capacidad_kits: number, disponible = true): Vehiculo {
@@ -124,7 +130,12 @@ interface Repositorio {
 async function renderizar(
   repositorio: Partial<Repositorio>,
   id?: string,
-  sesionActual: { usuario?: Usuario; bodegas?: Bodega[]; vehiculos?: Vehiculo[] } = {},
+  sesionActual: {
+    usuario?: Usuario;
+    bodegas?: Bodega[];
+    vehiculos?: Vehiculo[];
+    configuracion?: () => Observable<Configuracion>;
+  } = {},
 ) {
   const completo: Repositorio = {
     ejecutar: vi.fn(() => of(ejecucion)),
@@ -138,6 +149,7 @@ async function renderizar(
   const sesion = { consultar: vi.fn(() => of(sesionActual.usuario ?? usuario)), salir: vi.fn(() => of(undefined)) };
   const listarBodegas = vi.fn(() => of(sesionActual.bodegas ?? []));
   const listarVehiculos = vi.fn(() => of(sesionActual.vehiculos ?? [vehiculo(1, 15000)]));
+  const obtenerConfiguracion = vi.fn(sesionActual.configuracion ?? (() => of(configuracion)));
   TestBed.configureTestingModule({
     imports: [PaginaRutas],
     providers: [
@@ -147,6 +159,7 @@ async function renderizar(
       { provide: RepositorioSesion, useValue: sesion },
       { provide: RepositorioBodegas, useValue: { listar: listarBodegas } },
       { provide: RepositorioVehiculos, useValue: { listar: listarVehiculos } },
+      { provide: RepositorioConfiguracion, useValue: { obtener: obtenerConfiguracion } },
     ],
   });
   TestBed.overrideComponent(PaginaRutas, {
@@ -168,6 +181,7 @@ async function renderizar(
     sesion,
     listarBodegas,
     listarVehiculos,
+    obtenerConfiguracion,
   };
 }
 
@@ -177,13 +191,6 @@ async function opcionesMenu(fixture: ComponentFixture<PaginaRutas>): Promise<HTM
   pagina.querySelector<HTMLButtonElement>('.menu-usuario__avatar')!.click();
   await fixture.whenStable();
   return [...pagina.querySelectorAll<HTMLButtonElement>('.menu-usuario__lista button')];
-}
-
-/** Escribe un valor en el campo numérico indicado. */
-function escribir(pagina: HTMLElement, campo: string, valor: string): void {
-  const entrada = pagina.querySelector<HTMLInputElement>(`input[name="parametros.${campo}"]`)!;
-  entrada.value = valor;
-  entrada.dispatchEvent(new Event('input'));
 }
 
 /** Envía el formulario y espera a que la vista se actualice. */
@@ -205,23 +212,43 @@ function textos(pagina: HTMLElement, selector: string): string[] {
 }
 
 describe('PaginaRutas', () => {
-  it('ejecuta con los parámetros por defecto y navega a la ejecución creada', async () => {
+  it('ejecuta sin parámetros y navega a la ejecución creada', async () => {
     const { fixture, repositorio, navegar } = await renderizar({});
     await enviar(fixture);
-    expect(repositorio.ejecutar).toHaveBeenCalledWith(SOLICITUD);
+    expect(repositorio.ejecutar).toHaveBeenCalledWith({});
     expect(navegar).toHaveBeenCalledWith(['/rutas', 7]);
   });
 
-  it('no pide vehículos ni capacidad del camión y no los envía', async () => {
-    const { fixture, pagina, repositorio } = await renderizar({});
-    expect(pagina.querySelector('input[name="parametros.vehiculos"]')).toBeNull();
-    expect(pagina.querySelector('input[name="parametros.capacidad_camion"]')).toBeNull();
-    expect(textos(pagina, '.campo__etiqueta')).toEqual(['Días hábiles', 'Hormigas', 'Iteraciones', 'Semilla']);
-    expect(pagina.textContent).not.toContain('Capacidad del camión');
+  it('no pide ni envía días hábiles, parámetros de ACO, vehículos ni capacidad del camión', async () => {
+    const { fixture, pagina, repositorio } = await renderizar({}, undefined, { bodegas });
+    expect(pagina.querySelectorAll('form.formulario-ejecucion input')).toHaveLength(0);
+    expect(textos(pagina, '.campo__etiqueta')).toEqual(['Bodega de salida']);
+    for (const ausente of ['Días hábiles', 'Hormigas', 'Iteraciones', 'Semilla', 'Capacidad del camión']) {
+      expect(pagina.textContent).not.toContain(ausente);
+    }
     await enviar(fixture);
-    const solicitud = vi.mocked(repositorio.ejecutar).mock.calls[0][0] as Record<string, unknown>;
-    expect(solicitud).not.toHaveProperty('vehiculos');
-    expect(solicitud).not.toHaveProperty('capacidad_camion');
+    expect(repositorio.ejecutar).toHaveBeenCalledWith({ bodega: 3 });
+  });
+
+  it('muestra el ciclo con los días hábiles de la configuración vigente', async () => {
+    const { pagina, obtenerConfiguracion } = await renderizar({});
+    expect(obtenerConfiguracion).toHaveBeenCalledTimes(1);
+    expect(pagina.querySelector('.formulario-ejecucion__ciclo')?.textContent?.trim()).toBe('Ciclo de 15 días hábiles');
+  });
+
+  it('muestra los días hábiles que fijó el especialista', async () => {
+    const { pagina } = await renderizar({}, undefined, { configuracion: () => of({ ...configuracion, dias_habiles: 20 }) });
+    expect(pagina.querySelector('.formulario-ejecucion__ciclo')?.textContent?.trim()).toBe('Ciclo de 20 días hábiles');
+  });
+
+  it('si no se puede consultar la configuración no muestra el ciclo y deja ejecutar', async () => {
+    const { fixture, pagina, repositorio } = await renderizar({}, undefined, {
+      configuracion: () => throwError(() => ({ mensaje: 'No se pudo conectar con el servidor.', campos: {} })),
+    });
+    expect(pagina.querySelector('.formulario-ejecucion__ciclo')).toBeNull();
+    expect(pagina.querySelector('.mensaje-error')).toBeNull();
+    await enviar(fixture);
+    expect(repositorio.ejecutar).toHaveBeenCalledWith({});
   });
 
   it('muestra la flota disponible con un enlace a /flota', async () => {
@@ -288,14 +315,6 @@ describe('PaginaRutas', () => {
     expect(pagina.querySelector('.panel-rutas')!.textContent).not.toContain('Conductor');
   });
 
-  it('envía los parámetros escritos', async () => {
-    const { fixture, pagina, repositorio } = await renderizar({});
-    escribir(pagina, 'hormigas', '30');
-    escribir(pagina, 'semilla', '4');
-    await enviar(fixture);
-    expect(repositorio.ejecutar).toHaveBeenCalledWith({ ...SOLICITUD, hormigas: 30, semilla: 4 });
-  });
-
   it('muestra que calcula y bloquea un segundo envío mientras corre', async () => {
     const respuesta = new Subject<Ejecucion>();
     const { fixture, pagina, repositorio, navegar } = await renderizar({ ejecutar: vi.fn(() => respuesta) });
@@ -312,28 +331,19 @@ describe('PaginaRutas', () => {
     expect(boton.disabled).toBe(false);
   });
 
-  it('valida los límites de cada parámetro sin llamar al backend', async () => {
-    const { fixture, pagina, repositorio } = await renderizar({});
-    escribir(pagina, 'dias_habiles', '0');
-    escribir(pagina, 'hormigas', '101');
-    escribir(pagina, 'iteraciones', '1001');
-    escribir(pagina, 'semilla', '-1');
-    await enviar(fixture);
-    expect(repositorio.ejecutar).not.toHaveBeenCalled();
-    expect(textos(pagina, '.campo__error')).toEqual(['Mínimo 1', 'Máximo 100', 'Máximo 1000', 'Mínimo 0']);
-  });
-
-  it('muestra los errores 400 junto a cada campo', async () => {
-    const { fixture, pagina } = await renderizar({
-      ejecutar: vi.fn(() =>
-        throwError(() => ({ mensaje: 'Revise los parámetros marcados.', campos: { hormigas: 'Valor no válido.' } })),
-      ),
-    });
+  it('muestra el error 400 de la bodega junto a su selector', async () => {
+    const { fixture, pagina } = await renderizar(
+      {
+        ejecutar: vi.fn(() =>
+          throwError(() => ({ mensaje: 'Revise los parámetros marcados.', campos: { bodega: 'No existe la bodega 3.' } })),
+        ),
+      },
+      undefined,
+      { bodegas },
+    );
     await enviar(fixture);
     expect(pagina.querySelector('.mensaje-error')?.textContent).toContain('Revise los parámetros marcados.');
-    expect(pagina.querySelector('input[name="parametros.hormigas"]')?.closest('.campo')?.textContent).toContain(
-      'Valor no válido.',
-    );
+    expect(pagina.querySelector('select[name="bodega"]')?.closest('.campo')?.textContent).toContain('No existe la bodega 3.');
     expect(pagina.querySelector<HTMLButtonElement>('.boton-ejecutar')!.disabled).toBe(false);
   });
 
@@ -608,11 +618,11 @@ describe('PaginaRutas', () => {
     ]);
     expect(selector.value).toBe('3');
     await enviar(fixture);
-    expect(repositorio.ejecutar).toHaveBeenCalledWith({ ...SOLICITUD, bodega: 3 });
+    expect(repositorio.ejecutar).toHaveBeenCalledWith({ bodega: 3 });
     selector.value = '4';
     selector.dispatchEvent(new Event('change'));
     await enviar(fixture);
-    expect(repositorio.ejecutar).toHaveBeenLastCalledWith({ ...SOLICITUD, bodega: 4 });
+    expect(repositorio.ejecutar).toHaveBeenLastCalledWith({ bodega: 4 });
   });
 
   it('muestra el 409 sin bodegas con un enlace a /bodegas', async () => {
@@ -626,8 +636,11 @@ describe('PaginaRutas', () => {
   });
 
   it('no deja ejecutar al especialista TI y explica por qué', async () => {
-    const { pagina, listarBodegas, listarVehiculos } = await renderizar({}, undefined, { usuario: especialista });
+    const { pagina, listarBodegas, listarVehiculos, obtenerConfiguracion } = await renderizar({}, undefined, {
+      usuario: especialista,
+    });
     expect(listarVehiculos).not.toHaveBeenCalled();
+    expect(obtenerConfiguracion).not.toHaveBeenCalled();
     expect(pagina.querySelector('form.formulario-ejecucion')).toBeNull();
     expect(pagina.querySelector('.aviso-rol')?.textContent).toContain('Solo el proveedor ejecuta rutas.');
     expect(listarBodegas).not.toHaveBeenCalled();
@@ -669,9 +682,12 @@ describe('PaginaRutas', () => {
     expect(navegarA).toHaveBeenCalledWith('/flota');
   });
 
-  it('no ofrece "Mis bodegas" al especialista TI', async () => {
-    const { fixture } = await renderizar({}, undefined, { usuario: especialista });
-    expect((await opcionesMenu(fixture)).map((boton) => boton.textContent!.trim())).toEqual(['Cerrar sesión']);
+  it('ofrece "Comparar algoritmos" al especialista TI en lugar de "Mis bodegas" y lleva a /comparacion', async () => {
+    const { fixture, navegarA } = await renderizar({}, undefined, { usuario: especialista });
+    const opciones = await opcionesMenu(fixture);
+    expect(opciones.map((boton) => boton.textContent!.trim())).toEqual(['Comparar algoritmos', 'Cerrar sesión']);
+    opciones[0].click();
+    expect(navegarA).toHaveBeenCalledWith('/comparacion');
   });
 
   it('cierra la sesión y lleva a /ingresar', async () => {

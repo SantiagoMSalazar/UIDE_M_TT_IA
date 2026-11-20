@@ -39,7 +39,8 @@ Para actualizar el mapa: `docker compose down` y `docker volume rm pae-ruteo_dat
 1. Crea los primeros usuarios con `crear_usuario` (ver [Cuentas y sesión](#cuentas-y-sesión)); no hay registro desde la web.
 2. Abre http://localhost:4200: sin sesión, toda página salvo `/salud` lleva a `/ingresar` (correo institucional o RUC y contraseña; "Mantener la sesión iniciada" la conserva 14 días).
 3. Un proveedor sin bodegas entra a `/bodegas`: arrastra el pin rojo (o haz clic en el mapa) hasta tu bodega dentro de Imbabura y a menos de 500 m de una vía, pon nombre y hora de salida y confirma. Después `/bodegas` ("Mis bodegas" en el menú del avatar) permite agregar, editar, eliminar y marcar la principal.
-4. En `/rutas` el proveedor elige la bodega de salida (la principal por defecto) y ejecuta; el especialista TI no ejecuta, pero abre cualquier ejecución en `/rutas/<id>`.
+4. En `/rutas` el proveedor elige la bodega de salida (la principal por defecto) y ejecuta; el formulario muestra "Ciclo de N días hábiles" con los días de la configuración vigente y no pide días ni parámetros de ACO. El especialista TI no ejecuta, pero abre cualquier ejecución en `/rutas/<id>`.
+5. En `/flota` el panel "Capacidad del ciclo" compara la capacidad diaria de la flota disponible con la demanda y avisa si los días mínimos superan los días hábiles vigentes.
 
 Comprobar que todo responde:
 
@@ -123,6 +124,24 @@ Demanda del ciclo, para comparar la capacidad diaria de la flota con lo pedido (
 curl -b cookies.txt http://localhost:8000/api/ruteo/demanda/
 ```
 
+### Configuración vigente
+
+Los días hábiles del ciclo y los parámetros de ACO son los mismos para todos los proveedores y los fija el especialista TI. Sin nada guardado rigen 15 días hábiles y los `ParametrosAco` del dominio con semilla 0. La leen el `proveedor` y el `especialista_ti` (sin sesión → `401`):
+
+```bash
+curl -b cookies.txt http://localhost:8000/api/ruteo/configuracion/
+```
+
+Responde `200` con `{"dias_habiles": 15, "aco": {"hormigas": 20, "iteraciones": 150, "alfa": 1.0, "beta": 4.0, "rho": 0.05, "p_mejor": 0.05, "semilla": 0}, "comparacion": null}`; `comparacion` es el id de la comparación de la que se publicaron los parámetros de ACO (`null` si no se publicó ninguna).
+
+Solo el `especialista_ti` cambia los días hábiles (otro perfil → `403`); el resto del cuerpo se ignora:
+
+```bash
+curl -b cookies.txt -X PUT http://localhost:8000/api/ruteo/configuracion/ -H "Content-Type: application/json" -H "X-CSRFToken: $(csrf)" -d '{"dias_habiles": 20}'
+```
+
+Responde `200` con la configuración. Fuera de 1 a 60 responde `400` con `{"dias_habiles": ["Los días hábiles deben estar entre 1 y 60."]}`; si falta o no es entero, `400` en `dias_habiles` con el mensaje de DRF. Los cambios simultáneos esperan su turno (cerrojo de la configuración) y no se pisan.
+
 ### Motor de ruteo (ACO)
 
 Para probarlo a mano hay una colección de Postman con sus pruebas en `source/docs/postman/pae-ruteo.postman_collection.json`.
@@ -138,10 +157,10 @@ Salida esperada: `Instituciones PAE registradas: 229 (Fiscal 212, Fiscomisional 
 Ejecutar ACO (síncrono, unos 30 s con los valores por defecto):
 
 ```bash
-curl -b cookies.txt -X POST http://localhost:8000/api/ruteo/ejecuciones/ -H "Content-Type: application/json" -H "X-CSRFToken: $(csrf)" -d '{"semilla": 0, "bodega": 1}'
+curl -b cookies.txt -X POST http://localhost:8000/api/ruteo/ejecuciones/ -H "Content-Type: application/json" -H "X-CSRFToken: $(csrf)" -d '{"bodega": 1}'
 ```
 
-Solo el perfil `proveedor` ejecuta (otro perfil → `403`). Sale de la bodega `bodega` (id) del proveedor o, sin ella, de su principal, a la hora de salida de esa bodega; sin bodegas responde `409` con `{"detalle": "Registra tu bodega antes de ejecutar."}` y con una bodega ajena o inexistente, `400` con `{"bodega": ["No existe la bodega <id>."]}`. Usa la flota del proveedor: sus vehículos `disponible`, numerados 1..K en orden de id, cada uno con su `capacidad_kits`; sin ninguno disponible responde `409` con `{"detalle": "Registra al menos un vehículo disponible antes de ejecutar."}` (si tampoco hay bodega, responde el `409` de la bodega). Campos opcionales: `dias_habiles` (10), `hormigas` (20, máx. 100), `iteraciones` (150, máx. 1000) y `semilla` (0); `vehiculos`, `capacidad_camion` y `max_escuelas_por_ruta` ya no existen y se ignoran si llegan. La demanda de cada escuela son sus estudiantes (1 kit por estudiante): la que supera la capacidad mayor de la flota se divide en ⌈demanda / capacidad⌉ entregas, cada una en un vehículo distinto, y la carga de una ruta (suma de sus kits) nunca pasa de la capacidad del vehículo que la hace. Cada vehículo hace una ruta por día entre los días 1 y `dias_habiles`, y las rutas de mayor carga se programan primero (a igual carga, en el orden del algoritmo; ver `source/docs/decisiones.md`, D1); las entregas que no caben quedan como pendientes por escuela, sin ser un incumplimiento. Guarda la ejecución en PostgreSQL con su dueño, una copia de la bodega usada y una copia de la flota (editar o borrar después un vehículo no la cambia) y responde `201`, con la cabecera `Location: /api/ruteo/ejecuciones/<id>/` y un JSON con `id`, `factible`, `incumplimientos`, `distancia_total_km` (de las rutas programadas), `duracion_s`, `parametros` (`vehiculos` = K, `dias_habiles`, `capacidad_camion` = `null`, `hormigas`, `iteraciones`, `semilla`), `flota` (`[{"numero", "nombre", "tipo", "placa", "conductor", "capacidad_kits"}]`), cada ruta con `numero`, `dia`, `vehiculo` (el `numero` de la flota), `distancia_km`, `carga` (kits) y sus `paradas` (`amie`, `nombre`, `latitud`, `longitud`, `fin_servicio`, `kits`; una escuela dividida aparece en varias rutas, cada una con sus kits), `pendientes` (`[{"amie", "nombre", "kits_pendientes"}]` ordenado por AMIE, `[]` si se entregó todo), `version_velocidades` (SHA-256 de las velocidades de vías aplicadas; vacía con las velocidades base), `vias`, el estado efectivo de cada corredor usado (`id`, `descripcion`, `estado`), y `bodega`, la bodega de salida tal como era al ejecutar (`id`, `nombre`, `latitud`, `longitud`, `hora_salida`; `null` en las ejecuciones anteriores a las bodegas, que salían de `RUTEO_DEPOSITO_*`); `400` si un parámetro es inválido, `409` si no hay escuelas importadas o si las vías cerradas dejan escuelas sin acceso, y `503` si OSRM no entrega la matriz o no aplica las velocidades a tiempo. La matriz se guarda en PostgreSQL y se reutiliza mientras no cambien los puntos ni las velocidades.
+Solo el perfil `proveedor` ejecuta (otro perfil → `403`). Sale de la bodega `bodega` (id) del proveedor o, sin ella, de su principal, a la hora de salida de esa bodega; sin bodegas responde `409` con `{"detalle": "Registra tu bodega antes de ejecutar."}` y con una bodega ajena o inexistente, `400` con `{"bodega": ["No existe la bodega <id>."]}`. Usa la flota del proveedor: sus vehículos `disponible`, numerados 1..K en orden de id, cada uno con su `capacidad_kits`; sin ninguno disponible responde `409` con `{"detalle": "Registra al menos un vehículo disponible antes de ejecutar."}` (si tampoco hay bodega, responde el `409` de la bodega). El único campo es `bodega`, opcional: los días hábiles y los parámetros de ACO (`hormigas`, `iteraciones`, `alfa`, `beta`, `rho`, `p_mejor` y `semilla`) salen de la [configuración vigente](#configuración-vigente); `dias_habiles`, `hormigas`, `iteraciones`, `semilla`, `vehiculos`, `capacidad_camion` y `max_escuelas_por_ruta` se ignoran si llegan. La demanda de cada escuela son sus estudiantes (1 kit por estudiante): la que supera la capacidad mayor de la flota se divide en ⌈demanda / capacidad⌉ entregas, cada una en un vehículo distinto, y la carga de una ruta (suma de sus kits) nunca pasa de la capacidad del vehículo que la hace. Cada vehículo hace una ruta por día entre los días 1 y `dias_habiles`, y las rutas de mayor carga se programan primero (a igual carga, en el orden del algoritmo; ver `source/docs/decisiones.md`, D1); las entregas que no caben quedan como pendientes por escuela, sin ser un incumplimiento. Guarda la ejecución en PostgreSQL con su dueño, una copia de la bodega usada y una copia de la flota (editar o borrar después un vehículo no la cambia) y responde `201`, con la cabecera `Location: /api/ruteo/ejecuciones/<id>/` y un JSON con `id`, `factible`, `incumplimientos`, `distancia_total_km` (de las rutas programadas), `duracion_s`, `parametros` (`vehiculos` = K, `dias_habiles`, `capacidad_camion` = `null`, `hormigas`, `iteraciones`, `semilla`: los valores usados, tomados de la configuración vigente), `flota` (`[{"numero", "nombre", "tipo", "placa", "conductor", "capacidad_kits"}]`), cada ruta con `numero`, `dia`, `vehiculo` (el `numero` de la flota), `distancia_km`, `carga` (kits) y sus `paradas` (`amie`, `nombre`, `latitud`, `longitud`, `fin_servicio`, `kits`; una escuela dividida aparece en varias rutas, cada una con sus kits), `pendientes` (`[{"amie", "nombre", "kits_pendientes"}]` ordenado por AMIE, `[]` si se entregó todo), `version_velocidades` (SHA-256 de las velocidades de vías aplicadas; vacía con las velocidades base), `vias`, el estado efectivo de cada corredor usado (`id`, `descripcion`, `estado`), y `bodega`, la bodega de salida tal como era al ejecutar (`id`, `nombre`, `latitud`, `longitud`, `hora_salida`; `null` en las ejecuciones anteriores a las bodegas, que salían de `RUTEO_DEPOSITO_*`); `400` si `bodega` no es un entero, `409` si no hay escuelas importadas o si las vías cerradas dejan escuelas sin acceso, y `503` si OSRM no entrega la matriz o no aplica las velocidades a tiempo. La matriz se guarda en PostgreSQL y se reutiliza mientras no cambien los puntos ni las velocidades.
 
 Consultar una ejecución guardada (mismo JSON que devolvió el `POST`; las anteriores a la flota responden `flota: []` y conservan `vehiculos` y `capacidad_camion`; las anteriores a la capacidad del camión responden `capacidad_camion`, `carga` y `kits` en `null` y `pendientes: []`). La ve su dueño o un `especialista_ti`; las de otro proveedor y las anteriores a las bodegas (sin dueño) responden a un proveedor como si no existieran, `404` con `{"detalle": "no existe la ejecución <id>"}`:
 
@@ -184,15 +203,53 @@ Cada `POST /api/ruteo/ejecuciones/` (y `comparar_algoritmos`) aplica el estado e
 
 Por el recorte urbano, cerrar un corredor no cierra las calles cercanas a sus pueblos; una escuela solo queda sin acceso si la carretera cerrada entre pueblos es su único camino.
 
-Comparar ACO y GWO con Clarke-Wright + 2-opt y con OR-Tools sobre la misma matriz (no guarda ejecuciones). Clarke-Wright y OR-Tools corren una vez (OR-Tools primero, con su límite de `ORTOOLS_LIMITE_SEGUNDOS`, 60 s por defecto); ACO (unos 30 s) y GWO (unos 35 s) corren una vez por semilla, así que la corrida por defecto de 5 semillas tarda unos 6 minutos. La comparación de la tesis usa 30 corridas (semillas 0 a 29, unos 35 minutos) y guarda el CSV en `source/code/backend/resultados/`, que está en `.gitignore`:
+Comparar ACO y GWO con Clarke-Wright + 2-opt y con OR-Tools sobre la misma matriz (no guarda ejecuciones; con `--guardar` guarda la comparación). El escenario es fijo: las escuelas registradas, 3 camiones de 15000 kits, los días hábiles de la [configuración vigente](#configuración-vigente) y el depósito de `RUTEO_DEPOSITO_*`. Clarke-Wright y OR-Tools corren una vez (OR-Tools primero, con su límite de `ORTOOLS_LIMITE_SEGUNDOS`, 60 s por defecto); ACO (unos 30 s) y GWO (unos 35 s) corren una vez por semilla, así que la corrida por defecto de 5 semillas tarda unos 6 minutos. La comparación de la tesis usa 30 corridas (semillas 0 a 29, unos 35 minutos) y guarda el CSV en `source/code/backend/resultados/`, que está en `.gitignore`:
 
 ```bash
 docker compose exec backend python manage.py comparar_algoritmos --corridas 30 --csv /app/resultados/comparacion_completa.csv
 ```
 
-Imprime, por algoritmo y semilla, la distancia (km), las rutas, los días, la factibilidad y los segundos; después, de ACO y de GWO, la mejor, la media y la mediana con su brecha frente a Clarke-Wright y frente a OR-Tools, `(algoritmo − referencia) / referencia × 100`, la peor, la desviación estándar muestral, el IQR (Q3 − Q1) y el tiempo medio. Luego, con α = 0,05: la prueba de Wilcoxon de una muestra de ACO contra el valor de Clarke-Wright y contra el de OR-Tools (alternativa: ACO menor), con su estadístico, su p y la conclusión; y la U de Mann-Whitney bilateral de ACO frente a GWO con su p, la conclusión y la A12 de Vargha-Delaney, la probabilidad de que una corrida de ACO sea más corta que una de GWO (los empates cuentan la mitad; 0,5 es empate). Wilcoxon no aplica si todas las corridas de ACO igualan a la referencia y Mann-Whitney no aplica si todas las corridas de ACO y GWO tienen la misma distancia. Si OR-Tools no encuentra solución, el comando termina con ese error.
+Imprime, por algoritmo y semilla, la distancia (km), las rutas, los días, la factibilidad, los segundos y la ventana (porcentaje de paradas programadas cuyo servicio termina a lo sumo a las 16:00); después, de ACO y de GWO, la mejor, la media y la mediana con su brecha frente a Clarke-Wright y frente a OR-Tools, `(algoritmo − referencia) / referencia × 100`, la peor, la desviación estándar muestral, el IQR (Q3 − Q1) y el tiempo medio. Luego, con α = 0,05: la prueba de Wilcoxon de una muestra de ACO contra el valor de Clarke-Wright y contra el de OR-Tools (alternativa: ACO menor), con su estadístico, su p y la conclusión; y la U de Mann-Whitney bilateral de ACO frente a GWO con su p, la conclusión y la A12 de Vargha-Delaney, la probabilidad de que una corrida de ACO sea más corta que una de GWO (los empates cuentan la mitad; 0,5 es empate). Por último, Friedman de los cuatro algoritmos con las distancias pareadas por semilla (Clarke-Wright y OR-Tools repiten su valor en cada una), con su χ², su p y la conclusión; no aplica con menos de 2 semillas o si todas las distancias son iguales. Wilcoxon no aplica si todas las corridas de ACO igualan a la referencia y Mann-Whitney no aplica si todas las corridas de ACO y GWO tienen la misma distancia. Si OR-Tools no encuentra solución, el comando termina con ese error.
 
-Opciones: `--semillas 0 1 2` elige las semillas de ACO y GWO (por defecto 0 a 4); `--corridas N` corre las semillas 0 a N − 1 y no se combina con `--semillas`; `--csv <ruta>` escribe en UTF-8 una fila por corrida de los cuatro algoritmos con `algoritmo,semilla,distancia_km,rutas,dias,factible,segundos` (sin `--csv` no escribe nada).
+Opciones: `--semillas 0 1 2` elige las semillas de ACO y GWO (por defecto 0 a 4, sin repetir); `--corridas N` corre las semillas 0 a N − 1 y no se combina con `--semillas`; `--csv <ruta>` escribe en UTF-8 una fila por corrida de los cuatro algoritmos con `algoritmo,semilla,distancia_km,rutas,dias,factible,segundos,ventana_pct` (sin `--csv` no escribe nada); `--hormigas`, `--iteraciones`, `--alfa`, `--beta`, `--rho` y `--p-mejor` fijan los parámetros de ACO (por defecto los de `ParametrosAco`: 20, 150, 1,0, 4,0, 0,05 y 0,05), con los mismos rangos que la configuración vigente (hormigas e iteraciones al menos 1, alfa y beta al menos 0, rho mayor que 0 y a lo sumo 1, p_mejor entre 0 y 1 sin incluirlos; fuera de rango termina con el error, por ejemplo `rho debe ser mayor que 0 y a lo sumo 1`); `--guardar` guarda en PostgreSQL la comparación (escenario, depósito, parámetros de ACO), cada corrida y las rutas de la mejor corrida de cada algoritmo, e imprime al final `Comparación guardada con id N.`:
+
+```bash
+docker compose exec backend python manage.py comparar_algoritmos --guardar --corridas 5 --hormigas 20 --iteraciones 150
+```
+
+### Comparaciones guardadas
+
+Solo el `especialista_ti` las consulta y publica (otro perfil → `403`; sin sesión → `401`). Un id inexistente responde `404` con `{"detalle": "No existe la comparación <id>."}`.
+
+```bash
+curl -b cookies.txt http://localhost:8000/api/ruteo/comparaciones/
+```
+
+Responde `200` con la lista de la más nueva a la más vieja: `[{"id", "creada" (ISO 8601 con zona), "corridas" (por algoritmo), "instituciones", "vehiculos", "capacidad_camion", "dias_habiles", "aco": {"hormigas", "iteraciones", "alfa", "beta", "rho", "p_mejor", "semilla"}, "publicada"}]`; `publicada` es `true` en la comparación de la que salió el ACO de la configuración vigente.
+
+```bash
+curl -b cookies.txt http://localhost:8000/api/ruteo/comparaciones/1/
+```
+
+El detalle repite esos campos y agrega `deposito` (`{"latitud", "longitud"}`), `algoritmos` y `estadistica`. `algoritmos` trae `aco`, `gwo`, `clarke_wright` y `ortools` ordenados por distancia media, cada uno con `algoritmo`, `nombre` (`ACO`, `GWO`, `Clarke-Wright`, `OR-Tools`), `distancia_media_km`, `desviacion_km` (desviación muestral; `null` en los deterministas), `mejor_km`, `peor_km`, `ventana_pct` y `computo_s` (medias), `brecha_pct` (frente a la menor distancia media), `mejor` (`true` en el de menor distancia media), `corridas` (`[{"semilla", "distancia_km", "ventana_pct", "segundos", "factible"}]`, con `semilla` `null` en los deterministas) y `rutas` de su mejor corrida con la forma de las de una ejecución. `estadistica` es `{"friedman": {"chi2", "p"} | null, "wilcoxon": [{"contra", "p", "mejor"}], "mann_whitney": {"u", "p", "a12"} | null}`: Wilcoxon unilateral (alternativa: ACO menor, como en el comando) de ACO pareado por semilla con `gwo` y de una muestra frente a `clarke_wright` y `ortools`, con `p` `null` si no hay diferencias y `mejor` `"aco"` si ACO es significativamente menor (p < 0,05) o `null` (ver `source/docs/decisiones.md`, D2); Friedman es `null` con menos de 2 semillas o sin diferencias y Mann-Whitney (ACO frente a GWO), si todas las distancias son iguales.
+
+```bash
+curl -b cookies.txt -O -J http://localhost:8000/api/ruteo/comparaciones/1/csv/
+```
+
+Descarga `comparacion-<id>.csv` (`text/csv`) con las columnas del CSV del comando: `algoritmo,semilla,distancia_km,rutas,dias,factible,segundos,ventana_pct`.
+
+```bash
+curl -b cookies.txt "http://localhost:8000/api/ruteo/comparaciones/1/geometrias/?algoritmo=aco"
+```
+
+Geometría por calles de la mejor corrida del algoritmo (`aco`, `gwo`, `clarke_wright` u `ortools`), con la forma de las geometrías de una ejecución, desde el depósito de la comparación y con las velocidades de vías vigentes; otro algoritmo o ninguno responde `400` con `{"algoritmo": ["Elige aco, gwo, clarke_wright u ortools."]}` y si OSRM falla, `503`.
+
+```bash
+curl -b cookies.txt -X POST http://localhost:8000/api/ruteo/comparaciones/1/publicar/ -H "X-CSRFToken: $(csrf)"
+```
+
+Publica `hormigas`, `iteraciones`, `alfa`, `beta`, `rho` y `p_mejor` de la comparación como configuración vigente, con semilla 0 y sin tocar los días hábiles, y responde `200` con la [configuración vigente](#configuración-vigente).
 
 ### Variables de entorno
 

@@ -1,0 +1,30 @@
+<section class="configuracion-vigente">
+  <h2>Configuración vigente</h2>
+  <p class="configuracion-vigente__descripcion">Ciclo de {{ ciclo() }} para todos los proveedores.</p>
+  <div class="configuracion-vigente__dias">
+    <label class="campo" [class.invalido]="error()">
+      <span class="campo__etiqueta">Días hábiles del ciclo</span>
+      <input #dias class="campo__entrada" type="number" name="dias_habiles" min="1" max="60" [value]="configuracion().dias_habiles" />
+      @if (error()) {
+        <span class="campo__error">{{ error() }}</span>
+      }
+    </label>
+    <button type="button" class="boton-contorno" [disabled]="guardando()" (click)="guardar.emit(+dias.value)">Guardar</button>
+  </div>
+  <h3>Parámetros de ACO publicados</h3>
+  <dl class="configuracion-vigente__aco">
+    @for (parametro of parametros(); track parametro.etiqueta) {
+      <div>
+        <dt>{{ parametro.etiqueta }}</dt>
+        <dd>{{ parametro.valor }}</dd>
+      </div>
+    }
+  </dl>
+  <p class="configuracion-vigente__origen">
+    @if (configuracion().comparacion === null) {
+      Valores por defecto: aún no se publicó ninguna comparación.
+    } @else {
+      Publicados desde la comparación {{ configuracion().comparacion }}.
+    }
+  </p>
+</section>

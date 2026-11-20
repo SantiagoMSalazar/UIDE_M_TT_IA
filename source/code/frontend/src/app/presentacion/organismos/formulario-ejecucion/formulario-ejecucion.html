@@ -20,15 +20,9 @@
       <a class="enlace" routerLink="/flota">{{ hayFlota() ? 'Administrar flota' : 'Registrar vehículos' }}</a>
     </p>
   }
-  <div class="formulario-ejecucion__campos">
-    @for (campo of campos; track campo.nombre) {
-      <app-campo-parametro
-        [etiqueta]="campo.etiqueta"
-        [campo]="formulario[campo.nombre]"
-        [errorServidor]="erroresServidor()[campo.nombre]"
-      />
-    }
-  </div>
+  @if (ciclo(); as ciclo) {
+    <p class="formulario-ejecucion__ciclo">{{ ciclo }}</p>
+  }
   <button type="submit" class="boton-relleno boton-ejecutar" [disabled]="calculando()">
     {{ calculando() ? 'Calculando… (unos 30 s)' : 'Ejecutar' }}
   </button>

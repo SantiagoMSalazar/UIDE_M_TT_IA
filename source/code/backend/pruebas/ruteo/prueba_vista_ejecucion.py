@@ -7,14 +7,18 @@ from rest_framework.test import APIRequestFactory
 from cuentas.dominio.perfiles import Perfil
 from pruebas.cuentas.apoyo import autenticar
 from pruebas.ruteo.prueba_bodegas import OTAVALO, con_bodegas, gestor
+from pruebas.ruteo.prueba_configuracion import RepositorioConfiguracionMemoria
 from pruebas.ruteo.prueba_ejecutar_ruteo import (
     DEPOSITO, ESCUELAS, FuenteFija, RepositorioEjecucionesMemoria, RepositorioFijo, velocidades,
 )
 from pruebas.ruteo.prueba_vehiculos import RepositorioVehiculosMemoria
 from pruebas.ruteo.prueba_vias import A, RepositorioViasMemoria
+from ruteo.aplicacion.configuracion import GestionarConfiguracion
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo
 from ruteo.aplicacion.puertos import ErrorFuenteMatriz
 from ruteo.aplicacion.vehiculos import GestionarVehiculos
+from ruteo.dominio.aco import ParametrosAco
+from ruteo.dominio.configuracion import Configuracion
 from ruteo.dominio.modelo import Escenario
 from ruteo.dominio.vehiculos import Vehiculo
 from ruteo.presentacion.vistas import VistaEjecucion, VistaEjecuciones
@@ -28,6 +32,7 @@ class FuenteCaida(FuenteFija):
 
 BODEGA_IBARRA = {"id": 1, "nombre": "Bodega Ibarra", "latitud": DEPOSITO.latitud, "longitud": DEPOSITO.longitud, "hora_salida": "07:00"}
 SIN_VEHICULOS = {"detalle": "Registra al menos un vehículo disponible antes de ejecutar."}
+CONFIGURACION = Configuracion(10, ParametrosAco(hormigas=2, iteraciones=3))
 
 
 def flota(*vehiculos: tuple[int, int, bool]) -> RepositorioVehiculosMemoria:
@@ -49,9 +54,9 @@ def json_flota(*numeros_ids_capacidades: tuple[int, int, int]) -> list[dict]:
 
 def ejecutar(
     cuerpo: dict, escuelas=ESCUELAS, fuente=None, ejecuciones=None, vias=None, bodegas=None, perfil=Perfil.PROVEEDOR,
-    usuario_id: int = 1, vehiculos=None,
+    usuario_id: int = 1, vehiculos=None, configuracion: Configuracion | None = CONFIGURACION,
 ):
-    """Invoca la vista con adaptadores falsos y, si no se dan, la Bodega Ibarra del usuario 1 a las 07:00 y tres vehículos suyos de 15000 kits."""
+    """Invoca la vista con adaptadores falsos y, si no se dan, la Bodega Ibarra del usuario 1 a las 07:00, tres vehículos suyos de 15000 kits y la configuración vigente de 10 días con 2 hormigas y 3 iteraciones."""
     caso = EjecutarRuteo(
         RepositorioFijo(escuelas), fuente or FuenteFija(), ejecuciones or RepositorioEjecucionesMemoria(), DEPOSITO,
         velocidades(vias),
@@ -61,6 +66,7 @@ def ejecutar(
     vista = VistaEjecuciones.as_view(
         fabrica_caso_uso=lambda: caso, fabrica_bodegas=lambda: gestor(repositorio),
         fabrica_vehiculos=lambda: GestionarVehiculos(vehiculos),
+        fabrica_configuracion=lambda: GestionarConfiguracion(RepositorioConfiguracionMemoria(configuracion)),
     )
     peticion = APIRequestFactory().post("/api/ruteo/ejecuciones/", cuerpo, format="json")
     return vista(autenticar(peticion, perfil, usuario_id))
@@ -90,10 +96,7 @@ def prueba_responde_201_con_id_rutas_cronograma_y_paradas() -> None:
     """Guarda la ejecución y devuelve su id, la distancia total, la factibilidad y cada ruta con su carga y sus paradas con kits."""
     ejecuciones = RepositorioEjecucionesMemoria()
     escuelas = tuple(replace(escuela, demanda=100 * i) for i, escuela in enumerate(ESCUELAS, 1))
-    respuesta = ejecutar(
-        {"hormigas": 2, "iteraciones": 3, "semilla": 7}, escuelas=escuelas, ejecuciones=ejecuciones,
-        vehiculos=flota(*[(1, 600, True)] * 3),
-    )
+    respuesta = ejecutar({}, escuelas=escuelas, ejecuciones=ejecuciones, vehiculos=flota(*[(1, 600, True)] * 3))
 
     assert respuesta.status_code == 201
     assert respuesta["Location"] == "/api/ruteo/ejecuciones/1/"
@@ -109,7 +112,7 @@ def prueba_responde_201_con_id_rutas_cronograma_y_paradas() -> None:
         "capacidad_camion": None,
         "hormigas": 2,
         "iteraciones": 3,
-        "semilla": 7,
+        "semilla": 0,
     }
     assert len(datos["rutas"]) == 1
     ruta = datos["rutas"][0]
@@ -130,7 +133,7 @@ def prueba_usa_los_vehiculos_disponibles_del_proveedor_numerados_por_id() -> Non
     ejecuciones = RepositorioEjecucionesMemoria()
     vehiculos = flota((1, 15000, True), (2, 9000, True), (1, 20000, False), (1, 6500, True))
 
-    datos = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones, vehiculos=vehiculos).data
+    datos = ejecutar({}, ejecuciones=ejecuciones, vehiculos=vehiculos).data
 
     assert datos["flota"] == json_flota((1, 1, 15000), (2, 4, 6500))
     assert (datos["parametros"]["vehiculos"], datos["parametros"]["capacidad_camion"]) == (2, None)
@@ -141,7 +144,7 @@ def prueba_usa_los_vehiculos_disponibles_del_proveedor_numerados_por_id() -> Non
 def prueba_ignora_vehiculos_capacidad_y_maximo_de_escuelas_del_cuerpo_aunque_sean_invalidos() -> None:
     """vehiculos, capacidad_camion y max_escuelas_por_ruta no se validan ni se usan: manda la flota."""
     ejecuciones = RepositorioEjecucionesMemoria()
-    cuerpo = {"vehiculos": 0, "capacidad_camion": -5, "max_escuelas_por_ruta": 0, "hormigas": 2, "iteraciones": 2}
+    cuerpo = {"vehiculos": 0, "capacidad_camion": -5, "max_escuelas_por_ruta": 0}
 
     respuesta = ejecutar(cuerpo, ejecuciones=ejecuciones, vehiculos=flota((1, 700, True)))
 
@@ -173,7 +176,8 @@ def prueba_con_flota_mixta_cada_ruta_cabe_en_su_vehiculo_de_la_flota() -> None:
     escuelas = tuple(replace(e, demanda=d) for e, d in zip(ESCUELAS, (900, 450, 400)))
 
     datos = ejecutar(
-        {"dias_habiles": 2, "hormigas": 3, "iteraciones": 5}, escuelas=escuelas, vehiculos=flota((1, 1000, True), (1, 500, True))
+        {}, escuelas=escuelas, vehiculos=flota((1, 1000, True), (1, 500, True)),
+        configuracion=Configuracion(2, ParametrosAco(hormigas=3, iteraciones=5)),
     ).data
 
     capacidades = {v["numero"]: v["capacidad_kits"] for v in datos["flota"]}
@@ -185,7 +189,7 @@ def prueba_con_flota_mixta_cada_ruta_cabe_en_su_vehiculo_de_la_flota() -> None:
 def prueba_la_flota_de_la_ejecucion_no_cambia_al_editar_o_borrar_el_vehiculo() -> None:
     """La ejecución guarda una copia: editar o borrar después el vehículo no cambia su consulta."""
     ejecuciones, vehiculos = RepositorioEjecucionesMemoria(), flota((1, 15000, True), (1, 9000, True))
-    creada = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones, vehiculos=vehiculos).data
+    creada = ejecutar({}, ejecuciones=ejecuciones, vehiculos=vehiculos).data
 
     gestor_vehiculos = GestionarVehiculos(vehiculos)
     gestor_vehiculos.actualizar(1, 1, Vehiculo(None, "Otro", "Furgón", "XYZ-999", "Otra", 500, False))
@@ -198,9 +202,9 @@ def prueba_la_escuela_dividida_sale_en_varias_rutas_y_lo_que_no_cabe_en_pendient
     """Con un vehículo de 400 kits y un día la escuela de 900 kits va en partes de 400 y lo que no entra queda pendiente con nombre, ordenado por AMIE."""
     ejecuciones = RepositorioEjecucionesMemoria()
     escuelas = (replace(ESCUELAS[0], demanda=300), replace(ESCUELAS[1], demanda=900), replace(ESCUELAS[2], demanda=50))
-    cuerpo = {"dias_habiles": 1, "hormigas": 2, "iteraciones": 3}
+    configuracion = Configuracion(1, ParametrosAco(hormigas=2, iteraciones=3))
 
-    datos = ejecutar(cuerpo, escuelas=escuelas, ejecuciones=ejecuciones, vehiculos=flota((1, 400, True))).data
+    datos = ejecutar({}, escuelas=escuelas, ejecuciones=ejecuciones, vehiculos=flota((1, 400, True)), configuracion=configuracion).data
 
     assert len(datos["rutas"]) == 1
     ruta = datos["rutas"][0]
@@ -218,7 +222,7 @@ def prueba_la_escuela_dividida_sale_en_varias_rutas_y_lo_que_no_cabe_en_pendient
 def prueba_una_ejecucion_anterior_a_la_capacidad_responde_capacidad_carga_y_kits_null() -> None:
     """Las ejecuciones guardadas antes de la capacidad del camión responden capacidad, carga y kits null y pendientes vacíos."""
     ejecuciones = RepositorioEjecucionesMemoria()
-    creada = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones).data
+    creada = ejecutar({}, ejecuciones=ejecuciones).data
     guardada = ejecuciones.obtener(1)
     rutas = tuple(
         replace(ruta, carga=None, paradas=tuple(replace(p, kits=None) for p in ruta.paradas)) for ruta in guardada.rutas
@@ -236,7 +240,7 @@ def prueba_una_ejecucion_anterior_a_la_capacidad_responde_capacidad_carga_y_kits
 def prueba_una_ejecucion_anterior_a_la_flota_responde_flota_vacia_y_conserva_sus_parametros() -> None:
     """Una ejecución sin flota guardada responde flota [] con sus vehículos y su capacidad del camión de entonces."""
     ejecuciones = RepositorioEjecucionesMemoria()
-    creada = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones).data
+    creada = ejecutar({}, ejecuciones=ejecuciones).data
     ejecuciones.ejecuciones[1] = replace(ejecuciones.obtener(1), escenario=Escenario(2, 10, 300), flota=())
 
     datos = consultar(1, ejecuciones).data
@@ -245,18 +249,49 @@ def prueba_una_ejecucion_anterior_a_la_flota_responde_flota_vacia_y_conserva_sus
     assert datos["parametros"] == {**creada["parametros"], "vehiculos": 2, "capacidad_camion": 300}
 
 
-def prueba_responde_400_con_parametros_invalidos() -> None:
-    """Rechaza días menores a 1 y presupuestos de iteraciones demasiado grandes."""
-    respuesta = ejecutar({"dias_habiles": 0, "iteraciones": 5000})
+def prueba_toma_dias_y_aco_de_la_configuracion_vigente_e_ignora_los_del_cuerpo_aunque_sean_invalidos() -> None:
+    """dias_habiles, hormigas, iteraciones y semilla del cuerpo no se validan ni se usan: manda la configuración vigente, que la respuesta informa."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+    aco = ParametrosAco(hormigas=3, iteraciones=4, alfa=2.0, beta=3.0, rho=0.1, p_mejor=0.2)
+    cuerpo = {"dias_habiles": 0, "hormigas": 500, "iteraciones": 5000, "semilla": -3}
 
-    assert respuesta.status_code == 400
-    assert set(respuesta.data) == {"dias_habiles", "iteraciones"}
+    respuesta = ejecutar(cuerpo, ejecuciones=ejecuciones, configuracion=Configuracion(2, aco, 7))
+
+    assert respuesta.status_code == 201
+    assert respuesta.data["parametros"] == {
+        "vehiculos": 3, "dias_habiles": 2, "capacidad_camion": None, "hormigas": 3, "iteraciones": 4, "semilla": 0,
+    }
+    guardada = ejecuciones.obtener(1)
+    assert (guardada.escenario.dias_habiles, guardada.parametros) == (2, aco)
+
+
+def prueba_sin_configuracion_guardada_ejecuta_con_15_dias_y_los_parametros_aco_por_defecto() -> None:
+    """Si el especialista no fijó nada, la ejecución usa 15 días hábiles y los ParametrosAco con semilla 0."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+
+    respuesta = ejecutar({"dias_habiles": 3, "hormigas": 1}, ejecuciones=ejecuciones, configuracion=None)
+
+    assert respuesta.status_code == 201
+    assert respuesta.data["parametros"] == {
+        "vehiculos": 3, "dias_habiles": 15, "capacidad_camion": None, "hormigas": 20, "iteraciones": 150, "semilla": 0,
+    }
+    assert ejecuciones.obtener(1).parametros == ParametrosAco()
+
+
+def prueba_bodega_que_no_es_entera_responde_400_por_campo_sin_ejecutar() -> None:
+    """La bodega sigue validándose: un valor no entero responde 400 en bodega y no se guarda nada."""
+    ejecuciones = RepositorioEjecucionesMemoria()
+
+    respuesta = ejecutar({"bodega": "central"}, ejecuciones=ejecuciones)
+
+    assert (respuesta.status_code, list(respuesta.data)) == (400, ["bodega"])
+    assert ejecuciones.ejecuciones == {}
 
 
 def prueba_get_devuelve_el_mismo_json_que_el_post() -> None:
     """La consulta por id responde 200 con el mismo cuerpo que la creación."""
     ejecuciones = RepositorioEjecucionesMemoria()
-    creada = ejecutar({"hormigas": 2, "iteraciones": 3}, ejecuciones=ejecuciones, vehiculos=flota((1, 500, True), (1, 800, True)))
+    creada = ejecutar({}, ejecuciones=ejecuciones, vehiculos=flota((1, 500, True), (1, 800, True)))
 
     respuesta = consultar(creada.data["id"], ejecuciones)
 
@@ -309,7 +344,7 @@ def prueba_get_incluye_la_version_de_velocidades_y_el_estado_de_cada_corredor() 
     """La ejecución guardada informa con qué velocidades y estado efectivo de cada corredor se calculó."""
     vias, ejecuciones = RepositorioViasMemoria(), RepositorioEjecucionesMemoria()
     vias.forzar(A, "CERRADA")
-    creada = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones, vias=vias)
+    creada = ejecutar({}, ejecuciones=ejecuciones, vias=vias)
 
     datos = consultar(creada.data["id"], ejecuciones).data
 
@@ -359,10 +394,9 @@ def prueba_post_sale_de_la_principal_o_de_la_bodega_indicada_a_su_hora() -> None
     """Sin bodega usa la principal; con bodega, esa: la matriz parte de ella, las paradas siguen su hora y la respuesta la informa."""
     fuente, ejecuciones = FuenteFija(), RepositorioEjecucionesMemoria()
     bodegas = con_bodegas((1, "Bodega Ibarra", DEPOSITO, 7 * 3600), (1, "Bodega Otavalo", OTAVALO, 6 * 3600))
-    cuerpo = {"hormigas": 2, "iteraciones": 3, "semilla": 7}
 
-    principal = ejecutar(cuerpo, ejecuciones=ejecuciones, bodegas=bodegas)
-    indicada = ejecutar({**cuerpo, "bodega": 2}, fuente=fuente, ejecuciones=ejecuciones, bodegas=bodegas)
+    principal = ejecutar({}, ejecuciones=ejecuciones, bodegas=bodegas)
+    indicada = ejecutar({"bodega": 2}, fuente=fuente, ejecuciones=ejecuciones, bodegas=bodegas)
 
     assert (principal.status_code, principal.data["bodega"]) == (201, BODEGA_IBARRA)
     assert indicada.status_code == 201
@@ -377,7 +411,7 @@ def prueba_post_sale_de_la_principal_o_de_la_bodega_indicada_a_su_hora() -> None
 def prueba_get_de_otro_proveedor_responde_404_y_el_especialista_ti_la_ve() -> None:
     """La ejecución es de su dueño: otro proveedor recibe 404 y el especialista TI la consulta."""
     ejecuciones = RepositorioEjecucionesMemoria()
-    creada = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones)
+    creada = ejecutar({}, ejecuciones=ejecuciones)
 
     otro = consultar(1, ejecuciones, usuario_id=2)
     especialista = consultar(1, ejecuciones, Perfil.ESPECIALISTA_TI, usuario_id=3)
@@ -389,7 +423,7 @@ def prueba_get_de_otro_proveedor_responde_404_y_el_especialista_ti_la_ve() -> No
 def prueba_una_ejecucion_anterior_sin_bodega_responde_bodega_null() -> None:
     """Las ejecuciones previas no tienen dueño ni bodega: el especialista TI las ve con bodega null y un proveedor recibe 404."""
     ejecuciones = RepositorioEjecucionesMemoria()
-    creada = ejecutar({"hormigas": 2, "iteraciones": 2}, ejecuciones=ejecuciones)
+    creada = ejecutar({}, ejecuciones=ejecuciones)
     ejecuciones.ejecuciones[1] = replace(ejecuciones.obtener(1), usuario_id=None, bodega=None)
 
     especialista = consultar(1, ejecuciones, Perfil.ESPECIALISTA_TI)

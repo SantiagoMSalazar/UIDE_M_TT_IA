@@ -61,3 +61,43 @@ El registro administrativo del MINEDEC (`2MINEDEC_RegistrosAdministrativos_2024-
 
 1. Reportar en cada ejecución el porcentaje de kits entregados en zona rural y en zona urbana, para comparar los algoritmos también por equidad.
 2. Adoptar "B con piso de cobertura" si la métrica confirma que la zona rural queda postergada.
+
+## D2. Wilcoxon unilateral en la comparación de algoritmos
+
+- **Fecha:** 2026-11-19
+- **Estado:** adoptada (rama `feat/comparacion-b1`, `contrastes_aco` en `source/code/backend/ruteo/aplicacion/comparar_algoritmos.py`)
+- **Decidió:** el equipo del proyecto (G7)
+
+### Contexto
+
+La pantalla B1 contrasta ACO con cada uno de los otros algoritmos usando la prueba de Wilcoxon: pareada por semilla con GWO y de una muestra frente al valor de Clarke-Wright y de OR-Tools. La primera versión de la API usaba la prueba bilateral, mientras que el comando de consola ya usaba la unilateral.
+
+Con pocas corridas, la prueba bilateral no puede llegar a ser significativa. Con 5 corridas, el p exacto más chico posible es 2/32 = 0,0625 > 0,05. En la comparación real de 5 semillas, ACO fue más corto que GWO, Clarke-Wright y OR-Tools en todas las corridas, pero B1 no declaraba mejor a ningún algoritmo, y la consola sí lo hacía.
+
+### Alternativas
+
+| Alternativa | A favor | En contra |
+|---|---|---|
+| Bilateral, exigiendo 30 corridas | Prueba más conservadora | Con menos de 6 corridas nunca es significativa; la consola y la API darían conclusiones distintas |
+| **Unilateral (H1: ACO menor)** | Responde a la hipótesis del trabajo ("ACO encuentra rutas más cortas"); coincide con el comando; con 5 corridas el p mínimo es 1/32 = 0,03125 | Solo puede concluir que ACO es mejor, no que otro algoritmo lo supere; ese caso se ve en la brecha y en Friedman |
+
+### Decisión
+
+Se adopta la prueba **unilateral con H1: la distancia de ACO es menor**, α = 0,05, en la API y en la consola. `mejor` vale `"aco"` si p < 0,05 y `null` en otro caso. La hipótesis tiene una dirección fijada de antemano, que es la pregunta de la tesis, así que la prueba unilateral es la adecuada. La dirección no se elige mirando los datos.
+
+## D3. OR-Tools se corre una sola vez por comparación
+
+- **Fecha:** 2026-11-19
+- **Estado:** adoptada; es una limitación documentada
+
+### Contexto
+
+La comparación trata a Clarke-Wright y a OR-Tools como deterministas: los corre una sola vez y repite su valor en cada semilla para Friedman y para Wilcoxon. Clarke-Wright sí es determinista. OR-Tools, en cambio, busca con un límite de 60 s (`ORTOOLS_LIMITE_SEGUNDOS`), y su resultado depende de cuánto avanza en ese tiempo: dio 3.667,7 km en una comparación y 3.660,0 km en otra, con la misma instancia.
+
+### Decisión
+
+OR-Tools se sigue corriendo una vez por comparación. Correrlo en cada semilla agregaría 60 s por corrida, unos 30 minutos más en una comparación de 30 corridas, y su variación observada (0,2 %) es mucho menor que la diferencia con ACO (unos 7 %).
+
+### Consecuencias
+
+En B1, OR-Tools aparece sin σ y como "determinista". En el documento de titulación debe aclararse que su valor corresponde a una única búsqueda con límite de tiempo y que puede variar levemente entre comparaciones. Si se necesitara medir esa variación, la opción es correrlo en cada semilla, con una semilla de búsqueda distinta en cada una.

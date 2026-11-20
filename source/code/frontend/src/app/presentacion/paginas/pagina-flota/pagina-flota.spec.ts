@@ -1,9 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Observable, firstValueFrom, of, throwError } from 'rxjs';
+import { RepositorioConfiguracion } from '../../../aplicacion/repositorio-configuracion';
 import { RepositorioSesion } from '../../../aplicacion/repositorio-sesion';
 import { RepositorioVehiculos } from '../../../aplicacion/repositorio-vehiculos';
 import { ServicioSesion } from '../../../aplicacion/servicio-sesion';
+import { Configuracion } from '../../../dominio/configuracion';
 import { DatosVehiculo, Demanda, Vehiculo } from '../../../dominio/vehiculo';
 import { Usuario } from '../../../dominio/sesion';
 import { PaginaFlota } from './pagina-flota';
@@ -40,6 +42,12 @@ const camioneta: Vehiculo = {
   disponible: false,
 };
 
+const configuracion: Configuracion = {
+  dias_habiles: 15,
+  aco: { hormigas: 20, iteraciones: 150, alfa: 1, beta: 4, rho: 0.05, p_mejor: 0.05, semilla: 0 },
+  comparacion: null,
+};
+
 interface Repositorio {
   listar: () => Observable<Vehiculo[]>;
   crear: (datos: DatosVehiculo) => Observable<Vehiculo>;
@@ -48,8 +56,12 @@ interface Repositorio {
   demanda: () => Observable<Demanda>;
 }
 
-/** Renderiza la página con los vehículos iniciales y el repositorio indicado. */
-async function renderizar(vehiculos: Vehiculo[], repositorio: Partial<Repositorio> = {}) {
+/** Renderiza la página con los vehículos iniciales, el repositorio indicado y la consulta de la configuración vigente. */
+async function renderizar(
+  vehiculos: Vehiculo[],
+  repositorio: Partial<Repositorio> = {},
+  obtenerConfiguracion: () => Observable<Configuracion> = () => of(configuracion),
+) {
   const completo: Repositorio = {
     listar: vi.fn(() => of(vehiculos)),
     crear: vi.fn(() => of(nhr)),
@@ -63,6 +75,7 @@ async function renderizar(vehiculos: Vehiculo[], repositorio: Partial<Repositori
     providers: [
       provideRouter([]),
       { provide: RepositorioVehiculos, useValue: completo },
+      { provide: RepositorioConfiguracion, useValue: { obtener: obtenerConfiguracion } },
       { provide: RepositorioSesion, useValue: { consultar: () => of(usuario), salir: () => of(undefined) } },
     ],
   });
@@ -247,6 +260,26 @@ describe('PaginaFlota', () => {
       'Días mínimos estimados: 5',
     );
     expect(pagina.querySelector('.panel-capacidad__aviso')).toBeNull();
+  });
+
+  it('el panel usa los días hábiles vigentes del ciclo para el subtítulo y el aviso', async () => {
+    const { pagina } = await renderizar([nhr], {}, () => of({ ...configuracion, dias_habiles: 6 }));
+    expect(pagina.querySelector('.panel-capacidad__subtitulo')?.textContent?.trim()).toBe(
+      '6 días hábiles del ciclo · solo vehículos disponibles',
+    );
+    expect(pagina.querySelector('.panel-capacidad__aviso')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Con esta flota necesitas al menos 7 días hábiles y el ciclo tiene 6. Lo que no alcance quedará pendiente.',
+    );
+    expect(pagina.textContent).not.toContain('por defecto');
+  });
+
+  it('si no se puede consultar la configuración el panel no nombra los días ni avisa por días', async () => {
+    const { pagina } = await renderizar([nhr], {}, () =>
+      throwError(() => ({ mensaje: 'No se pudo conectar con el servidor.', campos: {} })),
+    );
+    expect(pagina.querySelector('.panel-capacidad__subtitulo')?.textContent?.trim()).toBe('Solo vehículos disponibles');
+    expect(pagina.querySelector('.panel-capacidad__aviso')).toBeNull();
+    expect(pagina.querySelector('.mensaje-error')).toBeNull();
   });
 
   it('si no se puede consultar la demanda muestra solo la capacidad diaria', async () => {

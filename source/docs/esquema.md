@@ -1,6 +1,6 @@
 # Esquema de la base de datos
 
-Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py`, `0010_vehiculos.py` y `0011_flota_ejecucion.py` con `python manage.py migrate`.
+Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py`, `0010_vehiculos.py`, `0011_flota_ejecucion.py`, `0012_configuracion.py` y `0013_comparaciones.py` con `python manage.py migrate`.
 
 Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega`, `vehiculo` y `ejecucion_ruteo` la referencian.
 
@@ -29,6 +29,11 @@ erDiagram
     ejecucion_ruteo ||--o{ pendiente_ejecucion : "deja pendiente"
     institucion ||--o{ pendiente_ejecucion : "pendiente en"
     ejecucion_ruteo ||--o{ vehiculo_ejecucion : "usó la flota"
+    comparacion_algoritmos ||--|{ corrida_comparacion : "corre"
+    corrida_comparacion ||--o{ ruta_corrida : "programa"
+    ruta_corrida ||--|{ parada_corrida : "visita"
+    institucion ||--o{ parada_corrida : "atendida en"
+    comparacion_algoritmos |o--o| configuracion_ruteo : "publicada en"
 
     auth_user {
         integer id PK
@@ -139,6 +144,62 @@ erDiagram
         text conductor "NOT NULL, 1 a 80 caracteres"
         integer capacidad_kits "NOT NULL, CHECK >= 1"
     }
+    configuracion_ruteo {
+        boolean id PK "DEFAULT true, CHECK id: una sola fila"
+        integer dias_habiles "NOT NULL, CHECK 1 a 60"
+        integer hormigas "NOT NULL, CHECK >= 1"
+        integer iteraciones "NOT NULL, CHECK >= 1"
+        double alfa "NOT NULL, CHECK >= 0"
+        double beta "NOT NULL, CHECK >= 0"
+        double rho "NOT NULL, CHECK > 0 y <= 1"
+        double p_mejor "NOT NULL, CHECK > 0 y < 1"
+        integer semilla "NOT NULL, CHECK >= 0"
+        integer comparacion_id FK "NULL si no se publicó ninguna"
+    }
+    comparacion_algoritmos {
+        integer id PK
+        timestamptz creada_en "NOT NULL, DEFAULT now()"
+        integer instituciones "NOT NULL, CHECK >= 1"
+        integer vehiculos "NOT NULL, CHECK >= 1"
+        integer capacidad_camion "NOT NULL, CHECK >= 1"
+        integer dias_habiles "NOT NULL, CHECK >= 1"
+        double deposito_latitud "NOT NULL, CHECK -90 a 90"
+        double deposito_longitud "NOT NULL, CHECK -180 a 180"
+        integer hormigas "NOT NULL, CHECK >= 1"
+        integer iteraciones "NOT NULL, CHECK >= 1"
+        double alfa "NOT NULL, CHECK >= 0"
+        double beta "NOT NULL, CHECK >= 0"
+        double rho "NOT NULL, CHECK > 0 y <= 1"
+        double p_mejor "NOT NULL, CHECK > 0 y < 1"
+    }
+    corrida_comparacion {
+        integer id PK
+        integer comparacion_id FK "NOT NULL, borra en cascada"
+        text algoritmo "NOT NULL, CHECK aco, gwo, clarke_wright u ortools"
+        integer semilla "CHECK >= 0; NOT NULL solo en aco y gwo; UNIQUE NULLS NOT DISTINCT con comparacion_id y algoritmo"
+        double distancia_m "NOT NULL, CHECK >= 0"
+        integer rutas "NOT NULL, CHECK >= 0"
+        integer dias "NOT NULL, CHECK >= 0"
+        boolean factible "NOT NULL"
+        double segundos "NOT NULL, CHECK >= 0"
+        double ventana_pct "NOT NULL, CHECK 0 a 100"
+    }
+    ruta_corrida {
+        integer id PK
+        integer corrida_id FK "NOT NULL, borra en cascada"
+        integer numero "NOT NULL, CHECK >= 1, UNIQUE con corrida_id"
+        integer dia "NOT NULL, CHECK >= 1"
+        integer vehiculo "NOT NULL, CHECK >= 1"
+        double distancia_m "NOT NULL, CHECK >= 0"
+    }
+    parada_corrida {
+        integer id PK
+        integer ruta_id FK "NOT NULL, borra en cascada"
+        integer orden "NOT NULL, CHECK >= 1, UNIQUE con ruta_id"
+        integer institucion_id FK "NOT NULL"
+        integer fin_servicio_s "NOT NULL, CHECK >= 0"
+        integer kits "NOT NULL, CHECK >= 0"
+    }
     incumplimiento_ejecucion {
         integer id PK
         integer ejecucion_id FK "NOT NULL"
@@ -204,6 +265,10 @@ Desde la migración `0009`, cada ejecución guarda `capacidad_camion` y cada par
 
 Desde la migración `0011`, cada ejecución guarda en `vehiculo_ejecucion` una copia de la flota usada: los vehículos disponibles del proveedor numerados 1..K en orden de id, con nombre, tipo, placa, conductor y capacidad tal como eran al ejecutar. `ruta_ejecucion.vehiculo` es ese `numero`. Es una copia sin clave foránea a `vehiculo`, como `bodega_ejecucion`, porque el vehículo se puede editar o borrar después; sus datos dependen de la ejecución y del número, lo que mantiene la tercera forma normal. `ejecucion_ruteo.vehiculos` guarda K y `capacidad_camion` la capacidad mayor de la flota, que es la que se usa para dividir las escuelas cuya demanda la supera. La API la devuelve `null` en las ejecuciones con flota, porque ya no hay una sola capacidad, y se obtiene como el máximo de `capacidad_kits` de `vehiculo_ejecucion`. Así, la columna significa cosas distintas según la época de la ejecución: antes de la `0009` es NULL; entre la `0009` y la `0011` es la capacidad de cada uno de los camiones, que eran todos iguales; desde la `0011` es la del vehículo más grande de la flota. Para saber de qué época es una fila, hay que ver si tiene filas en `vehiculo_ejecucion`. Las ejecuciones anteriores no tienen filas y conservan sus parámetros.
 
+Desde la migración `0012`, `configuracion_ruteo` guarda la configuración vigente única de la planificación, la misma para todos los proveedores: los días hábiles del ciclo que fija el especialista TI, los parámetros de ACO publicados (`hormigas`, `iteraciones`, `alfa`, `beta`, `rho`, `p_mejor`) con la `semilla` de producción y la comparación de la que salieron. La clave `id` es un booleano que solo admite `true`, así que la tabla tiene a lo sumo una fila; sin fila rige la configuración por defecto del dominio (`ruteo/dominio/configuracion.py`): 15 días hábiles, los `ParametrosAco` y ninguna comparación. Las reglas viven en el dominio y el esquema las repite con `CHECK`. Cada `POST /api/ruteo/ejecuciones/` lee esta configuración; la ejecución sigue guardando sus propios `dias_habiles`, `hormigas`, `iteraciones` y `semilla`, así que cambiar la configuración no altera las ejecuciones guardadas. Todas las columnas dependen solo de la configuración única, lo que mantiene la tercera forma normal.
+
+Desde la migración `0013`, `manage.py comparar_algoritmos --guardar` guarda en `comparacion_algoritmos` el escenario fijo de la comparación (instituciones, vehículos, capacidad y días hábiles vigentes), el depósito y los parámetros de ACO; en `corrida_comparacion` una fila por algoritmo y semilla (Clarke-Wright y OR-Tools sin semilla) con distancia, rutas, días, factibilidad, segundos y ventana (porcentaje de paradas programadas que terminan a lo sumo a la hora límite de servicio); y en `ruta_corrida` y `parada_corrida` solo las rutas de la mejor corrida de cada algoritmo (la de menor distancia; ante empate, la primera semilla). Las semillas no se guardan aparte: son las de las corridas de ACO y GWO, y el número de corridas por algoritmo se cuenta al leer. La carga de una ruta se deriva de los kits de sus paradas, como en las ejecuciones. Las estadísticas (Friedman, Wilcoxon, Mann-Whitney, brechas y medias) no se guardan: se calculan al leer desde las corridas, lo que mantiene la tercera forma normal. `configuracion_ruteo.comparacion_id` pasa a ser clave foránea a `comparacion_algoritmos`; la migración la deja en NULL antes de crearla porque antes no había comparaciones guardadas.
+
 Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ejecucion` una copia de la bodega de salida (id, nombre, coordenadas y hora) tal como era al ejecutar. Es una copia y no una clave foránea a `bodega` porque la bodega se puede mover, renombrar o borrar después, y la ejecución debe seguir mostrando y trazando sus rutas desde donde realmente salió; por eso `bodega_id` no referencia `bodega` y los demás campos dependen de la ejecución, no de `bodega_id` (la misma bodega puede aparecer con datos distintos en dos ejecuciones), lo que mantiene la tercera forma normal. La relación es 1 a 0..1 en tabla aparte para no dejar en `ejecucion_ruteo` cinco columnas nulas a la vez: las ejecuciones anteriores a las bodegas no tienen fila ni dueño y se trazan desde `RUTEO_DEPOSITO_*`.
 
 ## Funciones de acceso a datos
@@ -245,3 +310,9 @@ Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ej
 | `fn_obtener_ejecucion_ruteo_capacidad(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_bodega` con `capacidad_camion`, cada ruta con `carga` (suma de kits) y paradas con `kits` (NULL en las anteriores) y `pendientes` por AMIE, o NULL si no existe |
 | `fn_guardar_ejecucion_ruteo_flota(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_capacidad` y la copia de cada vehículo de `flota`; devuelve su id |
 | `fn_obtener_ejecucion_ruteo_flota(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_capacidad` con `flota` ordenada por número (`[]` en las anteriores), o NULL si no existe |
+| `fn_obtener_configuracion_ruteo()` | La configuración vigente (días hábiles, parámetros de ACO, semilla y comparación), o ninguna fila si nunca se guardó |
+| `fn_guardar_configuracion_ruteo(dias_habiles, hormigas, iteraciones, alfa, beta, rho, p_mejor, semilla, comparacion_id)` | Crea la única fila de la configuración o reemplaza todos sus campos |
+| `fn_guardar_comparacion_algoritmos(comparacion jsonb)` | Guarda la comparación, cada corrida y las rutas que traiga con sus paradas por AMIE (orden, fin de servicio y kits); devuelve su id |
+| `fn_listar_comparaciones_algoritmos()` | Comparaciones de la más nueva a la más vieja con su escenario, ACO y corridas por algoritmo |
+| `fn_obtener_comparacion_algoritmos(id)` | La comparación en JSON con sus corridas por algoritmo y semilla y sus rutas con `carga` y paradas, o NULL si no existe |
+| `fn_bloquear_configuracion_ruteo()` | Toma hasta el fin de la transacción el cerrojo consultivo de la configuración (`pg_advisory_xact_lock`); fijar los días y publicar ACO lo toman antes de leerla para que dos cambios simultáneos no se pisen |

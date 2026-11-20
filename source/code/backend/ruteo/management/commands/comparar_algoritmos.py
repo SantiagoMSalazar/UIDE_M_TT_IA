@@ -1,47 +1,67 @@
-"""Comando que compara Clarke-Wright, ACO, GWO y OR-Tools sobre la misma matriz, con estadísticas y pruebas no paramétricas."""
-import csv
+"""Comando que compara Clarke-Wright, ACO, GWO y OR-Tools sobre la misma matriz, con estadísticas y pruebas no paramétricas, y opcionalmente la guarda."""
 from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from ruteo.aplicacion.comparar_algoritmos import contrastar, mann_whitney, resumir
+from ruteo.aplicacion.comparar_algoritmos import contrastar, friedman, mann_whitney, resumir
 from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas
 from ruteo.aplicacion.puertos import ErrorFuenteMatriz, ErrorResolvedorReferencia
-from ruteo.infraestructura.fabrica import construir_comparar_algoritmos
+from ruteo.dominio.aco import ParametrosAco
+from ruteo.dominio.configuracion import ConfiguracionInvalida, validar_aco
+from ruteo.dominio.modelo import Escenario
+from ruteo.infraestructura.fabrica import construir_comparar_algoritmos, construir_gestionar_configuracion
+from ruteo.presentacion.serializadores_comparaciones import escribir_csv
 
-FILA = "{:<14}{:>7}{:>16}{:>7}{:>6}  {:<8}{:>10}"
+FILA = "{:<14}{:>7}{:>16}{:>7}{:>6}  {:<8}{:>10}{:>13}"
+OPCIONES_ACO = (("hormigas", int), ("iteraciones", int), ("alfa", float), ("beta", float), ("rho", float), ("p_mejor", float))
 
 
 class Command(BaseCommand):
     help = (
         "Compara Clarke-Wright + 2-opt y OR-Tools (una vez) con ACO y GWO en varias semillas sobre la misma instancia, "
-        "sin guardar ejecuciones."
+        "con los días hábiles de la configuración vigente; con --guardar la guarda para la pantalla de comparación."
     )
 
     def add_arguments(self, parser) -> None:
-        """Declara las semillas o el número de corridas de ACO y GWO (por defecto semillas 0 a 4) y el CSV opcional."""
+        """Declara las semillas o el número de corridas (por defecto semillas 0 a 4), el CSV, --guardar y los parámetros de ACO."""
         parser.add_argument("--semillas", nargs="+", type=int, help="Semillas de ACO y GWO (por defecto 0 a 4)")
         parser.add_argument("--corridas", type=int, help="Corre ACO y GWO con las semillas 0 a N − 1")
         parser.add_argument("--csv", dest="ruta_csv", type=Path, help="Archivo CSV con una fila por corrida")
+        parser.add_argument("--guardar", action="store_true", help="Guarda la comparación en PostgreSQL")
+        for nombre, tipo in OPCIONES_ACO:
+            parser.add_argument(
+                f"--{nombre.replace('_', '-')}", dest=nombre, type=tipo,
+                help=f"{nombre} de ACO (por defecto {getattr(ParametrosAco(), nombre)})",
+            )
 
-    def handle(self, *args, semillas: list[int] | None, corridas: int | None, ruta_csv: Path | None, **opciones) -> None:
-        """Corre la comparación, imprime la tabla, los resúmenes, Wilcoxon, Mann-Whitney y A12, y opcionalmente el CSV."""
+    def handle(
+        self, *args, semillas: list[int] | None, corridas: int | None, ruta_csv: Path | None, guardar: bool, **opciones,
+    ) -> None:
+        """Corre la comparación, imprime la tabla con la ventana, los resúmenes, Wilcoxon, Mann-Whitney, A12 y Friedman, opcionalmente el CSV y, con --guardar, el id guardado."""
         if corridas is not None and semillas is not None:
             raise CommandError("usa --corridas o --semillas, no ambas")
         if corridas is not None and corridas < 1:
             raise CommandError("--corridas debe ser al menos 1")
+        if semillas is not None and len(set(semillas)) != len(semillas):
+            raise CommandError("--semillas no puede repetir semillas")
+        parametros = ParametrosAco(**{nombre: opciones[nombre] for nombre, _ in OPCIONES_ACO if opciones[nombre] is not None})
         try:
-            comparacion = construir_comparar_algoritmos().ejecutar(semillas or list(range(corridas or 5)))
+            validar_aco(parametros)
+        except ConfiguracionInvalida as error:
+            raise CommandError(str(error)) from error
+        escenario = Escenario(dias_habiles=construir_gestionar_configuracion().obtener().dias_habiles)
+        try:
+            comparacion = construir_comparar_algoritmos().ejecutar(
+                semillas or list(range(corridas or 5)), escenario, parametros, guardar=guardar,
+            )
         except (SinEscuelasRegistradas, ErrorFuenteMatriz, ErrorResolvedorReferencia) as error:
             raise CommandError(str(error)) from error
-        filas = [
-            (r.algoritmo, r.semilla, f"{r.distancia_m / 1000:.3f}",
-             r.rutas, r.dias, "sí" if r.factible else "no", f"{r.duracion_s:.2f}")
-            for r in (comparacion.clarke_wright, *comparacion.aco, *comparacion.gwo, comparacion.ortools)
-        ]
-        self.stdout.write(FILA.format("Algoritmo", "Semilla", "Distancia (km)", "Rutas", "Días", "Factible", "Segundos"))
-        for fila in filas:
-            self.stdout.write(FILA.format(fila[0], "-" if fila[1] is None else fila[1], *fila[2:]))
+        self.stdout.write(FILA.format("Algoritmo", "Semilla", "Distancia (km)", "Rutas", "Días", "Factible", "Segundos", "Ventana (%)"))
+        for r in (comparacion.clarke_wright, *comparacion.aco, *comparacion.gwo, comparacion.ortools):
+            self.stdout.write(FILA.format(
+                r.algoritmo, "-" if r.semilla is None else r.semilla, f"{r.distancia_m / 1000:.3f}", r.rutas, r.dias,
+                "sí" if r.factible else "no", f"{r.duracion_s:.2f}", f"{r.ventana_pct:.2f}",
+            ))
         referencias = (comparacion.clarke_wright, comparacion.ortools)
         for nombre, ejecuciones in (("ACO", comparacion.aco), ("GWO", comparacion.gwo)):
             resumen = resumir(ejecuciones)
@@ -87,9 +107,19 @@ class Command(BaseCommand):
                 "(los empates cuentan la mitad)"
             )
             self.stdout.write(f"A12 = {prueba.a12:.3f}")
+        prueba = friedman(comparacion)
+        if prueba is None:
+            self.stdout.write("Friedman: no aplica, hacen falta al menos 2 semillas y alguna diferencia entre las distancias")
+        else:
+            p = f"p = {prueba.p:.4g}"
+            self.stdout.write(f"Friedman de los 4 algoritmos pareados por semilla (α = 0,05): χ² = {prueba.estadistico:.3f}, {p}")
+            self.stdout.write(
+                f"los 4 algoritmos difieren significativamente ({p})" if prueba.significativa
+                else f"no hay diferencia significativa entre los 4 algoritmos ({p})"
+            )
         if ruta_csv is not None:
             ruta_csv.parent.mkdir(parents=True, exist_ok=True)
             with ruta_csv.open("w", encoding="utf-8", newline="") as archivo:
-                escritor = csv.writer(archivo, lineterminator="\n")
-                escritor.writerow(("algoritmo", "semilla", "distancia_km", "rutas", "dias", "factible", "segundos"))
-                escritor.writerows(filas)
+                escribir_csv(comparacion, archivo)
+        if comparacion.id is not None:
+            self.stdout.write(f"Comparación guardada con id {comparacion.id}.")

@@ -1,0 +1,29 @@
+<section class="grafico-corridas">
+  <header class="grafico-corridas__titulo grafico__titulo">
+    <h2>Distribución de las {{ corridas() }} corridas</h2>
+    <span>distancia total, km</span>
+  </header>
+  @for (algoritmo of algoritmos(); track algoritmo.algoritmo) {
+    @let posicion = escala().posicion(algoritmo);
+    <div class="grafico-corridas__fila grafico__fila">
+      <span class="grafico__nombre">{{ algoritmo.nombre }}</span>
+      <div class="grafico__pista grafico-corridas__pista">
+        @if (algoritmo.desviacion_km !== null) {
+          <span
+            class="grafico-corridas__rango"
+            [style.left.%]="posicion.desde"
+            [style.width.%]="posicion.ancho"
+            [style.background]="color(algoritmo.algoritmo)"
+          ></span>
+        }
+        <span class="grafico-corridas__media" [style.left.%]="posicion.media" [style.background]="color(algoritmo.algoritmo)"></span>
+      </div>
+      <span class="grafico-corridas__texto">{{ rango(algoritmo) }}</span>
+    </div>
+  }
+  <div class="grafico-corridas__escala">
+    @for (marca of escala().marcas; track $index) {
+      <span>{{ marca }}</span>
+    }
+  </div>
+</section>

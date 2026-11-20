@@ -6,15 +6,29 @@ from io import StringIO
 import pytest
 from django.core.management import CommandError, call_command
 
+from pruebas.ruteo.prueba_configuracion import RepositorioConfiguracionMemoria
 from pruebas.ruteo.prueba_ejecutar_ruteo import DEPOSITO, ESCUELAS, FuenteFija, RepositorioFijo, velocidades
 from pruebas.ruteo.prueba_vias import A, RepositorioViasMemoria
 from ruteo.aplicacion.comparar_algoritmos import (
     CompararAlgoritmos, Comparacion, Resultado, contrastar, mann_whitney, resumir,
 )
+from ruteo.aplicacion.configuracion import GestionarConfiguracion
 from ruteo.aplicacion.ejecutar_ruteo import SinEscuelasRegistradas
 from ruteo.aplicacion.puertos import ErrorResolvedorReferencia, ResolvedorReferencia
+from ruteo.dominio.aco import ParametrosAco
+from ruteo.dominio.configuracion import Configuracion
 from ruteo.dominio.modelo import Escenario, Instancia, Ruta
 from ruteo.management.commands import comparar_algoritmos
+
+ENCABEZADO = "Algoritmo     Semilla  Distancia (km)  Rutas  Días  Factible  Segundos  Ventana (%)"
+
+
+@pytest.fixture(autouse=True)
+def configuracion_vigente(monkeypatch) -> RepositorioConfiguracionMemoria:
+    """El comando lee una configuración vigente en memoria de 12 días hábiles."""
+    repositorio = RepositorioConfiguracionMemoria(Configuracion(12))
+    monkeypatch.setattr(comparar_algoritmos, "construir_gestionar_configuracion", lambda: GestionarConfiguracion(repositorio))
+    return repositorio
 
 
 class ReferenciaFija(ResolvedorReferencia):
@@ -182,14 +196,14 @@ def prueba_comando_imprime_la_tabla_de_los_cuatro_algoritmos_y_las_brechas(monke
     call_command("comparar_algoritmos", "--semillas", "3", "4", stdout=salida)
 
     lineas = salida.getvalue().splitlines()
-    assert lineas[0] == "Algoritmo     Semilla  Distancia (km)  Rutas  Días  Factible  Segundos"
-    assert [linea.split()[:6] for linea in lineas[1:7]] == [
-        ["Clarke-Wright", "-", "20.000", "1", "1", "sí"],
-        ["ACO", "3", "20.000", "1", "1", "sí"],
-        ["ACO", "4", "20.000", "1", "1", "sí"],
-        ["GWO", "3", "20.000", "1", "1", "sí"],
-        ["GWO", "4", "20.000", "1", "1", "sí"],
-        ["OR-Tools", "-", "30.000", "3", "1", "sí"],
+    assert lineas[0] == ENCABEZADO
+    assert [linea.split()[:6] + linea.split()[-1:] for linea in lineas[1:7]] == [
+        ["Clarke-Wright", "-", "20.000", "1", "1", "sí", "100.00"],
+        ["ACO", "3", "20.000", "1", "1", "sí", "100.00"],
+        ["ACO", "4", "20.000", "1", "1", "sí", "100.00"],
+        ["GWO", "3", "20.000", "1", "1", "sí", "100.00"],
+        ["GWO", "4", "20.000", "1", "1", "sí", "100.00"],
+        ["OR-Tools", "-", "30.000", "3", "1", "sí", "100.00"],
     ]
     assert lineas[7:13] == [
         "ACO mejor: 20.000 km, brecha 0.00 % frente a Clarke-Wright y -33.33 % frente a OR-Tools",
@@ -201,11 +215,13 @@ def prueba_comando_imprime_la_tabla_de_los_cuatro_algoritmos_y_las_brechas(monke
     ]
     assert lineas[13].startswith("ACO tiempo medio: ")
     assert lineas[14] == "GWO mejor: 20.000 km, brecha 0.00 % frente a Clarke-Wright y -33.33 % frente a OR-Tools"
-    assert lineas[-4:] == [
+    assert lineas[-6:] == [
         "Wilcoxon: no aplica, todas las corridas de ACO igualan a Clarke-Wright",
         "Wilcoxon de una muestra (ACO < OR-Tools, α = 0,05): estadístico = 0.0, p = 0.25",
         "ACO no es significativamente menor que OR-Tools (p = 0.25)",
         "Mann-Whitney U bilateral (ACO frente a GWO, α = 0,05): no aplica, todas las corridas tienen la misma distancia",
+        "Friedman de los 4 algoritmos pareados por semilla (α = 0,05): χ² = 6.000, p = 0.1116",
+        "no hay diferencia significativa entre los 4 algoritmos (p = 0.1116)",
     ]
 
 
@@ -227,11 +243,15 @@ class CasoFijo:
         """Guarda la comparación que devolverá y registra las semillas pedidas."""
         self._comparacion = comparacion
         self.semillas: list[int] = []
+        self.escenario, self.parametros, self.guardar = None, None, None
 
-    def ejecutar(self, semillas: Sequence[int]) -> Comparacion:
-        """Registra las semillas y devuelve la comparación fija."""
-        self.semillas = list(semillas)
-        return self._comparacion
+    def ejecutar(
+        self, semillas: Sequence[int], escenario: Escenario = Escenario(), parametros: ParametrosAco = ParametrosAco(),
+        guardar: bool = False,
+    ) -> Comparacion:
+        """Registra semillas, escenario, parámetros y guardado y devuelve la comparación fija, con id 7 si se guardó."""
+        self.semillas, self.escenario, self.parametros, self.guardar = list(semillas), escenario, parametros, guardar
+        return replace(self._comparacion, id=7) if guardar else self._comparacion
 
 
 def _llamar(monkeypatch, comparacion: Comparacion, *argumentos: str) -> tuple[CasoFijo, list[str]]:
@@ -284,6 +304,8 @@ def prueba_comando_corridas_usa_semillas_0_a_n_e_imprime_estadisticas_wilcoxon_y
         "ACO y GWO difieren significativamente (p = 0.007937)",
         "A12 de Vargha-Delaney: probabilidad de que una corrida de ACO sea más corta que una de GWO (los empates cuentan la mitad)",
         "A12 = 1.000",
+        "Friedman de los 4 algoritmos pareados por semilla (α = 0,05): χ² = 15.000, p = 0.001817",
+        "los 4 algoritmos difieren significativamente (p = 0.001817)",
     ]
 
 
@@ -292,11 +314,16 @@ def prueba_comando_imprime_sin_diferencia_y_no_aplica(monkeypatch) -> None:
     _, iguales = _llamar(monkeypatch, _comparacion(100000.0, (1000.0, 2000.0, 3000.0)))
     _, sin_variacion = _llamar(monkeypatch, _comparacion(100000.0, (100000.0, 100000.0)))
 
-    assert iguales[-3] == "no hay diferencia significativa entre ACO y GWO (p = 1)"
-    assert sin_variacion[-3:] == [
+    assert iguales[-5] == "no hay diferencia significativa entre ACO y GWO (p = 1)"
+    assert iguales[-2:] == [
+        "Friedman de los 4 algoritmos pareados por semilla (α = 0,05): χ² = 9.000, p = 0.02929",
+        "los 4 algoritmos difieren significativamente (p = 0.02929)",
+    ]
+    assert sin_variacion[-4:] == [
         "Wilcoxon: no aplica, todas las corridas de ACO igualan a Clarke-Wright",
         "Wilcoxon: no aplica, todas las corridas de ACO igualan a OR-Tools",
         "Mann-Whitney U bilateral (ACO frente a GWO, α = 0,05): no aplica, todas las corridas tienen la misma distancia",
+        "Friedman: no aplica, hacen falta al menos 2 semillas y alguna diferencia entre las distancias",
     ]
 
 
@@ -322,13 +349,13 @@ def prueba_comando_escribe_csv_con_una_fila_por_corrida_de_los_cuatro_algoritmos
     )
 
     assert ruta.read_text(encoding="utf-8").splitlines() == [
-        "algoritmo,semilla,distancia_km,rutas,dias,factible,segundos",
-        "Clarke-Wright,,100.000,2,1,sí,0.50",
-        "ACO,0,99.000,3,2,sí,1.00",
-        "ACO,1,101.235,3,2,sí,2.00",
-        "GWO,0,102.000,3,2,sí,1.00",
-        "GWO,1,98.765,3,2,sí,2.00",
-        "OR-Tools,,97.500,2,1,sí,60.00",
+        "algoritmo,semilla,distancia_km,rutas,dias,factible,segundos,ventana_pct",
+        "Clarke-Wright,,100.000,2,1,sí,0.50,100.00",
+        "ACO,0,99.000,3,2,sí,1.00,100.00",
+        "ACO,1,101.235,3,2,sí,2.00,100.00",
+        "GWO,0,102.000,3,2,sí,1.00,100.00",
+        "GWO,1,98.765,3,2,sí,2.00,100.00",
+        "OR-Tools,,97.500,2,1,sí,60.00,100.00",
     ]
 
 
@@ -339,3 +366,58 @@ def prueba_comando_sin_csv_no_escribe_archivos(monkeypatch, tmp_path) -> None:
     _llamar(monkeypatch, _comparacion(100.0, (100.0,)))
 
     assert list(tmp_path.iterdir()) == []
+
+
+def prueba_comando_usa_los_dias_habiles_vigentes_y_los_parametros_aco_por_defecto_sin_guardar(monkeypatch) -> None:
+    """Sin opciones de ACO corre con ParametrosAco, el escenario fijo con los días de la configuración vigente y no guarda."""
+    caso, lineas = _llamar(monkeypatch, _comparacion(100.0, (100.0,)))
+
+    assert (caso.escenario, caso.parametros, caso.guardar) == (Escenario(dias_habiles=12), ParametrosAco(), False)
+    assert not any("guardada" in linea for linea in lineas)
+
+
+def prueba_comando_pasa_las_opciones_de_aco_y_con_guardar_informa_el_id(monkeypatch) -> None:
+    """--hormigas, --iteraciones, --alfa, --beta, --rho y --p-mejor llegan a ACO; con --guardar imprime el id guardado al final."""
+    caso, lineas = _llamar(
+        monkeypatch, _comparacion(100.0, (100.0,)), "--guardar", "--hormigas", "30", "--iteraciones", "200", "--alfa", "1.5",
+        "--beta", "3", "--rho", "0.1", "--p-mejor", "0.2",
+    )
+
+    assert caso.parametros == ParametrosAco(hormigas=30, iteraciones=200, alfa=1.5, beta=3.0, rho=0.1, p_mejor=0.2)
+    assert caso.guardar is True
+    assert lineas[-1] == "Comparación guardada con id 7."
+
+
+@pytest.mark.parametrize(("argumentos", "mensaje"), [
+    (("--hormigas", "0"), "hormigas debe ser al menos 1"),
+    (("--rho", "0"), "rho debe ser mayor que 0 y a lo sumo 1"),
+    (("--p-mejor", "1"), "p_mejor debe ser mayor que 0 y menor que 1"),
+    (("--semillas", "1", "1"), "--semillas no puede repetir semillas"),
+])
+def prueba_comando_falla_con_parametros_aco_invalidos_o_semillas_repetidas_sin_comparar(monkeypatch, argumentos, mensaje) -> None:
+    """Parámetros que la configuración no podría publicar o semillas repetidas terminan con error antes de comparar."""
+    caso = CasoFijo(_comparacion(100.0, (100.0,)))
+    monkeypatch.setattr(comparar_algoritmos, "construir_comparar_algoritmos", lambda: caso)
+
+    with pytest.raises(CommandError, match=f"^{mensaje}$"):
+        call_command("comparar_algoritmos", *argumentos, stdout=StringIO())
+    assert caso.semillas == []
+
+
+def prueba_comando_guardar_persiste_la_comparacion_real_en_el_repositorio(monkeypatch) -> None:
+    """Con --guardar y la comparación real en memoria, el repositorio recibe las 2 semillas, los parámetros y los 12 días vigentes."""
+    from pruebas.ruteo.prueba_comparaciones import RepositorioComparacionesMemoria
+
+    repositorio = RepositorioComparacionesMemoria()
+    monkeypatch.setattr(
+        comparar_algoritmos, "construir_comparar_algoritmos",
+        lambda: CompararAlgoritmos(RepositorioFijo(ESCUELAS), FuenteFija(), ReferenciaFija(), DEPOSITO, velocidades(), repositorio),
+    )
+    salida = StringIO()
+
+    call_command("comparar_algoritmos", "--guardar", "--semillas", "0", "1", "--hormigas", "2", "--iteraciones", "2", stdout=salida)
+
+    guardada = repositorio.comparaciones[1]
+    assert ([r.semilla for r in guardada.aco], guardada.escenario.dias_habiles) == ([0, 1], 12)
+    assert (guardada.parametros.hormigas, guardada.parametros.iteraciones) == (2, 2)
+    assert salida.getvalue().splitlines()[-1] == "Comparación guardada con id 1."

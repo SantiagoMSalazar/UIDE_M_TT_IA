@@ -7,6 +7,7 @@ from datetime import datetime
 
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.bodegas import Bodega
+from ruteo.dominio.configuracion import Configuracion
 from ruteo.dominio.entregas import Pendiente
 from ruteo.dominio.modelo import Escenario, Escuela, Instancia, Punto, Ruta
 from ruteo.dominio.vehiculos import Vehiculo
@@ -39,6 +40,43 @@ class RutaProgramada:
     distancia_m: float
     paradas: tuple[Parada, ...]
     carga: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Resultado:
+    algoritmo: str
+    semilla: int | None
+    distancia_m: float
+    rutas: int
+    dias: int
+    factible: bool
+    duracion_s: float
+    ventana_pct: float = 100.0
+    rutas_programadas: tuple[RutaProgramada, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Comparacion:
+    clarke_wright: Resultado
+    aco: tuple[Resultado, ...]
+    gwo: tuple[Resultado, ...]
+    ortools: Resultado
+    escenario: Escenario = Escenario()
+    deposito: Punto | None = None
+    instituciones: int = 0
+    parametros: ParametrosAco = ParametrosAco()
+    id: int | None = None
+    creada: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ResumenComparacion:
+    id: int
+    creada: datetime
+    corridas: int
+    instituciones: int
+    escenario: Escenario
+    parametros: ParametrosAco
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,6 +259,20 @@ class RepositorioEjecuciones(ABC):
         """Devuelve la ejecución con ese id o None si no existe."""
 
 
+class RepositorioComparaciones(ABC):
+    @abstractmethod
+    def guardar(self, comparacion: Comparacion) -> int:
+        """Guarda la comparación con cada corrida y las rutas que traiga, y devuelve su id."""
+
+    @abstractmethod
+    def listar(self) -> tuple[ResumenComparacion, ...]:
+        """Resume las comparaciones guardadas de la más nueva a la más vieja."""
+
+    @abstractmethod
+    def obtener(self, identificador: int) -> Comparacion | None:
+        """Devuelve la comparación con sus corridas y rutas guardadas, o None si no existe."""
+
+
 class RepositorioBodegas(ABC):
     @abstractmethod
     def listar(self, usuario_id: int) -> tuple[Bodega, ...]:
@@ -255,6 +307,16 @@ class RepositorioVehiculos(ABC):
     @abstractmethod
     def eliminar(self, usuario_id: int, identificador: int) -> None:
         """Borra el vehículo del usuario."""
+
+
+class RepositorioConfiguracion(ABC):
+    @abstractmethod
+    def obtener(self) -> Configuracion | None:
+        """Devuelve la configuración vigente guardada o None si nunca se guardó."""
+
+    @abstractmethod
+    def guardar(self, configuracion: Configuracion) -> None:
+        """Reemplaza la configuración vigente con todos sus campos."""
 
 
 class FuenteRedVial(ABC):

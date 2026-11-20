@@ -1,6 +1,6 @@
 <section class="panel-capacidad">
   <h2>Capacidad del ciclo</h2>
-  <p class="panel-capacidad__subtitulo">{{ diasHabiles }} días hábiles por defecto · solo vehículos disponibles</p>
+  <p class="panel-capacidad__subtitulo">{{ subtitulo() }}</p>
   <p class="panel-capacidad__capacidad"><strong>{{ formatear(capacidad()) }}</strong> kits por día</p>
   @if (demanda(); as demanda) {
     <p class="panel-capacidad__demanda">{{ formatear(demanda) }} kits pedidos</p>
@@ -32,7 +32,7 @@
   }
   @if (excede()) {
     <p class="panel-capacidad__aviso" role="status">
-      Con esta flota necesitas al menos {{ dias() }} días hábiles y el ciclo tiene {{ diasHabiles }}. Lo que no alcance quedará
+      Con esta flota necesitas al menos {{ dias() }} días hábiles y el ciclo tiene {{ diasHabiles() }}. Lo que no alcance quedará
       pendiente.
     </p>
   }

@@ -1,0 +1,63 @@
+<app-plantilla-mapa>
+  <app-mapa-comparacion mapa [capas]="capas()" [deposito]="comparacion()?.deposito ?? null" />
+  <app-menu-usuario barra />
+  @if (comparacion()) {
+    <ng-container ngProjectAs="[barra]">
+      <app-capas-comparacion
+        [visibles]="visibles()"
+        [vistas]="vistas()"
+        [vista]="vista()"
+        (alternar)="alternarCapa($event)"
+        (elegirVista)="vista.set($event)"
+      />
+      @if (leyenda()) {
+        <app-leyenda-comparacion [titulo]="tituloVista()" [distancias]="leyenda()" />
+      }
+    </ng-container>
+  }
+  <header class="panel-flotante__encabezado comparacion__encabezado">
+    <h1 class="sobretitulo">COMPARACIÓN DE ALGORITMOS</h1>
+    @if (lista()?.length) {
+      <select name="comparacion" class="campo__entrada" aria-label="Comparación guardada" (change)="elegirComparacion($event)">
+        @for (opcion of lista(); track opcion.id) {
+          <option [value]="opcion.id" [selected]="opcion.id === seleccion()">
+            {{ fecha(opcion.creada) }} · {{ opcion.corridas }} corridas{{ opcion.id === publicadaId() ? ' · publicada' : '' }}
+          </option>
+        }
+      </select>
+    }
+    @if (escenario()) {
+      <p class="comparacion__escenario">{{ escenario() }}</p>
+    }
+  </header>
+  @if (error(); as error) {
+    <div class="mensaje-error"><p>{{ error }}</p></div>
+  }
+  @if (lista()?.length === 0) {
+    <p class="comparacion__vacia">{{ sinComparaciones }} <code>{{ comando }}</code></p>
+  }
+  @if (comparacion(); as comparacion) {
+    <app-tabla-comparacion [algoritmos]="comparacion.algoritmos" [publicada]="esPublicada()" />
+    <app-grafico-brecha [algoritmos]="comparacion.algoritmos" />
+    @if (estadistica()) {
+      <p class="comparacion__estadistica">{{ estadistica() }}</p>
+    }
+    <app-grafico-corridas [algoritmos]="comparacion.algoritmos" [corridas]="comparacion.corridas" />
+    <div class="comparacion__acciones">
+      <button type="button" class="boton-relleno" [disabled]="publicando() || esPublicada()" (click)="publicar()">
+        Publicar solución seleccionada
+      </button>
+      @if (urlCsv(); as url) {
+        <a class="boton-contorno" [href]="url" download>Resultados (CSV)</a>
+      }
+    </div>
+  }
+  @if (configuracion(); as configuracion) {
+    <app-configuracion-vigente
+      [configuracion]="configuracion"
+      [error]="errorDias()"
+      [guardando]="guardandoDias()"
+      (guardar)="fijarDias($event)"
+    />
+  }
+</app-plantilla-mapa>

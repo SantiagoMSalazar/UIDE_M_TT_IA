@@ -19,6 +19,8 @@
         @if (usuario.rol === 'proveedor') {
           <button type="button" role="menuitem" class="menu-usuario__opcion" (click)="irA('/bodegas')">Mis bodegas</button>
           <button type="button" role="menuitem" class="menu-usuario__opcion" (click)="irA('/flota')">Flota</button>
+        } @else {
+          <button type="button" role="menuitem" class="menu-usuario__opcion" (click)="irA('/comparacion')">Comparar algoritmos</button>
         }
         <button type="button" role="menuitem" class="menu-usuario__opcion" (click)="cerrarSesion()">Cerrar sesión</button>
       </div>

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Observable, firstValueFrom } from 'rxjs';
-import { Ejecucion, GeometriaRuta, PARAMETROS_POR_DEFECTO } from '../dominio/ejecucion';
+import { Ejecucion, GeometriaRuta } from '../dominio/ejecucion';
 import { RepositorioEjecucionesHttp } from './repositorio-ejecuciones-http';
 
 const ejecucion: Ejecucion = {
@@ -11,7 +11,7 @@ const ejecucion: Ejecucion = {
   incumplimientos: [],
   distancia_total_km: 812.345,
   duracion_s: 29.5,
-  parametros: { ...PARAMETROS_POR_DEFECTO, vehiculos: 1, capacidad_camion: null },
+  parametros: { dias_habiles: 15, hormigas: 20, iteraciones: 150, semilla: 0, vehiculos: 1, capacidad_camion: null },
   rutas: [
     {
       numero: 1,
@@ -56,11 +56,11 @@ describe('RepositorioEjecucionesHttp', () => {
     return respuesta.catch((error) => error);
   }
 
-  it('ejecuta con POST sin vehículos ni capacidad y entrega la ejecución creada con su flota', async () => {
-    const respuesta = firstValueFrom(repositorio.ejecutar(PARAMETROS_POR_DEFECTO));
+  it('ejecuta con POST sin parámetros, vehículos ni capacidad y entrega la ejecución creada con su flota', async () => {
+    const respuesta = firstValueFrom(repositorio.ejecutar({}));
     const peticion = http.expectOne('/api/ruteo/ejecuciones/');
     expect(peticion.request.method).toBe('POST');
-    expect(peticion.request.body).toEqual({ dias_habiles: 10, hormigas: 20, iteraciones: 150, semilla: 0 });
+    expect(peticion.request.body).toEqual({});
     expect(peticion.request.body).not.toHaveProperty('vehiculos');
     expect(peticion.request.body).not.toHaveProperty('capacidad_camion');
     expect(peticion.request.body).not.toHaveProperty('max_escuelas_por_ruta');
@@ -69,16 +69,16 @@ describe('RepositorioEjecucionesHttp', () => {
   });
 
   it('ejecuta desde la bodega elegida enviando bodega', async () => {
-    const respuesta = firstValueFrom(repositorio.ejecutar({ ...PARAMETROS_POR_DEFECTO, bodega: 3 }));
+    const respuesta = firstValueFrom(repositorio.ejecutar({ bodega: 3 }));
     const peticion = http.expectOne('/api/ruteo/ejecuciones/');
-    expect(peticion.request.body).toEqual({ ...PARAMETROS_POR_DEFECTO, bodega: 3 });
+    expect(peticion.request.body).toEqual({ bodega: 3 });
     peticion.flush(ejecucion, { status: 201, statusText: 'Created' });
     expect((await respuesta).bodega?.nombre).toBe('Bodega Central Ibarra');
   });
 
   it('muestra el 409 del proveedor sin bodegas', async () => {
     const error = await errorDe(
-      repositorio.ejecutar(PARAMETROS_POR_DEFECTO),
+      repositorio.ejecutar({}),
       '/api/ruteo/ejecuciones/',
       { detalle: 'Registra tu bodega antes de ejecutar.' },
       409,
@@ -88,7 +88,7 @@ describe('RepositorioEjecucionesHttp', () => {
 
   it('muestra el 409 del proveedor sin vehículos disponibles', async () => {
     const error = await errorDe(
-      repositorio.ejecutar(PARAMETROS_POR_DEFECTO),
+      repositorio.ejecutar({}),
       '/api/ruteo/ejecuciones/',
       { detalle: 'Registra al menos un vehículo disponible antes de ejecutar.' },
       409,
@@ -114,20 +114,20 @@ describe('RepositorioEjecucionesHttp', () => {
 
   it('traduce el 400 en errores por campo', async () => {
     const error = await errorDe(
-      repositorio.ejecutar({ ...PARAMETROS_POR_DEFECTO, hormigas: 101 }),
+      repositorio.ejecutar({ bodega: 9 }),
       '/api/ruteo/ejecuciones/',
-      { hormigas: ['Asegúrese de que este valor es menor o igual a 100.'] },
+      { bodega: ['No existe la bodega 9.'] },
       400,
     );
     expect(error).toEqual({
       mensaje: 'Revise los parámetros marcados.',
-      campos: { hormigas: 'Asegúrese de que este valor es menor o igual a 100.' },
+      campos: { bodega: 'No existe la bodega 9.' },
     });
   });
 
   it('muestra el detalle del 409', async () => {
     const error = await errorDe(
-      repositorio.ejecutar(PARAMETROS_POR_DEFECTO),
+      repositorio.ejecutar({}),
       '/api/ruteo/ejecuciones/',
       { detalle: 'no hay escuelas PAE registradas; impórtelas con manage.py importar_instituciones' },
       409,
@@ -142,7 +142,7 @@ describe('RepositorioEjecucionesHttp', () => {
     const escuelas_sin_acceso = [{ amie: '10H00046', nombre: 'UE Intag' }];
     const corredores_cerrados = [{ id: 'abc', descripcion: 'COTACACHI- APUELA-GARCIA MORENO' }];
     const error = await errorDe(
-      repositorio.ejecutar(PARAMETROS_POR_DEFECTO),
+      repositorio.ejecutar({}),
       '/api/ruteo/ejecuciones/',
       { detalle: 'las vías cerradas dejan sin acceso por carretera a 1 escuela(s)', escuelas_sin_acceso, corredores_cerrados },
       409,

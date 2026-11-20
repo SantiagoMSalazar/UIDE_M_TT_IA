@@ -21,7 +21,7 @@ function traducir(error: HttpErrorResponse): ErrorBodega {
   return { mensaje: `Error inesperado del servidor (${error.status}).`, campos: {} };
 }
 
-/** Convierte los errores HTTP de una petición en un mensaje y los errores de cada campo; lo usan también los vehículos. */
+/** Convierte los errores HTTP de una petición en un mensaje y los errores de cada campo; lo usan también los vehículos y la configuración. */
 export function traducirErrores<T>(peticion: Observable<T>): Observable<T> {
   return peticion.pipe(catchError((error: HttpErrorResponse) => throwError(() => traducir(error))));
 }

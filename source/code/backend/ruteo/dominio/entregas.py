@@ -53,6 +53,12 @@ def dividir_entregas(instancia: Instancia) -> Instancia:
     )
 
 
+def en_ventana_pct(programacion: Programacion, hora_limite_s: int) -> float:
+    """Porcentaje de las paradas programadas cuyo servicio termina a lo sumo a la hora límite; sin paradas, 0."""
+    fines = [entrega.fin_servicio_s for ruta in programacion.rutas for entrega in ruta.entregas]
+    return 100 * sum(fin <= hora_limite_s for fin in fines) / len(fines) if fines else 0.0
+
+
 def programar(instancia: Instancia, rutas: tuple[Ruta, ...]) -> Programacion:
     """Da a cada ruta un vehículo y un día con `planificar_cronograma` y las numera por día y vehículo; lo que no entra queda pendiente por escuela si le faltan kits."""
     cargas = [sum(instancia.kits[nodo - 1] for nodo in ruta) for ruta in rutas]

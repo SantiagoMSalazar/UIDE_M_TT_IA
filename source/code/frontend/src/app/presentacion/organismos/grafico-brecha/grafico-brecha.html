@@ -1,0 +1,15 @@
+<section class="grafico-brecha">
+  <header class="grafico-brecha__titulo grafico__titulo">
+    <h2>Brecha frente a la mejor solución</h2>
+    <span>% de distancia extra</span>
+  </header>
+  @for (algoritmo of algoritmos(); track algoritmo.algoritmo) {
+    <div class="grafico-brecha__fila grafico__fila">
+      <span class="grafico__nombre">{{ algoritmo.nombre }}</span>
+      <div class="grafico__pista">
+        <div class="grafico-brecha__valor" [style.width.%]="ancho(algoritmo.brecha_pct)" [style.background]="color(algoritmo.algoritmo)"></div>
+      </div>
+      <strong class="grafico-brecha__texto">{{ brecha(algoritmo.brecha_pct) }}</strong>
+    </div>
+  }
+</section>

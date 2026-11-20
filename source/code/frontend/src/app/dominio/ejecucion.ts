@@ -9,7 +9,7 @@ export interface ParametrosEjecucion {
   semilla: number;
 }
 
-export interface SolicitudEjecucion extends ParametrosEjecucion {
+export interface SolicitudEjecucion {
   bodega?: number;
 }
 
@@ -63,13 +63,6 @@ export interface ErrorRuteo {
   escuelas_sin_acceso?: { amie: string; nombre: string }[];
   corredores_cerrados?: { id: string; descripcion: string }[];
 }
-
-export const PARAMETROS_POR_DEFECTO: ParametrosEjecucion = {
-  dias_habiles: 10,
-  hormigas: 20,
-  iteraciones: 150,
-  semilla: 0,
-};
 
 const COLORES_VEHICULO = ['#1A73E8', '#E8710A', '#9334E6', '#188038', '#D93025', '#00838F'];
 

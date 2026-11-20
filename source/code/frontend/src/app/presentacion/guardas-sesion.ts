@@ -33,6 +33,21 @@ export const soloProveedor: CanActivateFn = () => {
     );
 };
 
+/** Deja pasar solo al especialista TI; el proveedor va a /rutas y quien no tiene sesión a /ingresar. */
+export const soloEspecialista: CanActivateFn = () => {
+  const router = inject(Router);
+  const ingresar = router.parseUrl('/ingresar');
+  return inject(ServicioSesion)
+    .comprobar()
+    .pipe(
+      map((usuario) => {
+        if (!usuario) return ingresar;
+        return usuario.rol === 'especialista_ti' ? true : router.parseUrl('/rutas');
+      }),
+      catchError(() => of(ingresar)),
+    );
+};
+
 /** Deja abrir /ingresar sin sesión; con sesión lleva a la página inicial del usuario. */
 export const sinSesion: CanActivateFn = () => {
   const router = inject(Router);

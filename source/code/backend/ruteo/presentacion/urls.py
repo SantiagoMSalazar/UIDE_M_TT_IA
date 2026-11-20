@@ -5,6 +5,10 @@ from ruteo.presentacion.vistas import (
     VistaDemanda, VistaEjecucion, VistaEjecuciones, VistaForzadoVia, VistaGeometrias, VistaVias,
 )
 from ruteo.presentacion.vistas_bodegas import VistaBodega, VistaBodegaPrincipal, VistaBodegas, VistaVerificacionBodega
+from ruteo.presentacion.vistas_comparaciones import (
+    VistaComparacion, VistaComparaciones, VistaCsvComparacion, VistaGeometriasComparacion, VistaPublicarComparacion,
+)
+from ruteo.presentacion.vistas_configuracion import VistaConfiguracion
 from ruteo.presentacion.vistas_vehiculos import VistaVehiculo, VistaVehiculos
 
 urlpatterns = [
@@ -20,4 +24,10 @@ urlpatterns = [
     path("bodegas/<int:bodega_id>/principal/", VistaBodegaPrincipal.as_view(), name="bodega_principal"),
     path("vehiculos/", VistaVehiculos.as_view(), name="vehiculos"),
     path("vehiculos/<int:vehiculo_id>/", VistaVehiculo.as_view(), name="vehiculo"),
+    path("configuracion/", VistaConfiguracion.as_view(), name="configuracion"),
+    path("comparaciones/", VistaComparaciones.as_view(), name="comparaciones"),
+    path("comparaciones/<int:comparacion_id>/", VistaComparacion.as_view(), name="comparacion"),
+    path("comparaciones/<int:comparacion_id>/csv/", VistaCsvComparacion.as_view(), name="csv_comparacion"),
+    path("comparaciones/<int:comparacion_id>/geometrias/", VistaGeometriasComparacion.as_view(), name="geometrias_comparacion"),
+    path("comparaciones/<int:comparacion_id>/publicar/", VistaPublicarComparacion.as_view(), name="publicar_comparacion"),
 ]
