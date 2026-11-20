@@ -4,9 +4,9 @@ from dataclasses import replace
 import pytest
 from django.db import IntegrityError, connection, transaction
 
-from pruebas.ruteo.prueba_comparaciones import COMPARACION, PUBLICABLES
+from pruebas.ruteo.prueba_comparaciones import COMPARACION, PUBLICABLES, RUTAS_ACO, RUTAS_ORTOOLS
 from pruebas.ruteo.prueba_ejecutar_ruteo import ESCUELAS
-from ruteo.aplicacion.puertos import Institucion, ResumenComparacion
+from ruteo.aplicacion.puertos import Institucion, ResumenComparacion, RutaProgramada
 from ruteo.dominio.configuracion import Configuracion
 from ruteo.dominio.modelo import Escenario
 from ruteo.infraestructura.repositorio_comparaciones import RepositorioComparacionesPostgres
@@ -44,6 +44,25 @@ def prueba_guarda_y_lee_el_horario_de_visita_y_la_salida_de_cada_ruta(repositori
 
     assert leida == replace(con_horario, id=leida.id, creada=leida.creada)
     assert [r.salida_s for r in leida.aco[0].rutas_programadas] == [25200, 25800]
+
+
+def prueba_cada_ruta_guarda_su_salida_aunque_otras_corridas_repitan_el_numero(repositorio) -> None:
+    """La ruta 1 de ACO semilla 0 y 1, de GWO semilla 1 y de OR-Tools conserva cada una su propia salida."""
+    def ruta_1(salida_s: int) -> tuple[RutaProgramada]:
+        """La primera ruta de ACO con la salida dada."""
+        return (replace(RUTAS_ACO[0], salida_s=salida_s),)
+
+    comparacion = replace(
+        COMPARACION,
+        aco=(replace(COMPARACION.aco[0], rutas_programadas=ruta_1(301)), replace(COMPARACION.aco[1], rutas_programadas=ruta_1(311))),
+        gwo=(COMPARACION.gwo[0], replace(COMPARACION.gwo[1], rutas_programadas=ruta_1(421))),
+        ortools=replace(COMPARACION.ortools, rutas_programadas=(replace(RUTAS_ORTOOLS[0], salida_s=501),)),
+    )
+
+    leida = repositorio.obtener(repositorio.guardar(comparacion))
+
+    salidas = [[r.salida_s for r in c.rutas_programadas] for c in (*leida.aco, *leida.gwo, leida.ortools)]
+    assert salidas == [[301], [311], [], [421], [501]]
 
 
 def prueba_una_comparacion_anterior_al_horario_se_lee_sin_horario_ni_salidas(repositorio) -> None:
