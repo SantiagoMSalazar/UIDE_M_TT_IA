@@ -137,10 +137,11 @@ def serializar_verificacion(verificacion: Verificacion) -> dict:
 
 
 def serializar_corredor(corredor: CorredorVial) -> dict:
-    """Convierte el corredor en JSON con sus estados, la fecha ISO de la consulta y su geometría [[lat, lon], ...]."""
+    """Convierte el corredor en JSON con su provincia, sus estados, la fecha ISO de la consulta y su geometría [[lat, lon], ...]."""
     return {
         "id": corredor.id_ecu911,
         "descripcion": corredor.descripcion,
+        "provincia": corredor.provincia,
         "estado_oficial": corredor.estado_oficial,
         "estado_forzado": corredor.estado_forzado,
         "estado_efectivo": corredor.estado_efectivo,

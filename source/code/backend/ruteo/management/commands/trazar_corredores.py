@@ -9,11 +9,12 @@ from django.db import transaction
 from ruteo.aplicacion.puertos import ErrorFuenteMatriz
 from ruteo.aplicacion.vias import CorredorCatalogo, Lugar, LugarSinUbicar
 from ruteo.dominio.modelo import Punto
+from ruteo.dominio.vias import PROVINCIA_IMBABURA
 from ruteo.infraestructura.fabrica import construir_trazar_corredores
 
 
 def leer_catalogo(ruta: Path) -> tuple[CorredorCatalogo, ...]:
-    """Lee el JSON del catálogo: cada lugar trae cantón y parroquia o latitud y longitud manuales, y si es pueblo."""
+    """Lee el JSON del catálogo: cada corredor trae su provincia (IMBABURA si falta) y cada lugar cantón y parroquia o latitud y longitud manuales, y si es pueblo."""
     datos = json.loads(Path(ruta).read_text(encoding="utf-8"))
     return tuple(
         CorredorCatalogo(c["id"], c["descripcion"], tuple(
@@ -22,7 +23,7 @@ def leer_catalogo(ruta: Path) -> tuple[CorredorCatalogo, ...]:
                 Punto(l["latitud"], l["longitud"]) if "latitud" in l else None, l["poblado"] is True,
             )
             for l in c["lugares"]
-        ))
+        ), c.get("provincia", PROVINCIA_IMBABURA))
         for c in datos["corredores"]
     )
 

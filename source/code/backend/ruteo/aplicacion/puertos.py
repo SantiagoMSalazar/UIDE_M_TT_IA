@@ -11,7 +11,7 @@ from ruteo.dominio.configuracion import Configuracion
 from ruteo.dominio.entregas import Pendiente
 from ruteo.dominio.modelo import Escenario, Escuela, Instancia, Punto, Ruta
 from ruteo.dominio.vehiculos import Vehiculo
-from ruteo.dominio.vias import Fila, Par, estado_efectivo
+from ruteo.dominio.vias import PROVINCIA_IMBABURA, Fila, Par, estado_efectivo
 
 Coordenadas = tuple[tuple[float, float], ...]
 
@@ -137,6 +137,7 @@ class CorredorVial:
     observaciones: str | None
     consultado_en: datetime | None
     geometria: Coordenadas
+    provincia: str = PROVINCIA_IMBABURA
 
     @property
     def estado_efectivo(self) -> str | None:
@@ -223,9 +224,9 @@ class RepositorioVias(ABC):
     @abstractmethod
     def registrar(
         self, id_ecu911: str, descripcion: str, geometria: Coordenadas, pares: Sequence[Par],
-        nodos: Sequence[tuple[int, Punto]] = (), poblados: Sequence[Punto] = (),
+        nodos: Sequence[tuple[int, Punto]] = (), poblados: Sequence[Punto] = (), provincia: str = PROVINCIA_IMBABURA,
     ) -> None:
-        """Guarda o actualiza el corredor con su geometría, reemplaza sus pares y pueblos de paso y guarda la coordenada de cada nodo."""
+        """Guarda o actualiza el corredor con su geometría y su provincia, reemplaza sus pares y pueblos de paso y guarda la coordenada de cada nodo."""
 
     @abstractmethod
     def guardar_consulta(self, estados: Sequence[EstadoOficialVia]) -> None:

@@ -63,9 +63,20 @@ def prueba_traza_cada_corredor_por_sus_lugares_y_guarda_los_pares() -> None:
         ((11, 12), (12, 11), (12, 13), (13, 12), (13, 14), (14, 13)),
         ((11, Punto(0.29, -78.26)), (12, Punto(0.35, -78.4)), (13, Punto(0.38, -78.48)), (14, Punto(0.39, -78.5))),
         (Punto(0.2968, -78.2657),),
+        "IMBABURA",
     )
     assert (resumen.id_ecu911, resumen.distancia_m, resumen.pares) == ("id-a", 25300.0, 6)
     assert resumen.puntos == (("Cotacachi", Punto(0.2968, -78.2657)), ("Apuela", Punto(0.3865, -78.4874)))
+
+
+def prueba_traza_el_corredor_con_su_provincia() -> None:
+    """El corredor de una provincia vecina se guarda con su provincia."""
+    repositorio = RepositorioConParroquias()
+    corredor = CorredorCatalogo("id-c", "TULCAN - JULIO ANDRADE", CORREDOR.lugares[1:] * 2, "CARCHI")
+
+    TrazarCorredores(repositorio, fuente([])).ejecutar([corredor])
+
+    assert repositorio.registrados["id-c"][-1] == "CARCHI"
 
 
 def prueba_falla_si_la_geometria_no_coincide_con_los_nodos() -> None:
@@ -130,6 +141,15 @@ def prueba_el_catalogo_vecino_tiene_las_76_vias_trazadas_o_sin_ubicar_con_motivo
     assert {p: sum(v["provincia"] == p for v in vias) for p in PROVINCIAS_VECINAS} == PROVINCIAS_VECINAS
     assert not imbabura & {v["id"] for v in vias}
     assert all(v["motivo"] for v in datos["sin_ubicar"])
+
+
+def prueba_los_catalogos_dan_la_provincia_de_cada_corredor() -> None:
+    """Los corredores de Imbabura van en IMBABURA y cada vecino trazado en la provincia de su campo provincia."""
+    datos = json.loads(VECINAS.read_text(encoding="utf-8"))
+
+    assert {c.provincia for c in leer_catalogo(CATALOGO)} == {"IMBABURA"}
+    assert [c.provincia for c in leer_catalogo(VECINAS)] == [c["provincia"] for c in datos["corredores"]]
+    assert {c.provincia for c in leer_catalogo(VECINAS)} == set(PROVINCIAS_VECINAS)
 
 
 def prueba_los_lugares_vecinos_traen_coordenadas_de_osm() -> None:

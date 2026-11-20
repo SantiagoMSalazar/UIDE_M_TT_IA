@@ -28,9 +28,9 @@ class RepositorioViasMemoria(RepositorioVias):
         """No resuelve parroquias."""
         return None
 
-    def registrar(self, id_ecu911, descripcion, geometria, pares, nodos=(), poblados=()) -> None:
-        """Guarda el trazado en memoria."""
-        self.registrados[id_ecu911] = (descripcion, geometria, pares, nodos, poblados)
+    def registrar(self, id_ecu911, descripcion, geometria, pares, nodos=(), poblados=(), provincia="IMBABURA") -> None:
+        """Guarda el trazado y la provincia en memoria."""
+        self.registrados[id_ecu911] = (descripcion, geometria, pares, nodos, poblados, provincia)
 
     def guardar_consulta(self, estados) -> None:
         """Guarda la consulta con la hora fija AHORA y actualiza el estado oficial de los corredores conocidos."""
