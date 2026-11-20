@@ -38,6 +38,13 @@ export interface Pendiente {
   kits_pendientes: number;
 }
 
+export interface Pospuesta {
+  amie: string;
+  nombre: string;
+  kits: number;
+  corredores: { id: string; descripcion: string }[];
+}
+
 export interface Ejecucion {
   id: number;
   factible: boolean;
@@ -50,6 +57,7 @@ export interface Ejecucion {
   vias: ViaEjecucion[];
   bodega: BodegaEjecucion | null;
   pendientes: Pendiente[];
+  pospuestas: Pospuesta[];
   flota: VehiculoEjecucion[];
 }
 
@@ -91,6 +99,16 @@ export function puntoBodega(bodega: BodegaEjecucion | null, geometrias: Geometri
 /** Total de kits que quedaron pendientes de entregar. */
 export function kitsPendientes(pendientes: Pendiente[]): number {
   return pendientes.reduce((total, pendiente) => total + pendiente.kits_pendientes, 0);
+}
+
+/** Total de kits de las escuelas pospuestas por vías cerradas. */
+export function kitsPospuestos(pospuestas: Pospuesta[]): number {
+  return pospuestas.reduce((total, pospuesta) => total + pospuesta.kits, 0);
+}
+
+/** Descripciones de los corredores cerrados que aíslan la escuela pospuesta, separadas por comas. */
+export function corredoresPospuesta(pospuesta: Pospuesta): string {
+  return pospuesta.corredores.map((corredor) => corredor.descripcion).join(', ');
 }
 
 /** Número con formato de Ecuador y como máximo un decimal. */

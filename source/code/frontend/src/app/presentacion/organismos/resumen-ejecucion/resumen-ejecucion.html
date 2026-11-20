@@ -34,6 +34,25 @@
       </ul>
     </div>
   }
+  @if (ejecucion().pospuestas.length) {
+    <div class="resumen-ejecucion__pospuestas">
+      <h2 class="sobretitulo resumen-ejecucion__pospuestas-titulo">
+        Pospuestas por vías cerradas: {{ ejecucion().pospuestas.length }} escuelas ({{ formatear(kitsPospuestos(ejecucion().pospuestas)) }} kits)
+      </h2>
+      <p class="resumen-ejecucion__pospuestas-aviso">No tienen ruta posible hoy; entran en la próxima replanificación</p>
+      <ul>
+        @for (pospuesta of ejecucion().pospuestas; track pospuesta.amie) {
+          <li>
+            <strong>{{ pospuesta.nombre }}</strong>
+            <span>AMIE {{ pospuesta.amie }} · {{ formatear(pospuesta.kits) }} kits</span>
+            @if (pospuesta.corredores.length) {
+              <span>Cerradas: {{ corredoresPospuesta(pospuesta) }}</span>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  }
   @if (viasNoHabilitadas().length) {
     <h2 class="sobretitulo">Vías no habilitadas en esta ejecución</h2>
     <ul class="resumen-ejecucion__vias">

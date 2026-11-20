@@ -67,6 +67,7 @@ const ejecucion: Ejecucion = {
   ],
   bodega: null,
   pendientes: [],
+  pospuestas: [],
   flota: [],
 };
 
@@ -488,6 +489,39 @@ describe('PaginaRutas', () => {
     expect(filas[1]).toContain('UE Lejana');
     expect(filas[1]).toContain('AMIE 10H00010');
     expect(filas[1]).toContain('300 kits pendientes');
+  });
+
+  it('el resumen lista las escuelas pospuestas por vías cerradas con sus kits y los corredores que las aíslan', async () => {
+    const cerrados = [
+      { id: 'b', descripcion: 'COTACACHI- APUELA-GARCIA MORENO' },
+      { id: 'c', descripcion: 'QUIROGA -OTAVALO' },
+    ];
+    const pospuestas = [
+      { amie: '10H00046', nombre: 'UE Intag', kits: 1200, corredores: cerrados },
+      { amie: '10H00047', nombre: 'UE Apuela', kits: 300, corredores: cerrados },
+    ];
+    const { pagina } = await renderizar({ obtener: () => of({ ...ejecucion, pospuestas }) }, '7');
+    const bloque = pagina.querySelector('.resumen-ejecucion__pospuestas')!;
+    expect(bloque.querySelector('.resumen-ejecucion__pospuestas-titulo')?.textContent?.trim()).toBe(
+      'Pospuestas por vías cerradas: 2 escuelas (1.500 kits)',
+    );
+    expect(bloque.querySelector('.resumen-ejecucion__pospuestas-aviso')?.textContent?.trim()).toBe(
+      'No tienen ruta posible hoy; entran en la próxima replanificación',
+    );
+    const filas = textos(pagina, '.resumen-ejecucion__pospuestas li');
+    expect(filas.length).toBe(2);
+    expect(filas[0]).toContain('UE Intag');
+    expect(filas[0]).toContain('AMIE 10H00046 · 1.200 kits');
+    expect(filas[0]).toContain('Cerradas: COTACACHI- APUELA-GARCIA MORENO, QUIROGA -OTAVALO');
+    expect(filas[1]).toContain('UE Apuela');
+    expect(filas[1]).toContain('AMIE 10H00047 · 300 kits');
+    expect(pagina.querySelector('.resumen-ejecucion__pendientes')).toBeNull();
+  });
+
+  it('el resumen no muestra pospuestas cuando todas las escuelas tuvieron ruta', async () => {
+    const { pagina } = await renderizar({}, '7');
+    expect(pagina.querySelector('.resumen-ejecucion__pospuestas')).toBeNull();
+    expect(pagina.querySelector('.resumen-ejecucion')!.textContent).not.toContain('Pospuestas');
   });
 
   it('el resumen no muestra pendientes cuando se entregó todo', async () => {
