@@ -143,7 +143,7 @@ def friedman(comparacion: Comparacion) -> Prueba | None:
 
 
 def contrastes_aco(comparacion: Comparacion) -> tuple[Wilcoxon, ...]:
-    """Wilcoxon bilateral de ACO pareado con GWO por semilla y de una muestra frente a Clarke-Wright y OR-Tools."""
+    """Wilcoxon unilateral (alternativa: ACO menor) de ACO pareado con GWO por semilla y de una muestra frente a Clarke-Wright y OR-Tools."""
     gwo = {resultado.semilla: resultado.distancia_m for resultado in comparacion.gwo}
     diferencias = (
         ("gwo", [r.distancia_m - gwo[r.semilla] for r in comparacion.aco if r.semilla in gwo]),
@@ -154,11 +154,11 @@ def contrastes_aco(comparacion: Comparacion) -> tuple[Wilcoxon, ...]:
 
 
 def _wilcoxon(contra: str, diferencias: Sequence[float]) -> Wilcoxon:
-    """Sin diferencias distintas de cero p y mejor son None; si p < 0,05, mejor es aco o el otro según el signo de la mediana."""
+    """Sin diferencias distintas de cero p y mejor son None; si p < 0,05, ACO es significativamente menor y mejor es aco."""
     if not any(diferencias):
         return Wilcoxon(contra, None, None)
-    p = float(wilcoxon(diferencias).pvalue)
-    return Wilcoxon(contra, p, None if p >= 0.05 else "aco" if median(diferencias) < 0 else contra)
+    p = float(wilcoxon(diferencias, alternative="less").pvalue)
+    return Wilcoxon(contra, p, "aco" if p < 0.05 else None)
 
 
 def resumir_algoritmos(comparacion: Comparacion) -> tuple[ResumenAlgoritmo, ...]:

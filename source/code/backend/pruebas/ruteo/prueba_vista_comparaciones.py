@@ -166,9 +166,9 @@ def prueba_el_detalle_trae_deposito_algoritmos_ordenados_por_distancia_media_y_e
     assert estadistica == {
         "friedman": {"chi2": pytest.approx(6.0), "p": pytest.approx(0.1116102251)},
         "wilcoxon": [
-            {"contra": "gwo", "p": pytest.approx(0.5), "mejor": None},
-            {"contra": "clarke_wright", "p": pytest.approx(0.5), "mejor": None},
-            {"contra": "ortools", "p": pytest.approx(0.5), "mejor": None},
+            {"contra": "gwo", "p": pytest.approx(0.25), "mejor": None},
+            {"contra": "clarke_wright", "p": pytest.approx(0.25), "mejor": None},
+            {"contra": "ortools", "p": pytest.approx(0.25), "mejor": None},
         ],
         "mann_whitney": {"u": 0.0, "p": pytest.approx(1 / 3), "a12": 1.0},
     }

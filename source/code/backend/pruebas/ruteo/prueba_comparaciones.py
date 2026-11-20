@@ -176,7 +176,7 @@ def _seis(algoritmo: str, km: tuple[float, ...]) -> tuple[Resultado, ...]:
 
 
 def prueba_wilcoxon_de_aco_contra_los_otros_tres_dice_cual_es_mejor_si_es_significativo() -> None:
-    """Pareado con GWO y de una muestra con Clarke-Wright y OR-Tools, bilateral: con 6 corridas siempre menores p = 1/32 y mejor ACO; siempre mayores, mejor el otro; sin diferencia p null."""
+    """Pareado con GWO y de una muestra con Clarke-Wright y OR-Tools, unilateral (ACO menor): con 6 corridas siempre menores p = 1/64 y mejor ACO; siempre mayores, p = 1 y sin mejor; sin diferencia p null."""
     comparacion = replace(
         COMPARACION, aco=_seis("ACO", (95.0, 96.0, 97.0, 98.0, 99.0, 99.5)), gwo=_seis("GWO", (96.0, 97.5, 99.0, 100.5, 102.0, 104.0)),
         clarke_wright=resultado("Clarke-Wright", None, 101.0), ortools=resultado("OR-Tools", None, 90.0),
@@ -184,19 +184,34 @@ def prueba_wilcoxon_de_aco_contra_los_otros_tres_dice_cual_es_mejor_si_es_signif
     sin_diferencia = replace(comparacion, gwo=_seis("GWO", (95.0, 96.0, 97.0, 98.0, 99.0, 99.5)))
 
     assert contrastes_aco(comparacion) == (
-        Wilcoxon("gwo", pytest.approx(0.03125), "aco"),
-        Wilcoxon("clarke_wright", pytest.approx(0.03125), "aco"),
-        Wilcoxon("ortools", pytest.approx(0.03125), "ortools"),
+        Wilcoxon("gwo", pytest.approx(0.015625), "aco"),
+        Wilcoxon("clarke_wright", pytest.approx(0.015625), "aco"),
+        Wilcoxon("ortools", pytest.approx(1.0), None),
     )
     assert contrastes_aco(sin_diferencia)[0] == Wilcoxon("gwo", None, None)
 
 
+def prueba_wilcoxon_con_5_corridas_siempre_menores_declara_mejor_a_aco() -> None:
+    """Con 5 corridas de ACO siempre menores el p unilateral exacto es 1/32 < 0,05, así que ACO es mejor."""
+    cinco = (95.0, 96.0, 97.0, 98.0, 99.0)
+    comparacion = replace(
+        COMPARACION, aco=_seis("ACO", cinco), gwo=_seis("GWO", tuple(d + 5 for d in cinco)),
+        clarke_wright=resultado("Clarke-Wright", None, 101.0), ortools=resultado("OR-Tools", None, 100.0),
+    )
+
+    assert contrastes_aco(comparacion) == (
+        Wilcoxon("gwo", pytest.approx(0.03125), "aco"),
+        Wilcoxon("clarke_wright", pytest.approx(0.03125), "aco"),
+        Wilcoxon("ortools", pytest.approx(0.03125), "aco"),
+    )
+
+
 def prueba_wilcoxon_sin_significancia_no_elige_mejor() -> None:
-    """Con 2 corridas el p bilateral exacto es 0,5 y ningún algoritmo es mejor."""
+    """Con 2 corridas siempre menores el p unilateral exacto es 0,25 y ningún algoritmo es mejor."""
     assert contrastes_aco(COMPARACION) == (
-        Wilcoxon("gwo", pytest.approx(0.5), None),
-        Wilcoxon("clarke_wright", pytest.approx(0.5), None),
-        Wilcoxon("ortools", pytest.approx(0.5), None),
+        Wilcoxon("gwo", pytest.approx(0.25), None),
+        Wilcoxon("clarke_wright", pytest.approx(0.25), None),
+        Wilcoxon("ortools", pytest.approx(0.25), None),
     )
 
 
