@@ -7,6 +7,7 @@ from datetime import datetime
 
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.bodegas import Bodega
+from ruteo.dominio.ciclo import Ciclo
 from ruteo.dominio.configuracion import Configuracion
 from ruteo.dominio.entregas import Pendiente
 from ruteo.dominio.modelo import Escenario, Escuela, Instancia, Punto, Ruta
@@ -30,6 +31,7 @@ class Parada:
     escuela: Escuela
     fin_servicio_s: int
     kits: int | None = None
+    entregados: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +128,7 @@ class Ejecucion:
     con_horario: bool = True
     con_velocidad_segura: bool = True
     pospuestas: tuple[Pospuesta, ...] = ()
+    ciclo_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,6 +274,24 @@ class RepositorioEjecuciones(ABC):
     @abstractmethod
     def obtener(self, identificador: int) -> Ejecucion | None:
         """Devuelve la ejecución con ese id o None si no existe."""
+
+
+class RepositorioCiclos(ABC):
+    @abstractmethod
+    def vigente(self, usuario_id: int) -> Ciclo:
+        """Devuelve el último ciclo de entregas del usuario; si no tiene ninguno, crea el primero."""
+
+    @abstractmethod
+    def iniciar(self, usuario_id: int) -> Ciclo:
+        """Crea y devuelve el ciclo siguiente del usuario; los anteriores y sus entregas se conservan."""
+
+    @abstractmethod
+    def entregadas(self, ciclo_id: int) -> dict[str, int]:
+        """Suma por AMIE los kits registrados en las paradas de las ejecuciones del ciclo; solo las escuelas con algún registro."""
+
+    @abstractmethod
+    def registrar(self, ejecucion_id: int, numero: int, orden: int, kits: int) -> None:
+        """Fija los kits entregados en la parada de ese orden de la ruta de la ejecución, reemplazando el registro anterior."""
 
 
 class RepositorioComparaciones(ABC):

@@ -1,15 +1,16 @@
-"""Caso de uso: arma la instancia con las escuelas registradas y la matriz de OSRM, la divide por capacidad, la resuelve con ACO, la programa y guarda la ejecución."""
-from collections.abc import Sequence
+"""Caso de uso: refresca el estado de las vías, arma la instancia con lo que falta entregar en el ciclo y la matriz de OSRM, la divide por capacidad, la resuelve con ACO, la programa y guarda la ejecución."""
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from time import perf_counter
 
 from ruteo.aplicacion.puertos import (
-    Ejecucion, ErrorFuenteMatriz, EscuelasSinAcceso, FuenteMatriz, Parada, Pospuesta, RepositorioEjecuciones,
+    Ejecucion, ErrorFuenteMatriz, EscuelasSinAcceso, FuenteMatriz, Parada, Pospuesta, RepositorioCiclos, RepositorioEjecuciones,
     RepositorioEscuelas, RutaProgramada, VehiculoEjecucion, ViaEjecucion,
 )
-from ruteo.aplicacion.vias import AplicarVelocidades, Velocidades
+from ruteo.aplicacion.vias import AplicarVelocidades, ConsultarVias, Velocidades
 from ruteo.dominio.aco import ParametrosAco, resolver_aco
 from ruteo.dominio.bodegas import Bodega
+from ruteo.dominio.ciclo import CICLO_COMPLETO, escuelas_por_entregar
 from ruteo.dominio.entregas import Programacion, dividir_entregas, programar
 from ruteo.dominio.evaluacion import evaluar
 from ruteo.dominio.modelo import Escenario, Instancia, Punto
@@ -22,6 +23,10 @@ class SinEscuelasRegistradas(Exception):
 
 
 class SinVehiculosDisponibles(Exception):
+    pass
+
+
+class CicloCompleto(Exception):
     pass
 
 
@@ -60,14 +65,17 @@ def rutas_programadas(programacion: Programacion) -> tuple[RutaProgramada, ...]:
 
 def armar_instancia(
     repositorio: RepositorioEscuelas, fuente: FuenteMatriz, deposito: Punto, escenario: Escenario,
-    velocidades: AplicarVelocidades, posponer: bool = False,
+    velocidades: AplicarVelocidades, posponer: bool = False, entregadas: Mapping[str, int] | None = None,
 ) -> tuple[Instancia, Velocidades, tuple[Pospuesta, ...]]:
-    """Arma la instancia con las escuelas registradas y la matriz desde el depósito pedida con las velocidades de las vías aplicadas; los tiempos van a la velocidad segura y con el margen del escenario. Si las vías dejan escuelas sin ruta con el depósito lanza EscuelasSinAcceso; con posponer, las aparta como pospuestas (su demanda y los corredores cerrados) y arma la instancia con las alcanzables, salvo que no quede ninguna."""
+    """Arma la instancia con las escuelas registradas (con entregadas, solo las que no están completas y con lo que les falta como demanda; si no queda ninguna lanza CicloCompleto) y la matriz desde el depósito pedida con las velocidades de las vías aplicadas; los tiempos van a la velocidad segura y con el margen del escenario. Si las vías dejan escuelas sin ruta con el depósito lanza EscuelasSinAcceso; con posponer, las aparta como pospuestas (su demanda y los corredores cerrados) y arma la instancia con las alcanzables, salvo que no quede ninguna."""
     escuelas = repositorio.listar()
     if not escuelas:
         raise SinEscuelasRegistradas(
             "no hay escuelas PAE registradas; impórtelas con manage.py importar_instituciones"
         )
+    escuelas = escuelas_por_entregar(escuelas, entregadas or {})
+    if not escuelas:
+        raise CicloCompleto(CICLO_COMPLETO)
     pospuestas: tuple[Pospuesta, ...] = ()
     with velocidades.aplicadas() as aplicadas:
         try:
@@ -90,28 +98,34 @@ def armar_instancia(
 class EjecutarRuteo:
     def __init__(
         self, repositorio: RepositorioEscuelas, fuente: FuenteMatriz, ejecuciones: RepositorioEjecuciones, deposito: Punto,
-        velocidades: AplicarVelocidades,
+        velocidades: AplicarVelocidades, ciclos: RepositorioCiclos | None = None, consultar_vias: ConsultarVias | None = None,
     ) -> None:
-        """Recibe los repositorios de escuelas y ejecuciones, la fuente de matrices, el depósito y la aplicación de velocidades."""
+        """Recibe los repositorios de escuelas y ejecuciones, la fuente de matrices, el depósito, la aplicación de velocidades y, si se dan, los ciclos de entregas y la consulta del estado de vías."""
         self._repositorio = repositorio
         self._fuente = fuente
         self._ejecuciones = ejecuciones
         self._deposito = deposito
         self._velocidades = velocidades
+        self._ciclos = ciclos
+        self._consultar_vias = consultar_vias
 
     def ejecutar(
         self, escenario: Escenario, parametros: ParametrosAco, bodega: Bodega | None = None, usuario_id: int | None = None,
         flota: tuple[VehiculoEjecucion, ...] = (),
     ) -> Ejecucion:
-        """Con flota, usa un vehículo por miembro con su capacidad en lugar de los del escenario; pospone las escuelas sin ruta por las vías cerradas, divide las que no caben, resuelve con ACO saliendo de la bodega a su hora (o del depósito), programa las rutas por vehículo y día y guarda la ejecución con sus kits, pendientes, pospuestas, estado de vías, dueño, bodega y flota; la devuelve con su id."""
+        """Refresca el estado de las vías del ECU 911 (si falla, sigue con el guardado); con ciclos y dueño, planifica solo lo que falta en su ciclo vigente y deja la ejecución en él. Con flota, usa un vehículo por miembro con su capacidad en lugar de los del escenario; pospone las escuelas sin ruta por las vías cerradas, divide las que no caben, resuelve con ACO saliendo de la bodega a su hora (o del depósito), programa las rutas por vehículo y día y guarda la ejecución con sus kits, pendientes, pospuestas, estado de vías, dueño, bodega y flota; la devuelve con su id."""
         inicio = perf_counter()
         if flota:
             escenario = escenario_de_flota(escenario, flota)
         deposito = self._deposito if bodega is None else bodega.ubicacion
         if bodega is not None:
             escenario = replace(escenario, hora_salida_s=bodega.hora_salida_s)
+        if self._consultar_vias is not None:
+            self._consultar_vias.ejecutar()
+        ciclo = self._ciclos.vigente(usuario_id) if self._ciclos is not None and usuario_id is not None else None
         instancia, velocidades, pospuestas = armar_instancia(
             self._repositorio, self._fuente, deposito, escenario, self._velocidades, posponer=True,
+            entregadas=ciclo and self._ciclos.entregadas(ciclo.id),
         )
         instancia = dividir_entregas(instancia)
         evaluacion = evaluar(instancia, resolver_aco(instancia, parametros))
@@ -122,6 +136,6 @@ class EjecutarRuteo:
             perf_counter() - inicio, evaluacion.incumplimientos, rutas,
             vias=tuple(ViaEjecucion(c.id_ecu911, c.descripcion, c.estado_efectivo) for c in velocidades.corredores),
             version_velocidades=velocidades.version, usuario_id=usuario_id, bodega=bodega,
-            pendientes=programacion.pendientes, flota=tuple(flota), pospuestas=pospuestas,
+            pendientes=programacion.pendientes, flota=tuple(flota), pospuestas=pospuestas, ciclo_id=ciclo and ciclo.id,
         )
         return replace(ejecucion, id=self._ejecuciones.guardar(ejecucion))

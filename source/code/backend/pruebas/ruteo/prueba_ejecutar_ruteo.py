@@ -8,10 +8,10 @@ import pytest
 from pruebas.ruteo.prueba_vias import A, B, RepositorioViasMemoria
 from ruteo.aplicacion.ejecutar_ruteo import EjecutarRuteo, SinEscuelasRegistradas, SinVehiculosDisponibles, flota_disponible
 from ruteo.aplicacion.puertos import (
-    AplicadorVelocidades, Ejecucion, ErrorFuenteMatriz, EscuelasSinAcceso, FuenteMatriz, Institucion, Pospuesta,
-    RepositorioEjecuciones, RepositorioEscuelas, VehiculoEjecucion, ViaEjecucion,
+    AplicadorVelocidades, Ejecucion, ErrorFuenteMatriz, ErrorFuenteVias, EscuelasSinAcceso, EstadoOficialVia, FuenteEstadoVias,
+    FuenteMatriz, Institucion, Pospuesta, RepositorioEjecuciones, RepositorioEscuelas, VehiculoEjecucion, ViaEjecucion,
 )
-from ruteo.aplicacion.vias import AplicarVelocidades, CalcularVelocidades
+from ruteo.aplicacion.vias import AplicarVelocidades, CalcularVelocidades, ConsultarVias
 from ruteo.dominio.aco import ParametrosAco
 from ruteo.dominio.bodegas import Bodega
 from ruteo.dominio.modelo import Escenario, Escuela, Punto
@@ -314,4 +314,51 @@ def prueba_con_flota_mixta_cada_ruta_lleva_a_lo_sumo_la_capacidad_de_su_vehiculo
         entregados = sum(p.kits for ruta in resultado.rutas for p in ruta.paradas if p.escuela.amie == escuela.amie)
         pendientes = sum(p.kits_pendientes for p in resultado.pendientes if p.escuela.amie == escuela.amie)
         assert entregados + pendientes == escuela.demanda
+    assert ejecuciones.obtener(1) == resultado
+
+
+class FuenteViasEventos(FuenteEstadoVias):
+    def __init__(self, eventos: list, estados=(), error: str | None = None) -> None:
+        """Registra cada consulta en los eventos y devuelve los estados dados o falla con el mensaje dado."""
+        self._eventos, self._estados, self._error = eventos, estados, error
+
+    def consultar(self):
+        """Registra la consulta y devuelve los estados o lanza ErrorFuenteVias."""
+        self._eventos.append("consultar")
+        if self._error:
+            raise ErrorFuenteVias(self._error)
+        return self._estados
+
+
+def prueba_refresca_el_estado_del_ecu911_antes_de_aplicar_las_velocidades() -> None:
+    """Consulta el ECU 911 y guarda su estado antes de aplicar las velocidades: el cierre recién informado ya rige en la ejecución."""
+    eventos, vias, ejecuciones = [], RepositorioViasMemoria(), RepositorioEjecucionesMemoria()
+    consultar = ConsultarVias(FuenteViasEventos(eventos, (EstadoOficialVia(A, "corredor a", "CERRADA", "DERRUMBE"),)), vias)
+    caso = EjecutarRuteo(
+        RepositorioFijo(ESCUELAS), FuenteFija(eventos), ejecuciones, DEPOSITO, velocidades(vias, eventos), consultar_vias=consultar,
+    )
+
+    resultado = caso.ejecutar(Escenario(), ParametrosAco(hormigas=2, iteraciones=2))
+
+    filas = ((1, 2, 0), (2, 1, 0))
+    assert eventos == ["consultar", ("aplicar", filas, version_velocidades(filas)), ("matriz", version_velocidades(filas)), "liberar"]
+    assert resultado.vias == (ViaEjecucion(A, "corredor id-a", "CERRADA"), ViaEjecucion(B, "corredor id-b", None))
+    assert len(vias.consultas) == 1
+    assert ejecuciones.obtener(1) == resultado
+
+
+def prueba_si_el_ecu911_falla_ejecuta_con_el_ultimo_estado_guardado() -> None:
+    """Un ECU 911 caído no impide ejecutar: no guarda consulta nueva y usa el último estado guardado."""
+    eventos, vias, ejecuciones = [], RepositorioViasMemoria(), RepositorioEjecucionesMemoria()
+    vias.guardar_consulta([EstadoOficialVia(B, "corredor b", "CERRADA", "SN")])
+    consultar = ConsultarVias(FuenteViasEventos(eventos, error="ECU 911 caído"), vias)
+    caso = EjecutarRuteo(
+        RepositorioFijo(ESCUELAS), FuenteFija(eventos), ejecuciones, DEPOSITO, velocidades(vias, eventos), consultar_vias=consultar,
+    )
+
+    resultado = caso.ejecutar(Escenario(), ParametrosAco(hormigas=2, iteraciones=2))
+
+    assert [e[0] if isinstance(e, tuple) else e for e in eventos] == ["consultar", "aplicar", "matriz", "liberar"]
+    assert resultado.vias == (ViaEjecucion(A, "corredor id-a", None), ViaEjecucion(B, "corredor id-b", "CERRADA"))
+    assert len(vias.consultas) == 1
     assert ejecuciones.obtener(1) == resultado
