@@ -22,15 +22,16 @@ class VistaConfiguracion(APIView):
         return [con_perfil(Perfil.PROVEEDOR, Perfil.ESPECIALISTA_TI)()]
 
     def get(self, peticion: Request) -> Response:
-        """Devuelve los días hábiles, los parámetros de ACO vigentes, la comparación de la que se publicaron y el horario de visita."""
+        """Devuelve los días hábiles, los parámetros de ACO vigentes, la comparación de la que se publicaron, el horario de visita, la velocidad segura y el margen de contratiempos."""
         return Response(serializar_configuracion(self.fabrica_caso_uso().obtener()))
 
     def put(self, peticion: Request) -> Response:
-        """Cambia cualquier combinación de días hábiles, inicio y fin del horario de visita; 200 con la configuración, 400 en dias_habiles si no llega ningún campo o los días no son enteros entre 1 y 60, en la hora sin formato HH:MM o en hora_fin_visita si el inicio no es anterior al fin."""
+        """Cambia cualquier combinación de días hábiles, inicio y fin del horario de visita, velocidad segura y margen de contratiempos; 200 con la configuración, 400 en dias_habiles si no llega ningún campo o los días no son enteros entre 1 y 60, en la hora sin formato HH:MM, en la velocidad si no es un entero entre 10 y 120, en el margen si no es un entero entre 0 y 100 o en hora_fin_visita si el inicio no es anterior al fin."""
         datos = leer(SerializadorConfiguracion, peticion.data)
         try:
             configuracion = self.fabrica_caso_uso().cambiar(
                 datos.get("dias_habiles"), segundos(datos.get("hora_inicio_visita")), segundos(datos.get("hora_fin_visita")),
+                datos.get("velocidad_segura_kmh"), datos.get("margen_contratiempos_pct"),
             )
         except ConfiguracionInvalida as error:
             return Response({error.campo: [str(error)]}, status=status.HTTP_400_BAD_REQUEST)

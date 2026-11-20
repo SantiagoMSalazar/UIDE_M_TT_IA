@@ -69,6 +69,7 @@ class Comparacion:
     id: int | None = None
     creada: datetime | None = None
     con_horario: bool = True
+    con_velocidad_segura: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +117,7 @@ class Ejecucion:
     con_capacidad: bool = True
     flota: tuple[VehiculoEjecucion, ...] = ()
     con_horario: bool = True
+    con_velocidad_segura: bool = True
 
 
 @dataclass(frozen=True, slots=True)
