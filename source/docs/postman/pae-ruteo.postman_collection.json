@@ -88,6 +88,16 @@
               "  });",
               "  pm.expect(datos.pendientes).to.be.an('array');",
               "});",
+              "pm.test('Las escuelas sin ruta por vías cerradas se posponen (201, no 409): kits y corredores cerrados, y no van en las rutas', () => {",
+              "  pm.expect(datos.pospuestas).to.be.an('array');",
+              "  const enRutas = new Set(datos.rutas.flatMap(r => r.paradas.map(p => p.amie)));",
+              "  datos.pospuestas.forEach(p => {",
+              "    pm.expect(p).to.have.all.keys('amie', 'nombre', 'kits', 'corredores');",
+              "    pm.expect(p.kits).to.be.at.least(0);",
+              "    p.corredores.forEach(c => pm.expect(c).to.have.all.keys('id', 'descripcion'));",
+              "    pm.expect(enRutas.has(p.amie)).to.eql(false);",
+              "  });",
+              "});",
               "console.log(`id ${datos.id}: ${datos.distancia_total_km} km, ${datos.rutas.length} rutas, ${datos.duracion_s} s`);"
             ]
           }
@@ -151,6 +161,11 @@
               "    ruta.paradas.forEach((parada) => pm.expect(parada).to.have.property('kits'));",
               "  });",
               "  datos.pendientes.forEach((p) => pm.expect(p).to.have.all.keys('amie', 'nombre', 'kits_pendientes'));",
+              "});",
+              "pm.test('incluye las escuelas pospuestas por vías cerradas ([] en las anteriores a la 0017)', () => {",
+              "  const datos = pm.response.json();",
+              "  pm.expect(datos.pospuestas).to.be.an('array');",
+              "  datos.pospuestas.forEach((p) => pm.expect(p).to.have.all.keys('amie', 'nombre', 'kits', 'corredores'));",
               "});",
               "pm.test('incluye la copia de la flota usada', () => {",
               "  pm.expect(pm.response.json().flota).to.be.an('array');",

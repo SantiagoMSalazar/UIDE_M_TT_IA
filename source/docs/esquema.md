@@ -1,6 +1,6 @@
 # Esquema de la base de datos
 
-Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py`, `0010_vehiculos.py`, `0011_flota_ejecucion.py`, `0012_configuracion.py`, `0013_comparaciones.py`, `0014_horario_visita.py`, `0015_velocidad_segura.py` y `0016_provincia_corredor.py` con `python manage.py migrate`.
+Scripts en [`../BD/`](../BD/), aplicados por las migraciones `ruteo/migrations/0001_esquema_inicial.py`, `0002_ejecuciones.py`, `0003_vias.py`, `0004_vias_ejecucion.py`, `0005_recorte_poblados.py`, `0006_bodegas.py`, `0007_cerrojo_bodegas.py`, `0008_estudiantes_institucion.py`, `0009_capacidad_camion.py`, `0010_vehiculos.py`, `0011_flota_ejecucion.py`, `0012_configuracion.py`, `0013_comparaciones.py`, `0014_horario_visita.py`, `0015_velocidad_segura.py`, `0016_provincia_corredor.py` y `0017_pospuestas.py` con `python manage.py migrate`.
 
 Los usuarios, sus perfiles y las sesiones usan las tablas del sistema de autenticación de Django (`auth_user`, `auth_group` con los grupos `proveedor` y `especialista_ti`, `auth_user_groups` y `django_session`), creadas por sus propias migraciones; en el diagrama solo aparece `auth_user`, con su clave, porque `bodega`, `vehiculo` y `ejecucion_ruteo` la referencian.
 
@@ -28,6 +28,10 @@ erDiagram
     ejecucion_ruteo ||--o| bodega_ejecucion : "salió de"
     ejecucion_ruteo ||--o{ pendiente_ejecucion : "deja pendiente"
     institucion ||--o{ pendiente_ejecucion : "pendiente en"
+    ejecucion_ruteo ||--o{ pospuesta_ejecucion : "pospone"
+    institucion ||--o{ pospuesta_ejecucion : "pospuesta en"
+    pospuesta_ejecucion ||--|{ corredor_pospuesta : "aislada por"
+    via_ejecucion ||--o{ corredor_pospuesta : "cerrada en"
     ejecucion_ruteo ||--o{ vehiculo_ejecucion : "usó la flota"
     comparacion_algoritmos ||--|{ corrida_comparacion : "corre"
     corrida_comparacion ||--o{ ruta_corrida : "programa"
@@ -139,6 +143,16 @@ erDiagram
         integer ejecucion_id PK, FK "borra en cascada"
         integer institucion_id PK, FK
         integer kits_pendientes "NOT NULL, CHECK > 0"
+    }
+    pospuesta_ejecucion {
+        integer ejecucion_id PK, FK "borra en cascada"
+        integer institucion_id PK, FK
+        integer kits "NOT NULL, CHECK >= 0"
+    }
+    corredor_pospuesta {
+        integer ejecucion_id PK, FK "a pospuesta_ejecucion y a via_ejecucion, borra en cascada"
+        integer institucion_id PK, FK "a pospuesta_ejecucion"
+        integer corredor_id PK, FK "a via_ejecucion"
     }
     vehiculo_ejecucion {
         integer ejecucion_id PK, FK "borra en cascada"
@@ -290,6 +304,8 @@ Desde la migración `0015`, `configuracion_ruteo` guarda también la velocidad s
 
 Desde la migración `0016`, `corredor_vial.provincia` guarda la provincia del ECU 911 de cada corredor (IMBABURA, CARCHI, ESMERALDAS, PICHINCHA o SUCUMBIOS). `trazar_corredores` la toma del campo `provincia` de cada corredor del catálogo (`../BD/datos/corredores_vecinas.json`); `corredores_imbabura.json` no lo trae y sus corredores quedan en IMBABURA, el valor por defecto que también toman los corredores que ya existían al migrar. Los de las provincias vecinas reciben la suya al volver a trazarlos. La API de vías devuelve la provincia en cada corredor y el panel de vías agrupa por ella. La provincia depende solo del corredor, lo que mantiene la tercera forma normal.
 
+Desde la migración `0017`, una ejecución cuyas vías cerradas dejan escuelas sin ninguna ruta con la bodega ya no se aborta: planifica las alcanzables y guarda en `pospuesta_ejecucion`, por escuela, los kits que no se entregaron (su demanda), y en `corredor_pospuesta` los corredores cerrados que la aíslan (hoy, todos los cerrados de la ejecución, los mismos que listaba el 409 anterior). Cada corredor de `corredor_pospuesta` es clave foránea a `via_ejecucion` de la misma ejecución, así que su descripción y su estado no se repiten. Las pospuestas no son pendientes (`pendiente_ejecucion` sigue siendo lo que no cupo en la flota) ni incumplimientos. Las ejecuciones anteriores no tienen filas y la API devuelve `pospuestas: []`: antes de la `0017` una escuela sin acceso abortaba la ejecución con 409, así que ninguna guardada pudo tener pospuestas. Si ninguna escuela tiene ruta (o la bodega queda aislada) se sigue respondiendo 409 sin guardar nada. Los kits dependen de la ejecución y la escuela, y la relación con los corredores va en su propia tabla, lo que mantiene la tercera forma normal.
+
 Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ejecucion` una copia de la bodega de salida (id, nombre, coordenadas y hora) tal como era al ejecutar. Es una copia y no una clave foránea a `bodega` porque la bodega se puede mover, renombrar o borrar después, y la ejecución debe seguir mostrando y trazando sus rutas desde donde realmente salió; por eso `bodega_id` no referencia `bodega` y los demás campos dependen de la ejecución, no de `bodega_id` (la misma bodega puede aparecer con datos distintos en dos ejecuciones), lo que mantiene la tercera forma normal. La relación es 1 a 0..1 en tabla aparte para no dejar en `ejecucion_ruteo` cinco columnas nulas a la vez: las ejecuciones anteriores a las bodegas no tienen fila ni dueño y se trazan desde `RUTEO_DEPOSITO_*`.
 
 ## Funciones de acceso a datos
@@ -351,3 +367,5 @@ Cada ejecución guarda su dueño en `ejecucion_ruteo.usuario_id` y en `bodega_ej
 | `fn_obtener_comparacion_algoritmos_velocidad(id)` | La comparación de `fn_obtener_comparacion_algoritmos_horario` con `velocidad_segura_kmh` y `margen_contratiempos_pct` (NULL en las anteriores), o NULL si no existe |
 | `fn_registrar_corredor_vial_provincia(id_ecu911, descripcion, geometria, pares, nodos, poblados, provincia)` | Registra con `fn_registrar_corredor_vial_nodos` y le fija la provincia al corredor; devuelve su id |
 | `fn_listar_corredores_viales_provincia()` | Los corredores de `fn_listar_corredores_viales` con la provincia de cada uno, ordenados por id del ECU 911 |
+| `fn_guardar_ejecucion_ruteo_pospuestas(ejecucion jsonb)` | Guarda la ejecución con `fn_guardar_ejecucion_ruteo_velocidad` y las `pospuestas` (AMIE, kits e ids de los corredores cerrados que la aíslan); devuelve su id |
+| `fn_obtener_ejecucion_ruteo_pospuestas(id)` | La ejecución de `fn_obtener_ejecucion_ruteo_velocidad` con las `pospuestas` por AMIE, cada una con sus kits y sus corredores (id, descripción y estado en la ejecución); `[]` en las anteriores, o NULL si no existe |
