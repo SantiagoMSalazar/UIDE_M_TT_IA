@@ -15,6 +15,6 @@ RUN uv sync --frozen --no-install-project
 
 COPY . .
 
-EXPOSE 8000
+EXPOSE 9003
 
-CMD ["gunicorn", "configuracion.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2"]
+CMD ["gunicorn", "configuracion.wsgi:application", "--bind", "0.0.0.0:9003", "--workers", "2"]

@@ -10,11 +10,13 @@ x-base-datos: &base-datos
 services:
   basedatos:
     image: postgres:17-alpine
-    environment: *base-datos
+    environment:
+      <<: *base-datos
+      PGPORT: "9001"
     volumes:
       - datos_postgres:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "9001:9001"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -50,7 +52,7 @@ services:
       - datos_osrm:/datos
       - velocidades_osrm:/velocidades:ro
     ports:
-      - "5000:5000"
+      - "9002:9002"
     depends_on:
       osrm-preparacion:
         condition: service_completed_successfully
@@ -60,12 +62,12 @@ services:
     environment:
       <<: *base-datos
       POSTGRES_HOST: basedatos
-      POSTGRES_PORT: "5432"
+      POSTGRES_PORT: "9001"
       DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-solo-para-desarrollo-local-no-usar-en-produccion}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
-      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:4200,http://127.0.0.1:4200}
-      OSRM_URL: http://osrm:5000
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:9004,http://127.0.0.1:9004}
+      OSRM_URL: http://osrm:9002
       RUTEO_DEPOSITO_LATITUD: ${RUTEO_DEPOSITO_LATITUD:-0.3517}
       RUTEO_DEPOSITO_LONGITUD: ${RUTEO_DEPOSITO_LONGITUD:--78.1222}
       RUTEO_IMBABURA_LATITUD_MIN: ${RUTEO_IMBABURA_LATITUD_MIN:-0.05}
@@ -79,14 +81,14 @@ services:
       RUTEO_VELOCIDADES_APLICADAS: /osrm/velocidades_aplicadas
       RUTEO_VELOCIDADES_ESPERA_SEGUNDOS: ${RUTEO_VELOCIDADES_ESPERA_SEGUNDOS:-300}
       RUTEO_PROVINCIAS_VIAS: ${RUTEO_PROVINCIAS_VIAS:-IMBABURA,CARCHI,ESMERALDAS,PICHINCHA,SUCUMBIOS}
-    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"]
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:9003"]
     volumes:
       - ./backend:/app
       - ../BD:/bd:ro
       - velocidades_osrm:/velocidades
       - datos_osrm:/osrm:ro
     ports:
-      - "8000:8000"
+      - "9003:9003"
     depends_on:
       basedatos:
         condition: service_healthy
@@ -96,12 +98,12 @@ services:
   frontend:
     image: node:24-alpine
     working_dir: /app
-    command: ["sh", "-c", "npm ci && npx ng serve --host 0.0.0.0 --poll 1000"]
+    command: ["sh", "-c", "npm ci && npx ng serve --host 0.0.0.0 --port 9004 --poll 1000"]
     volumes:
       - ./frontend:/app
       - modulos_frontend:/app/node_modules
     ports:
-      - "4200:4200"
+      - "9004:9004"
     depends_on:
       - backend
 

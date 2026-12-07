@@ -7,7 +7,7 @@ aplicada=$datos/velocidades_aplicadas
 vigentes=$datos/velocidades_aplicadas.csv
 fallida=ninguna
 leer() { cat "$1" 2>/dev/null || true; }
-servir() { osrm-routed --algorithm mld --max-table-size 500 "$red" & pid=$!; }
+servir() { osrm-routed --port 9002 --algorithm mld --max-table-size 500 "$red" & pid=$!; }
 reiniciar() { kill "$pid" 2>/dev/null || true; wait "$pid" || true; servir; }
 recustomizar() {
   cp "$red.geometry.base" "$red.geometry" || return 1

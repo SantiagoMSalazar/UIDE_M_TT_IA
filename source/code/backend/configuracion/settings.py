@@ -47,7 +47,7 @@ MIDDLEWARE = [
 SESSION_COOKIE_AGE = 14 * 24 * 60 * 60
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
-CSRF_TRUSTED_ORIGINS = leer_lista("DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:4200,http://127.0.0.1:4200")
+CSRF_TRUSTED_ORIGINS = leer_lista("DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:9004,http://127.0.0.1:9004")
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": f"django.contrib.auth.password_validation.{validador}"}
@@ -67,7 +67,7 @@ DATABASES = {
         "USER": environ.get("POSTGRES_USER", "pae_ruteo"),
         "PASSWORD": environ.get("POSTGRES_PASSWORD", "pae_ruteo_local"),
         "HOST": environ.get("POSTGRES_HOST", "localhost"),
-        "PORT": environ.get("POSTGRES_PORT", "5432"),
+        "PORT": environ.get("POSTGRES_PORT", "9001"),
         "OPTIONS": {"connect_timeout": 3},
     }
 }
@@ -88,7 +88,7 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "cuentas.presentacion.errores.manejar_excepcion",
 }
 
-OSRM_URL = environ.get("OSRM_URL", "http://localhost:5000")
+OSRM_URL = environ.get("OSRM_URL", "http://localhost:9002")
 OSRM_TIEMPO_ESPERA_SEGUNDOS = float(environ.get("OSRM_TIEMPO_ESPERA_SEGUNDOS", "3"))
 OSRM_TIEMPO_ESPERA_TABLA_SEGUNDOS = float(environ.get("OSRM_TIEMPO_ESPERA_TABLA_SEGUNDOS", "60"))
 OSRM_MAX_PUNTOS_TABLA = int(environ.get("OSRM_MAX_PUNTOS_TABLA", "500"))
